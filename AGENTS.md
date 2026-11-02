@@ -81,6 +81,14 @@ test/                            Node 内置测试；数据必须来自隔离的
 - MCP `result.content` 的文本项适用相同规则。不要把工具调用参数、shell stdout/stderr、元数据或整个 JSON 对象自动当作 Markdown；原始 JSON 始终保留为纯文本查看。
 - Markdown 使用 React 节点渲染，禁用原始 HTML；链接须过滤脚本类和 `data:` 等危险协议。Markdown 图片只显示替代文本，不自动请求外部资源。新增解析和渲染验收使用合成数据。
 
+## 浏览器真实页面验证
+
+- 前端行为、页面交互或布局变更应在既有 Node 合成测试之外，运行 `npm run test:browser` 验证真实 Vite 页面；可用 `test:browser:playwright` / `test:browser:devtools` 单独定位问题。生产构建仍须通过。
+- 开发流程通过命令行中已配置的 `@playwright/cli` 的 `playwright-cli` 和 `chrome-devtools-mcp` 的 `chrome-devtools` 命令执行无头验证。不得改用 computer use、browser use、浏览器 MCP 工具或 GUI 操作替代 CLI 验收。
+- 优先使用 `scripts/browser/` 的隔离入口；其合成 CODEX_HOME、SQLite 目录、临时浏览器资料和服务端口不得改成真实用户数据。手工排查使用 `npm run browser:serve`，只访问它输出的 loopback URL，结束后按该入口的提示清理。
+- 验证至少检查真实渲染 DOM、当前激活来源、console/runtime error 和 API/资源请求状态，CLI/断言失败必须以非零退出。证据放入忽略的 `.browser-artifacts/`，不得提交浏览器资料、真实会话或敏感日志。
+- DevTools 遥测、CrUX 与更新检查必须关闭；CLI 会话和 daemon 使用本次独有 ID，只关闭本次创建的实例，不用 `kill-all` 或终止其他开发者的会话。更新全局 CLI 后重跑两条路线；具体操作见 README 的浏览器验证说明。
+
 ## 本地开发与验证
 
 - Node.js 版本要求见 `package.json` 的 `engines`；依赖安装后可运行 `npm run dev`，本地 API 和 Vite 均绑定回环地址。`npm run typecheck:server` 只检查服务端；`npm run build:server` 将服务端 ESM JavaScript 编译到 `server-dist/`；`npm run build` 同时构建服务端和 Vite 前端；`npm start` 启动 `server-dist/index.js`。

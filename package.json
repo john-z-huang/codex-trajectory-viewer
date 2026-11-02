@@ -14,7 +14,11 @@
     "build:server": "tsc -p tsconfig.server.json",
     "build": "npm run build:server && vite build",
     "start": "node server-dist/index.js",
-    "test": "npm run build:server && node --test --test-concurrency=1 test/*.test.js"
+    "test": "npm run build:server && node --test --test-concurrency=1 test/*.test.js",
+    "test:browser": "npm run build:server && node scripts/browser/smoke.js --provider all",
+    "test:browser:playwright": "npm run build:server && node scripts/browser/smoke.js --provider playwright",
+    "test:browser:devtools": "npm run build:server && node scripts/browser/smoke.js --provider devtools",
+    "browser:serve": "npm run build:server && node scripts/browser/smoke.js --serve"
   },
   "dependencies": {
     "@vitejs/plugin-react": "latest",

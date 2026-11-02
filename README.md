@@ -39,6 +39,35 @@ npm start
 
 构建后，`npm start` 在 `http://127.0.0.1:4317` 同时提供静态页面与 API。可通过 `CODEX_HOME=/path/to/codex-home` 指定 rollout 数据目录；未设置时使用 `~/.codex`。SQLite 默认从同一目录读取，也可用 `CODEX_SQLITE_HOME=/path/to/sqlite-home` 单独指定。
 
+## 通过 CLI 验证真实页面
+
+浏览器验证调用命令行中已安装并配置好的 `@playwright/cli`（`playwright-cli`）与 `chrome-devtools-mcp`（`chrome-devtools`）。两个命令须在当前 shell 的 `PATH` 中可用；项目不会安装或更新它们。两条路线都以无头模式运行真实浏览器，通过命令读取 DOM、console 和网络证据，不需要 computer use、browser use 或手动操作浏览器。
+
+需要可用的 Google Chrome（无头运行）；可通过 `BROWSER_CHROME_PATH` 指定 Chrome 可执行文件。验证脚本使用独立的临时浏览器资料。
+
+```sh
+playwright-cli --version
+chrome-devtools --version
+npm ci
+npm run test:browser
+npm run test:browser:playwright
+npm run test:browser:devtools
+```
+
+脚本默认从 `PATH` 查找命令；也可通过 `PLAYWRIGHT_CLI_PATH` 和 `CHROME_DEVTOOLS_CLI_PATH` 指定已有 CLI 的可执行文件路径。
+
+浏览器 smoke 与 `npm test` 的合成 DOM/Node 测试互补：前者检查真实 Vite 页面和 HTTP API，后者继续负责细粒度回归。前端行为或界面变更完成后，运行相关 Node 测试、浏览器 smoke 和生产构建。
+
+验证脚本创建独立的合成会话目录、浏览器资料和回环服务端口；不使用当前环境中的真实 `CODEX_HOME` / `CODEX_SQLITE_HOME`，也不连接个人浏览器。DevTools 的 usage statistics、CrUX 查询和更新检查均关闭。页面加载异常、断言失败、console error 或请求失败使命令以非零状态退出。正常结束与失败时均清理本次创建的浏览器、服务和临时数据；验证证据保留在忽略的 `.browser-artifacts/<本次运行>/`：`summary.json` 保存结果与清理状态，`steps/` 保存各 CLI 命令、退出状态及 stdout/stderr。可用 `BROWSER_ARTIFACT_DIR` 或 `--artifact-dir` 调整输出目录。
+
+需要继续通过命令行排查时，运行 `npm run browser:serve`。它打印隔离页面 URL 和 `manual.json` 路径；用两个 CLI 访问该 loopback URL，并使用其中的独立会话 ID 和临时资料路径。结束时先关闭自己创建的 CLI 会话，再对服务按 Ctrl-C；服务会关闭 Vite/API 并移除合成数据。自动 smoke 会自行完成这些清理。
+
+本次已验证的 CLI 版本为 Playwright CLI `0.1.22`、Chrome DevTools CLI `1.12.0`。脚本直接调用 `PATH` 中的命令，不使用 `npx` 或项目内包作隐式回退。CLI 调用形状和输出格式随版本变化；更新命令行工具后应重新验证两条路线。不要把启动 MCP server 的 `chrome-devtools-mcp` 命令当作面向终端的 `chrome-devtools` CLI。
+
+若受限执行环境中 Chrome 以 `SIGABRT` / `EPERM` 退出，先查看 `steps/*stderr.txt`，再按该环境的审批机制在允许启动 Chrome 的执行环境中重跑。本次两条路线均在获准的执行环境中通过；脚本不会因启动失败自动安装工具或浏览器。
+
+官方命令参考：[Playwright CLI](https://github.com/microsoft/playwright-cli)、[Chrome DevTools CLI](https://github.com/ChromeDevTools/chrome-devtools-mcp/blob/main/docs/cli.md)。项目脚本与本机已安装版本的 `--help` 为本项目可执行用法的依据。
+
 ## 本地运行日志
 
 启动入口将诊断日志写入 `~/.local/state/codex-trajectory-viewer/logs/YYYY-MM-DD`。日期使用运行主机的默认时区，月和日补零；持续运行跨午夜时切换目录。浏览器事件按服务端接收日期归档，另外保留客户端发生时间与序号。
