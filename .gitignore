@@ -8,3 +8,7 @@ dist/
 # VS Code
 .vscode
 server-dist/
+
+# Local headless browser CLI artifacts and session output.
+.browser-artifacts/
+.playwright-cli/
