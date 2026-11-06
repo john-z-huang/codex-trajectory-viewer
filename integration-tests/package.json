@@ -8,9 +8,12 @@
   },
   "scripts": {
     "clean": "node -e \"console.log('integration-tests 不生成构建产物，无需清理。')\"",
-    "test": "node --import tsx --test --test-concurrency=1 test/*.test.js"
+    "test": "node --import tsx --test --test-concurrency=1 test/*.test.js test/mcp/*.test.js",
+    "test:mcp:local": "node manual/mcp-local.js",
+    "test:mcp:real": "node ../trajectory-mcp/test/live/runner.js"
   },
   "devDependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
     "tsx": "4.23.15",
     "vite": "8.3.4"
   }

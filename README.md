@@ -21,7 +21,7 @@
 
 需要 Node.js `^22.13.0` 或 `>=23.0.0`（内置只读 SQLite reader 与 Vite 8 的运行要求）。
 
-根包只编排安装、开发、构建和验证，不持有业务源码、前端/服务端配置或业务依赖。`trajectory-web/`、`trajectory-server/`、`log-web/`、`log-server/` 分别维护自己的 package、lockfile、直接依赖和测试。各包使用锁定的 TypeScript 6.0.3；Web 为严格 TS/TSX，测试与 Vite 配置保持 JavaScript。服务端只编译本包 `server/` 到本包 `server-dist/`，客户端配置为 DOM/Bundler/noEmit，构建输出各自的 `dist/`。
+根包只编排安装、开发、构建和验证，不持有业务源码、前端/服务端配置或业务依赖。`trajectory-web/`、`trajectory-server/`、`trajectory-mcp/`、`log-web/`、`log-server/` 分别维护自己的 package、lockfile、直接依赖和测试。各包使用锁定的 TypeScript 6.0.3；Web 为严格 TS/TSX，测试与 Vite 配置保持 JavaScript。服务端只编译本包 `server/` 到本包 `server-dist/`，客户端配置为 DOM/Bundler/noEmit，Web 与 MCP 构建输出各自的 `dist/`。
 
 最小预览逻辑位于独立本地包 `shared/`，由两轨迹包显式声明 `file:../shared` 依赖。`build:shared` 输出 `shared/dist/` 中的 JS 和声明，Server 通过包默认入口导入编译 JS，Web 通过 `/source` 子入口消费 TS；Server 构建、类型检查和测试先准备共享产物。开发入口依次等待共享模块和服务端 watch 首次编译成功，再启动 Node watch；API 确认监听后才启动 Vite。后续改动保持监听，退出时清理本次启动的进程。`npm run dev:server` 使用相同顺序，仅启动后端。生产启动需要先完成构建，不使用 TS loader。
 
@@ -44,9 +44,46 @@ npm start
 
 构建后，根 `npm start` 委托 `trajectory-server` 启动，在 `http://127.0.0.1:4317` 同时提供兄弟目录 `trajectory-web/dist` 中的静态页面与 API。可通过 `CODEX_HOME=/path/to/codex-home` 指定 rollout 数据目录；未设置时使用 `~/.codex`。SQLite 默认从同一目录读取，也可用 `CODEX_SQLITE_HOME=/path/to/sqlite-home` 单独指定。
 
-各包也可独立使用 `npm --prefix <目录> run build`、`npm --prefix <目录> test` 等入口；轨迹 Server 的共享依赖需先在 `shared/` 安装。`npm test` 汇总各包、`integration-tests/` 的跨项目回归，以及 `scripts/test/` 的编排脚本回归。`build` 保留轨迹两端构建，`build:all` 构建四个应用。子包详细入口见 [轨迹 Web](trajectory-web/README.md)、[轨迹 Server](trajectory-server/README.md) 和 [共享预览](shared/README.md)。
+各包也可独立使用 `npm --prefix <目录> run build`、`npm --prefix <目录> test` 等入口；轨迹 Server 的共享依赖需先在 `shared/` 安装。`npm test` 汇总各包、`integration-tests/` 的跨项目回归，以及 `scripts/test/` 的编排脚本回归。`build` 保留轨迹 Server/Web 构建，`build:all` 构建五个应用。子包详细入口见 [轨迹 Web](trajectory-web/README.md)、[轨迹 Server](trajectory-server/README.md)、[轨迹 MCP](trajectory-mcp/README.md) 和 [共享预览](shared/README.md)。
 
 根目录 `npm run clean` 汇总清理所有子包的构建产物；单包使用 `npm --prefix <目录> run clean`。仅删除该包的 `dist/`、`server-dist/` 或 `host-dist/`，依赖、源码、日志和浏览器证据不清理。`integration-tests` 不生成构建产物，其 `clean` 仅打印说明；重复清理缺失产物仍会成功。
+
+## 代码质量检查
+
+`tooling/` 独立维护 ESLint、TypeScript ESLint 和 Prettier 的精确版本及 lockfile，根包保持零依赖。`npm run install:all` 同时安装工具包；也可单独运行 `npm --prefix tooling ci`。完整开发质量工具需要 Node.js `^22.13.0` 或 `>=24`，Node 23 不在此 ESLint 版本的支持范围；各应用运行要求仍以各自 `package.json` 为准。
+
+```sh
+npm run lint              # 全仓受支持的 JS/TS 静态检查
+npm run lint:fix          # 对同一范围应用可自动修复规则
+npm run format:check      # 检查本次改动的格式
+npm run format            # 格式化本次改动
+npm run check             # lint + format:check
+```
+
+默认格式化范围是相对 Git `HEAD` 的改动（包含已暂存与未暂存内容）及未被忽略的未跟踪文件，只处理 Prettier 支持的文件。它修改工作区文件，不自动暂存；提交前应检查 diff，必要时重新暂存。默认范围避免重排无关旧文件；只有明确需要全仓整理时才执行 `npm run format:all`，全仓只读检查为 `npm run format:check:all`。生成产物、依赖、本地记忆、浏览器证据及 JSONL/SQLite 源数据排除在外。
+
+ESLint 使用 flat config 与 JavaScript/TypeScript recommended 规则；类型正确性仍由 `npm run typecheck` 验证。`check` 不运行类型检查、业务测试或构建。范围和配置见 [质量工具说明](tooling/README.md)。
+
+## 通过 MCP 读取轨迹
+
+安装到 Codex 的一步脚本、配置确认与卸载方法见 [INSTALL.md](INSTALL.md)。
+
+`trajectory-mcp/` 通过 stdio 向 Codex 等 MCP 客户端提供八个只读数据工具：会话列表、精确身份解析、JSONL 分页/搜索/原文分块，以及 SQLite 分页/历史搜索/字段分块。托管模式另提供启动、状态和停止三个工具，并在首次数据调用时按需启动轨迹 Server；已有外部服务可复用，只停止自己启动的 child，不管理 Web 或日志应用。MCP 通过本机 HTTP 访问 Server，不直接读取 JSONL 或数据库，也不内置分析模型 API 或密钥配置。
+
+```sh
+npm run install:all
+npm run build:server
+npm run build:mcp
+# 在 MCP 客户端中启动 stdio 进程，无需预先手动启动 HTTP Server 或 Web
+```
+
+在 MCP 客户端中配置 stdio 进程：命令为 `node`，参数为编译后 `trajectory-mcp/dist/index.js` 的绝对路径。`CTV_MCP_SERVER_URL` 默认 `http://127.0.0.1:4317`，端口需与 Server 一致。不要用会打印 npm 启动横幅的 `npm run start:mcp` 作为协议命令；该脚本仅便于终端手动启动。安装、工具参数、版本续读与排障见 [轨迹 MCP 使用说明](trajectory-mcp/README.md)。
+
+MCP 的 JSONL 读取/搜索和 SQLite 历史读取/搜索支持 Web 完整类型树的 `includeTypes` / `excludeTypes`，可排除 Token 用量、上下文、推理、元数据，或仅取消息和工具活动。Web 只控制当前页显隐；MCP 按原始位置跨页有界扫描并组合类型与正文搜索，空扫描窗可按返回位置继续。默认全显，原文分块入口保持可用；完整类型和示例见 [MCP 类型筛选](trajectory-mcp/README.md#按对话类型筛选)。
+
+默认测试和 CI 继续只使用合成数据。需对明确授权的本机 Root/子代理记录做独立真实回归时，使用 `test:mcp:real`（`test:mcp:local` 为兼容入口），强制 opt-in、显式目标配置和 Node.js >=24；它将原九个 mock 测试的契约拆为真实读取、回环故障注入及本地校验细项，报告仅留私有 `/tmp`。换机器必须改为该机已有 Session/Thread ID 和正确源目录；真实数据未满足子场景前提应标记 `SKIP`，完整步骤见 [真实回归说明](integration-tests/README.md#显式手工-mcp-真实数据验收)。
+
+真实回归默认 `live`；可选 `--snapshot-sqlite` 以权限隔离的私有临时三库捕获作为固定 SQLite 输入，报告标记 `frozen_sqlite`，JSONL 仍为 live。缺库跳过，捕获失败则失败且不运行 suite；它不承诺跨库/JSONL 原子快照，也不替代 live 模式的并发证据。方法和清理边界见 [固定 SQLite 输入](integration-tests/README.md#可选固定-sqlite-输入)。
 
 ## 通过 CLI 验证真实页面
 
@@ -85,10 +122,10 @@ npm run test:browser:devtools
 
 日志采用 UTF-8 JSONL，每行一个 JSON 对象，分为三类：
 
-| 来源 | 内容 |
-| --- | --- |
-| `server` | 服务生命周期、会话发现摘要、数据源降级与恢复、内部异常及日志健康状态 |
-| `http` | API 请求的路由类别、关联 ID、状态、耗时、字节数和发送或中断结果 |
+| 来源      | 内容                                                                           |
+| --------- | ------------------------------------------------------------------------------ |
+| `server`  | 服务生命周期、会话发现摘要、数据源降级与恢复、内部异常及日志健康状态           |
+| `http`    | API 请求的路由类别、关联 ID、状态、耗时、字节数和发送或中断结果                |
 | `browser` | 刷新、标签与来源切换、筛选和定位、原文操作、复制与下载的可观察结果、浏览器错误 |
 
 每个服务实例使用独立的随机实例 ID 与分片序号。记录包含格式版本、带时区偏移的时间、级别、来源、事件及序号；`operation_id` 关联一次操作中的多个请求，`request_id` 关联浏览器与服务端。默认记录 `info` 及以上级别；主动取消、缓存和调度细节属于 `debug`。快照过期单独分类，来源异常按状态变化聚合。下载只记录预检、发起和服务端发送结果，不代表用户已保存文件。
@@ -134,11 +171,13 @@ npm --prefix log-web start
 
 `npm run dev:logs` 等待日志 Server 首次编译和监听成功，再启动日志 Web；最后打印 `[dev] 日志 Web 已就绪：http://127.0.0.1:实际端口/`，API 热重启后仍以 Web 地址收尾。默认 Web 端口为 `5174`，被占用时直接报错；需要另一组端口时，可运行 `CTV_LOG_VIEWER_PORT=4328 CTV_LOG_WEB_PORT=5184 npm run dev:logs`。
 
-独立开发、测试与部署见 [日志 API](log-server/README.md) 与 [日志 Web](log-web/README.md)。API 端口保留 `CTV_LOG_VIEWER_PORT`，Web 端口使用 `CTV_LOG_WEB_PORT`。根目录 `build:server`、`build:web`、`build:log-server`、`build:log-web` 分别构建四个目标；`build` 构建轨迹 Server/Web，`build:all` 构建全部目标。`npm run test:isolation` 在临时副本验证独立构建、安装、测试、启动和生产代理。
+独立开发、测试与部署见 [日志 API](log-server/README.md) 与 [日志 Web](log-web/README.md)。API 端口保留 `CTV_LOG_VIEWER_PORT`，Web 端口使用 `CTV_LOG_WEB_PORT`。根目录 `build:server`、`build:web`、`build:mcp`、`build:log-server`、`build:log-web` 分别构建五个目标；`build` 构建轨迹 Server/Web，`build:all` 构建全部目标。`npm run test:isolation` 在临时副本验证独立构建、安装、测试、启动和生产代理。
 
-`npm run test:types` 验证共享模块干净构建、watch 与 Node 重启、合成 HTTP/SQLite 响应和客户端 DTO 的编译契约，以及类型错误的非零退出。重构需求见 [Issue #53](https://github.com/john-z-huang/codex-trajectory-viewer/issues/53)。
+`npm run test:types` 验证共享模块干净构建、watch 与 Node 重启、合成 HTTP/SQLite 响应和客户端 DTO 的编译契约、MCP/HTTP 集成契约，以及类型错误的非零退出。`test:isolation` 也包含 MCP 独立构建与编译后 stdio 启动。重构需求见 [Issue #53](https://github.com/john-z-huang/codex-trajectory-viewer/issues/53)。
 
 ## HTTP API
+
+MCP 使用独立的只读 `GET /api/mcp/sessions` 和 `GET /api/mcp/sessions/:sessionRef?view=...`，提供有界列表及 `overview`、`page`、`raw`、`search`、`sqlite`、`sqlite-value`、`history-search` 视图。长输入通过同一 Server 的 `POST /api/mcp/query` 承载相同只读查询，详见 [Server 的 MCP API 说明](trajectory-server/README.md#mcp-只读-api)。它们不属于日志接口；以下 `/api/sessions` Web API 保持原有契约。
 
 - `POST /api/logs` 接收经过校验的浏览器诊断事件，唯一写入目标是查看器自己的日志目录；会话与 SQLite 数据接口保持只读。
 - `GET /api/logs/health` 返回日志是否可用、排队数量、丢弃数量和受限错误分类，不返回日志正文、文件路径或会话内容。
@@ -185,17 +224,41 @@ trajectory-web/
   dist/                        Web 构建产物（忽略）
 trajectory-server/
   server/                      会话/SQLite API、只读快照、静态托管与日志
+    analysis/                  MCP 数据入口及会话、rollout、SQLite、分类子能力
+    analysis/sqlite-view.ts    HTTP 参数到 SQLite 公共能力的协调适配
   test/                        服务端合成测试
   tsconfig.server.json         NodeNext 服务端独立配置
   server-dist/                 Node ESM 编译产物（忽略）
 shared/                        独立预览依赖包、dist JS/声明及合成测试
+trajectory-mcp/
+  src/index.ts                 stdio 进程入口与退出清理
+  src/mcp-server.ts            SDK Server 与功能模块组合
+  src/trajectory/              会话、JSONL、SQLite 工具与 HTTP/DTO/预算
+  src/lifecycle/               轨迹 Server 身份、所有权及进程生命周期
+  src/shared/                  跨功能复用的错误、回环校验和结果封装
+  test/trajectory/             八个数据工具的 JS 合成回归与 fixtures
+  test/lifecycle/              托管服务的 JS 合成回归
+  test/live/                   显式真实回归与安全护栏
+  dist/                        Node ESM 编译产物（忽略）
+tooling/                       独立 ESLint/Prettier 依赖、锁文件与配置
 log-server/                    独立只读日志 API
 log-web/                       独立日志 Web、生产静态宿主与固定代理
 integration-tests/             跨包代理、下载和子代理身份回归
 scripts/                       双 CLI、开发协调器及类型/隔离验证
+  dev.js                       开发命令与公开 startDevelopment 入口
+  dev/                         开发会话就绪顺序、子进程与退出清理
+  browser/                     参数、CLI 输出、两种 provider 与手工模式
+    harness/                   合成 workspace/fixtures/runtime/lifecycle
+  mcp-install/                 MCP 安装计划、目标配置检查与 CLI 执行
+  isolation/                   独立构建、包运行、MCP 协议与日志代理验收
+  type-pipeline/               shared watch、HTTP/DTO 与类型断言三个阶段
   test/                        编排脚本本身的 Node 测试
 ```
 
 ## 仓库文档与本地记忆
+
+Issue #54 的模块边界、兼容例外和评审顺序见 [可读性审核记录](docs/reviews/issue-54-readability.md)。测试继续放在各包 `test/` 并按功能映射源码；编译运行与 JavaScript 测试边界保持项目既有约定。
+
+开发与验收命令保留根公开入口，内部按会话、浏览器、安装、隔离构建和类型契约组织。静态规模检查使用去空行/纯注释后的有效行数及真实控制流；认知负担另通过人工追踪状态、副作用和跨模块跳转核查。普通 lint 或模块图通过不代表全部历史代码已符合规模阈值，存量仍按规范第 9 节渐进治理。
 
 `AGENTS.md` 是面向仓库贡献者的项目开发指引，可随项目代码公开。`.serena/` 保存本地 Serena 项目状态与记忆，可能包含本机路径和维护记录，由 `.gitignore` 排除。

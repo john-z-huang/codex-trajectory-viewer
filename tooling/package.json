@@ -1,0 +1,23 @@
+{
+  "name": "codex-trajectory-tooling",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "^22.13.0 || >=24"
+  },
+  "scripts": {
+    "lint": "node ../scripts/quality.js lint",
+    "lint:fix": "node ../scripts/quality.js lint:fix",
+    "format": "node ../scripts/quality.js format",
+    "format:check": "node ../scripts/quality.js format:check"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "eslint": "10.14.0",
+    "globals": "17.14.0",
+    "prettier": "3.9.10",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.72.1"
+  }
+}

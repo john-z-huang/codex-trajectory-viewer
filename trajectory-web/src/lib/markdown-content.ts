@@ -3,12 +3,20 @@ import type { ContentPart } from "../types/timeline.ts";
 
 function stringify(value: unknown): string | undefined {
   if (typeof value === "string") return value;
-  try { return JSON.stringify(value, null, 2); }
-  catch { return String(value); }
+  try {
+    return JSON.stringify(value, null, 2);
+  } catch {
+    return String(value);
+  }
 }
 
 function textPartsFromArray(items: unknown[], depth = 0): ContentPart[] {
-  const textItems = items.some((item: unknown) => item && typeof item === "object" && typeof property(item, "text") === "string");
+  const textItems = items.some(
+    (item: unknown) =>
+      item &&
+      typeof item === "object" &&
+      typeof property(item, "text") === "string",
+  );
   if (!textItems) return [{ kind: "plain", text: stringify(items) }];
 
   return items.flatMap((item: unknown) => {
@@ -21,12 +29,18 @@ function textPartsFromArray(items: unknown[], depth = 0): ContentPart[] {
 }
 
 function partsFromToolText(value: unknown, depth = 0): ContentPart[] {
-  if (typeof value !== "string") return [{ kind: "plain", text: stringify(value) }];
+  if (typeof value !== "string")
+    return [{ kind: "plain", text: stringify(value) }];
   if (depth < 3 && value.trimStart().startsWith("[")) {
     try {
       const parsed: unknown = JSON.parse(value);
       if (Array.isArray(parsed)) {
-        return parsed.some((item: unknown) => item && typeof item === "object" && typeof property(item, "text") === "string")
+        return parsed.some(
+          (item: unknown) =>
+            item &&
+            typeof item === "object" &&
+            typeof property(item, "text") === "string",
+        )
           ? textPartsFromArray(parsed, depth + 1)
           : [{ kind: "plain", text: value }];
       }
@@ -49,8 +63,10 @@ export function mcpToolResultParts(result: unknown): ContentPart[] {
   const body = property(result, "Ok") ?? property(result, "ok") ?? result;
   const content = property(body, "content");
   const resultContent = property(property(body, "result"), "content");
-  if (body && typeof body === "object" && Array.isArray(content)) return textPartsFromArray(content);
-  if (body && typeof body === "object" && Array.isArray(resultContent)) return textPartsFromArray(resultContent);
+  if (body && typeof body === "object" && Array.isArray(content))
+    return textPartsFromArray(content);
+  if (body && typeof body === "object" && Array.isArray(resultContent))
+    return textPartsFromArray(resultContent);
   if (typeof body === "string") return [{ kind: "plain", text: body }];
   return [{ kind: "plain", text: stringify(result) }];
 }
@@ -59,8 +75,12 @@ export function mcpToolResultParts(result: unknown): ContentPart[] {
 export function safeMarkdownUrl(value: unknown): string {
   if (typeof value !== "string") return "";
   const url = value.trim();
-  const normalizedForSchemeCheck = url.replace(/[\u0000-\u0020\u007f]/g, "");
-  const scheme = normalizedForSchemeCheck.match(/^([a-z][a-z\d+.-]*):/i)?.[1]?.toLowerCase();
+  const normalizedForSchemeCheck = [...url]
+    .filter((character) => character > " " && character !== "\u007f")
+    .join("");
+  const scheme = normalizedForSchemeCheck
+    .match(/^([a-z][a-z\d+.-]*):/i)?.[1]
+    ?.toLowerCase();
   if (scheme && !["http", "https", "mailto"].includes(scheme)) return "";
   return url;
 }

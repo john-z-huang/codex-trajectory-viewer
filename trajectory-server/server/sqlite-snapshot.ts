@@ -1,5 +1,17 @@
+/**
+ * 复制允许的 SQLite 主文件与 WAL 并校验来源稳定性。
+ */
 import { constants } from "node:fs";
-import { chmod, copyFile, lstat, mkdir, mkdtemp, realpath, rm, unlink } from "node:fs/promises";
+import {
+  chmod,
+  copyFile,
+  lstat,
+  mkdir,
+  mkdtemp,
+  realpath,
+  rm,
+  unlink,
+} from "node:fs/promises";
 import { createHash } from "node:crypto";
 import os from "node:os";
 import path from "node:path";
@@ -55,10 +67,19 @@ interface SourceFingerprint {
   journal: FileFingerprint | null;
 }
 
-function snapshotError(code: string, message = "SQLite snapshot unavailable"): Error & { code: string } {
+/**
+ * 构造私有捕获失败的稳定错误。
+ */
+function snapshotError(
+  code: string,
+  message = "SQLite snapshot unavailable",
+): Error & { code: string } {
   return Object.assign(new Error(message), { code });
 }
 
+/**
+ * 创建只释放一次的快照并发名额回调。
+ */
 function snapshotSlotRelease(): () => void {
   let released = false;
   return () => {
@@ -69,6 +90,9 @@ function snapshotSlotRelease(): () => void {
   };
 }
 
+/**
+ * 在并发和等待预算内申请私有快照名额。
+ */
 async function acquireSnapshotSlot(): Promise<() => void> {
   if (activeSnapshotJobs < MAX_CONCURRENT_SNAPSHOTS) {
     activeSnapshotJobs += 1;
@@ -85,18 +109,34 @@ async function acquireSnapshotSlot(): Promise<() => void> {
   });
 }
 
+/**
+ * 仅提取已识别的错误分类字段。
+ */
 function errorCode(error: unknown): string | undefined {
-  return typeof error === "object" && error !== null && "code" in error && typeof error.code === "string"
+  return typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    typeof error.code === "string"
     ? error.code
     : undefined;
 }
 
+/**
+ * 检查路径相互包含，避免输出覆盖源目录。
+ */
 function overlaps(left: string, right: string): boolean {
   const a = path.resolve(left);
   const b = path.resolve(right);
-  return a === b || a.startsWith(`${b}${path.sep}`) || b.startsWith(`${a}${path.sep}`);
+  return (
+    a === b ||
+    a.startsWith(`${b}${path.sep}`) ||
+    b.startsWith(`${a}${path.sep}`)
+  );
 }
 
+/**
+ * 解析已有祖先，保留尚未创建的尾部路径。
+ */
 async function resolveThroughMissing(value: string): Promise<string> {
   let candidate = path.resolve(value);
   const suffix: string[] = [];
@@ -106,7 +146,11 @@ async function resolveThroughMissing(value: string): Promise<string> {
       return path.resolve(resolved, ...suffix.reverse());
     } catch (error) {
       const code = errorCode(error);
-      if (code !== "ENOENT" && code !== "ENOTDIR") throw snapshotError(code ?? "EACCES", "SQLite snapshot path is unavailable");
+      if (code !== "ENOENT" && code !== "ENOTDIR")
+        throw snapshotError(
+          code ?? "EACCES",
+          "SQLite snapshot path is unavailable",
+        );
       const parent = path.dirname(candidate);
       if (parent === candidate) return path.resolve(value);
       suffix.push(path.basename(candidate));
@@ -115,26 +159,57 @@ async function resolveThroughMissing(value: string): Promise<string> {
   }
 }
 
+/**
+ * 限定私有临时命名空间并拒绝来源重叠。
+ */
 async function safeNamespace(options: SQLiteSnapshotOptions): Promise<string> {
   const configuredTempRoot = path.resolve(options.tempRoot ?? os.tmpdir());
   let tempParent: string;
-  try { tempParent = await realpath(configuredTempRoot); }
-  catch (error) { throw snapshotError(errorCode(error) ?? "EACCES", "SQLite snapshot directory is unavailable"); }
-  const parentInfo = await lstat(tempParent, { bigint: true }).catch((error) => {
-    throw snapshotError(errorCode(error) ?? "EACCES", "SQLite snapshot directory is unavailable");
-  });
-  if (!parentInfo.isDirectory() || parentInfo.isSymbolicLink()) throw snapshotError("EACCES", "SQLite snapshot directory is unsafe");
+  try {
+    tempParent = await realpath(configuredTempRoot);
+  } catch (error) {
+    throw snapshotError(
+      errorCode(error) ?? "EACCES",
+      "SQLite snapshot directory is unavailable",
+    );
+  }
+  const parentInfo = await lstat(tempParent, { bigint: true }).catch(
+    (error) => {
+      throw snapshotError(
+        errorCode(error) ?? "EACCES",
+        "SQLite snapshot directory is unavailable",
+      );
+    },
+  );
+  if (!parentInfo.isDirectory() || parentInfo.isSymbolicLink())
+    throw snapshotError("EACCES", "SQLite snapshot directory is unsafe");
 
   const namespace = path.join(tempParent, SNAPSHOT_NAMESPACE);
-  const existingNamespace = await lstat(namespace, { bigint: true }).catch((error) => {
-    if (errorCode(error) === "ENOENT") return null;
-    throw snapshotError(errorCode(error) ?? "EACCES", "SQLite snapshot directory is unavailable");
-  });
-  if (existingNamespace && (!existingNamespace.isDirectory() || existingNamespace.isSymbolicLink())) {
+  const existingNamespace = await lstat(namespace, { bigint: true }).catch(
+    (error) => {
+      if (errorCode(error) === "ENOENT") return null;
+      throw snapshotError(
+        errorCode(error) ?? "EACCES",
+        "SQLite snapshot directory is unavailable",
+      );
+    },
+  );
+  if (
+    existingNamespace &&
+    (!existingNamespace.isDirectory() || existingNamespace.isSymbolicLink())
+  ) {
     throw snapshotError("EACCES", "SQLite snapshot directory is unsafe");
   }
 
-  const defaultLogRoot = options.defaultLogRoot ?? path.join(os.homedir(), ".local", "state", "codex-trajectory-viewer", "logs");
+  const defaultLogRoot =
+    options.defaultLogRoot ??
+    path.join(
+      os.homedir(),
+      ".local",
+      "state",
+      "codex-trajectory-viewer",
+      "logs",
+    );
   const protectedRoots = [
     options.codexHome,
     options.sqliteHome,
@@ -142,47 +217,105 @@ async function safeNamespace(options: SQLiteSnapshotOptions): Promise<string> {
     process.env.CODEX_SQLITE_HOME,
     defaultLogRoot,
     ...(options.additionalProtectedRoots ?? []),
-  ].filter((value): value is string => typeof value === "string" && value.length > 0);
+  ].filter(
+    (value): value is string => typeof value === "string" && value.length > 0,
+  );
   const resolvedNamespace = await resolveThroughMissing(namespace);
   for (const root of protectedRoots) {
     const resolvedRoot = await resolveThroughMissing(root);
-    if (overlaps(resolvedNamespace, resolvedRoot)) throw snapshotError("EACCES", "SQLite snapshot directory overlaps a protected root");
+    if (overlaps(resolvedNamespace, resolvedRoot))
+      throw snapshotError(
+        "EACCES",
+        "SQLite snapshot directory overlaps a protected root",
+      );
   }
 
-  if (existingNamespace && typeof process.getuid === "function" && existingNamespace.uid !== BigInt(process.getuid())) {
-    throw snapshotError("EACCES", "SQLite snapshot directory is not owned by this user");
+  if (
+    existingNamespace &&
+    typeof process.getuid === "function" &&
+    existingNamespace.uid !== BigInt(process.getuid())
+  ) {
+    throw snapshotError(
+      "EACCES",
+      "SQLite snapshot directory is not owned by this user",
+    );
   }
   return namespace;
 }
 
+/**
+ * 创建或校验私有快照目录权限。
+ */
 async function ensurePrivateNamespace(namespace: string): Promise<void> {
   await mkdir(namespace, { mode: 0o700 }).catch((error) => {
-    if (errorCode(error) !== "EEXIST") throw snapshotError(errorCode(error) ?? "EACCES", "SQLite snapshot directory is unavailable");
+    if (errorCode(error) !== "EEXIST")
+      throw snapshotError(
+        errorCode(error) ?? "EACCES",
+        "SQLite snapshot directory is unavailable",
+      );
   });
   const info = await lstat(namespace, { bigint: true }).catch((error) => {
-    throw snapshotError(errorCode(error) ?? "EACCES", "SQLite snapshot directory is unavailable");
+    throw snapshotError(
+      errorCode(error) ?? "EACCES",
+      "SQLite snapshot directory is unavailable",
+    );
   });
-  if (!info.isDirectory() || info.isSymbolicLink() || (typeof process.getuid === "function" && info.uid !== BigInt(process.getuid()))) {
+  if (
+    !info.isDirectory() ||
+    info.isSymbolicLink() ||
+    (typeof process.getuid === "function" &&
+      info.uid !== BigInt(process.getuid()))
+  ) {
     throw snapshotError("EACCES", "SQLite snapshot directory is unsafe");
   }
-  if ((info.mode & 0o777n) !== 0o700n) await chmod(namespace, 0o700).catch((error) => {
-    throw snapshotError(errorCode(error) ?? "EACCES", "SQLite snapshot directory cannot be made private");
-  });
+  if ((info.mode & 0o777n) !== 0o700n)
+    await chmod(namespace, 0o700).catch((error) => {
+      throw snapshotError(
+        errorCode(error) ?? "EACCES",
+        "SQLite snapshot directory cannot be made private",
+      );
+    });
 }
 
-async function fingerprintFile(filePath: string, sourceRoot: string, optional: boolean): Promise<FileFingerprint | null> {
+/**
+ * 读取文件身份、大小与时间以检查捕获稳定性。
+ */
+async function fingerprintFile(
+  filePath: string,
+  sourceRoot: string,
+  optional: boolean,
+): Promise<FileFingerprint | null> {
   let info;
-  try { info = await lstat(filePath, { bigint: true }); }
-  catch (error) {
+  try {
+    info = await lstat(filePath, { bigint: true });
+  } catch (error) {
     if (optional && errorCode(error) === "ENOENT") return null;
-    throw snapshotError(errorCode(error) ?? "EACCES", "SQLite source file is unavailable");
+    throw snapshotError(
+      errorCode(error) ?? "EACCES",
+      "SQLite source file is unavailable",
+    );
   }
-  if (info.isSymbolicLink()) throw snapshotError("SQLITE_CANTOPEN", "SQLite source file escapes CODEX_SQLITE_HOME");
-  if (!info.isFile()) throw snapshotError("SQLITE_CANTOPEN", "SQLite source file is not a regular file");
+  if (info.isSymbolicLink())
+    throw snapshotError(
+      "SQLITE_CANTOPEN",
+      "SQLite source file escapes CODEX_SQLITE_HOME",
+    );
+  if (!info.isFile())
+    throw snapshotError(
+      "SQLITE_CANTOPEN",
+      "SQLite source file is not a regular file",
+    );
   const resolved = await realpath(filePath).catch((error) => {
-    throw snapshotError(errorCode(error) ?? "SQLITE_CANTOPEN", "SQLite source file is unavailable");
+    throw snapshotError(
+      errorCode(error) ?? "SQLITE_CANTOPEN",
+      "SQLite source file is unavailable",
+    );
   });
-  if (path.dirname(resolved) !== sourceRoot) throw snapshotError("SQLITE_CANTOPEN", "SQLite source file escapes CODEX_SQLITE_HOME");
+  if (path.dirname(resolved) !== sourceRoot)
+    throw snapshotError(
+      "SQLITE_CANTOPEN",
+      "SQLite source file escapes CODEX_SQLITE_HOME",
+    );
   return {
     dev: String(info.dev),
     ino: String(info.ino),
@@ -194,54 +327,124 @@ async function fingerprintFile(filePath: string, sourceRoot: string, optional: b
   };
 }
 
-async function sourceFingerprint(sourceRoot: string, filename: string): Promise<SourceFingerprint> {
-  const main = await fingerprintFile(path.join(sourceRoot, filename), sourceRoot, false);
+/**
+ * 记录主库、WAL 与不安全伴随文件的来源状态。
+ */
+async function sourceFingerprint(
+  sourceRoot: string,
+  filename: string,
+): Promise<SourceFingerprint> {
+  const main = await fingerprintFile(
+    path.join(sourceRoot, filename),
+    sourceRoot,
+    false,
+  );
   if (!main) throw snapshotError("ENOENT", "SQLite database is not present");
-  const wal = await fingerprintFile(path.join(sourceRoot, `${filename}-wal`), sourceRoot, true);
-  const journal = await fingerprintFile(path.join(sourceRoot, `${filename}-journal`), sourceRoot, true);
-  if (journal && BigInt(journal.size) > 0n) throw snapshotError("SQLITE_BUSY", "SQLite source has an active rollback journal");
+  const wal = await fingerprintFile(
+    path.join(sourceRoot, `${filename}-wal`),
+    sourceRoot,
+    true,
+  );
+  const journal = await fingerprintFile(
+    path.join(sourceRoot, `${filename}-journal`),
+    sourceRoot,
+    true,
+  );
+  if (journal && BigInt(journal.size) > 0n)
+    throw snapshotError(
+      "SQLITE_BUSY",
+      "SQLite source has an active rollback journal",
+    );
   return { main, wal, journal };
 }
 
-function sameFingerprint(left: SourceFingerprint, right: SourceFingerprint): boolean {
+/**
+ * 判断复制前后来源状态是否一致。
+ */
+function sameFingerprint(
+  left: SourceFingerprint,
+  right: SourceFingerprint,
+): boolean {
   return JSON.stringify(left) === JSON.stringify(right);
 }
 
+/**
+ * 提取可绑定到版本的来源身份。
+ */
 function sourceIdentity(main: FileFingerprint): SQLiteSourceIdentity {
-  const token = createHash("sha256").update(`${main.dev}:${main.ino}`).digest("hex");
+  const token = createHash("sha256")
+    .update(`${main.dev}:${main.ino}`)
+    .digest("hex");
   return { dev: main.dev, ino: main.ino, token };
 }
 
+/**
+ * 识别不可使用高效复制方式的文件系统错误。
+ */
 function cloneUnsupported(error: unknown): boolean {
-  return ["EINVAL", "ENOSYS", "ENOTSUP", "EOPNOTSUPP", "EXDEV", "ENOTTY"].includes(errorCode(error) ?? "");
+  return [
+    "EINVAL",
+    "ENOSYS",
+    "ENOTSUP",
+    "EOPNOTSUPP",
+    "EXDEV",
+    "ENOTTY",
+  ].includes(errorCode(error) ?? "");
 }
 
+/**
+ * 复制允许的源文件到私有临时路径。
+ */
 async function copyPrivate(source: string, destination: string): Promise<void> {
   const exclusive = constants.COPYFILE_EXCL;
   try {
     await copyFile(source, destination, constants.COPYFILE_FICLONE | exclusive);
   } catch (error) {
-    if (!cloneUnsupported(error)) throw snapshotError(errorCode(error) ?? "SQLITE_CANTOPEN", "SQLite snapshot copy failed");
+    if (!cloneUnsupported(error))
+      throw snapshotError(
+        errorCode(error) ?? "SQLITE_CANTOPEN",
+        "SQLite snapshot copy failed",
+      );
     await unlink(destination).catch((removeError) => {
-      if (errorCode(removeError) !== "ENOENT") throw snapshotError(errorCode(removeError) ?? "EACCES", "SQLite snapshot copy failed");
+      if (errorCode(removeError) !== "ENOENT")
+        throw snapshotError(
+          errorCode(removeError) ?? "EACCES",
+          "SQLite snapshot copy failed",
+        );
     });
     await copyFile(source, destination, exclusive).catch((copyError) => {
-      throw snapshotError(errorCode(copyError) ?? "SQLITE_CANTOPEN", "SQLite snapshot copy failed");
+      throw snapshotError(
+        errorCode(copyError) ?? "SQLITE_CANTOPEN",
+        "SQLite snapshot copy failed",
+      );
     });
   }
   await chmod(destination, 0o600).catch((error) => {
-    throw snapshotError(errorCode(error) ?? "EACCES", "SQLite snapshot file cannot be made private");
+    throw snapshotError(
+      errorCode(error) ?? "EACCES",
+      "SQLite snapshot file cannot be made private",
+    );
   });
   const info = await lstat(destination, { bigint: true }).catch((error) => {
-    throw snapshotError(errorCode(error) ?? "EACCES", "SQLite snapshot copy is unavailable");
+    throw snapshotError(
+      errorCode(error) ?? "EACCES",
+      "SQLite snapshot copy is unavailable",
+    );
   });
-  if (!info.isFile() || info.isSymbolicLink() || info.nlink !== 1n || (info.mode & 0o777n) !== 0o600n
-    || (typeof process.getuid === "function" && info.uid !== BigInt(process.getuid()))) {
+  if (
+    !info.isFile() ||
+    info.isSymbolicLink() ||
+    info.nlink !== 1n ||
+    (info.mode & 0o777n) !== 0o600n ||
+    (typeof process.getuid === "function" &&
+      info.uid !== BigInt(process.getuid()))
+  ) {
     throw snapshotError("EACCES", "SQLite snapshot copy is unsafe");
   }
 }
 
 /**
+ * 在私有副本上读取并于最终来源校验后提交结果。
  * Read an allowlisted SQLite database from a private main-file/WAL snapshot.
  * SQLite opens only the copy; its SHM coordination file is confined to the
  * private snapshot directory and removed after the callback has closed SQLite.
@@ -249,10 +452,16 @@ async function copyPrivate(source: string, destination: string): Promise<void> {
 export async function withSQLiteSnapshot<T>(
   filename: string,
   options: SQLiteSnapshotOptions,
-  read: (snapshotDatabasePath: string, identity: SQLiteSourceIdentity) => T | Promise<T>,
+  read: (
+    snapshotDatabasePath: string,
+    identity: SQLiteSourceIdentity,
+  ) => T | Promise<T>,
 ): Promise<{ value: T; identity: SQLiteSourceIdentity }> {
   if (!(ALLOWED_SQLITE_DATABASES as readonly string[]).includes(filename)) {
-    throw snapshotError("SQLITE_CANTOPEN", "SQLite database is not allowlisted");
+    throw snapshotError(
+      "SQLITE_CANTOPEN",
+      "SQLite database is not allowlisted",
+    );
   }
 
   const releaseSnapshotSlot = await acquireSnapshotSlot();
@@ -263,61 +472,116 @@ export async function withSQLiteSnapshot<T>(
   }
 }
 
+/**
+ * 在重试与并发预算内捕获一致的主库和 WAL。
+ */
 async function createSQLiteSnapshot<T>(
   filename: string,
   options: SQLiteSnapshotOptions,
-  read: (snapshotDatabasePath: string, identity: SQLiteSourceIdentity) => T | Promise<T>,
+  read: (
+    snapshotDatabasePath: string,
+    identity: SQLiteSourceIdentity,
+  ) => T | Promise<T>,
 ): Promise<{ value: T; identity: SQLiteSourceIdentity }> {
   if (!(ALLOWED_SQLITE_DATABASES as readonly string[]).includes(filename)) {
-    throw snapshotError("SQLITE_CANTOPEN", "SQLite database is not allowlisted");
+    throw snapshotError(
+      "SQLITE_CANTOPEN",
+      "SQLite database is not allowlisted",
+    );
   }
 
   const namespace = await safeNamespace(options);
   await ensurePrivateNamespace(namespace);
   const sourceRoot = await realpath(options.sqliteHome).catch((error) => {
-    throw snapshotError(errorCode(error) ?? "ENOENT", "SQLite source root is unavailable");
+    throw snapshotError(
+      errorCode(error) ?? "ENOENT",
+      "SQLite source root is unavailable",
+    );
   });
   const configuredAttempts = options.maxAttempts ?? DEFAULT_MAX_ATTEMPTS;
-  const maxAttempts = Math.max(1, Math.min(4, Number.isSafeInteger(configuredAttempts) ? configuredAttempts : DEFAULT_MAX_ATTEMPTS));
+  const maxAttempts = Math.max(
+    1,
+    Math.min(
+      4,
+      Number.isSafeInteger(configuredAttempts)
+        ? configuredAttempts
+        : DEFAULT_MAX_ATTEMPTS,
+    ),
+  );
   let sawSourceChange = false;
 
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
     const before = await sourceFingerprint(sourceRoot, filename);
-    const snapshotDirectory = await mkdtemp(path.join(namespace, "snapshot-"))
-      .catch((error) => { throw snapshotError(errorCode(error) ?? "EACCES", "SQLite snapshot directory could not be created"); });
+    const snapshotDirectory = await mkdtemp(
+      path.join(namespace, "snapshot-"),
+    ).catch((error) => {
+      throw snapshotError(
+        errorCode(error) ?? "EACCES",
+        "SQLite snapshot directory could not be created",
+      );
+    });
     try {
       await chmod(snapshotDirectory, 0o700).catch((error) => {
-        throw snapshotError(errorCode(error) ?? "EACCES", "SQLite snapshot directory cannot be made private");
+        throw snapshotError(
+          errorCode(error) ?? "EACCES",
+          "SQLite snapshot directory cannot be made private",
+        );
       });
       const snapshotDatabasePath = path.join(snapshotDirectory, filename);
       try {
-        await copyPrivate(path.join(sourceRoot, filename), snapshotDatabasePath);
-        if (before.wal) await copyPrivate(path.join(sourceRoot, `${filename}-wal`), `${snapshotDatabasePath}-wal`);
+        await copyPrivate(
+          path.join(sourceRoot, filename),
+          snapshotDatabasePath,
+        );
+        if (before.wal)
+          await copyPrivate(
+            path.join(sourceRoot, `${filename}-wal`),
+            `${snapshotDatabasePath}-wal`,
+          );
       } catch (error) {
         const afterCopy = await sourceFingerprint(sourceRoot, filename);
-        if (!sameFingerprint(before, afterCopy)) { sawSourceChange = true; continue; }
+        if (!sameFingerprint(before, afterCopy)) {
+          sawSourceChange = true;
+          continue;
+        }
         throw error;
       }
 
       const afterCopy = await sourceFingerprint(sourceRoot, filename);
-      if (!sameFingerprint(before, afterCopy)) { sawSourceChange = true; continue; }
+      if (!sameFingerprint(before, afterCopy)) {
+        sawSourceChange = true;
+        continue;
+      }
 
       const identity = sourceIdentity(before.main);
       let value: T;
-      try { value = await read(snapshotDatabasePath, identity); }
-      catch (error) {
+      try {
+        value = await read(snapshotDatabasePath, identity);
+      } catch (error) {
         const afterRead = await sourceFingerprint(sourceRoot, filename);
-        if (!sameFingerprint(before, afterRead)) { sawSourceChange = true; continue; }
+        if (!sameFingerprint(before, afterRead)) {
+          sawSourceChange = true;
+          continue;
+        }
         throw error;
       }
       const afterRead = await sourceFingerprint(sourceRoot, filename);
-      if (!sameFingerprint(before, afterRead)) { sawSourceChange = true; continue; }
+      if (!sameFingerprint(before, afterRead)) {
+        sawSourceChange = true;
+        continue;
+      }
       return { value, identity };
     } finally {
-      await rm(snapshotDirectory, { recursive: true, force: true }).catch(() => undefined);
+      await rm(snapshotDirectory, { recursive: true, force: true }).catch(
+        () => undefined,
+      );
     }
   }
 
-  if (sawSourceChange) throw snapshotError("SQLITE_BUSY", "SQLite source changed during snapshot read");
+  if (sawSourceChange)
+    throw snapshotError(
+      "SQLITE_BUSY",
+      "SQLite source changed during snapshot read",
+    );
   throw snapshotError("SQLITE_CANTOPEN", "SQLite snapshot could not be read");
 }
