@@ -1,3 +1,6 @@
+/**
+ * 使用隔离合成数据验证JSONL 行序、索引预算、版本及原文重构。
+ */
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -21,6 +24,9 @@ import {
 import { subagentActivityFromRollout } from "../server-dist/subagents.js";
 import { createAppServer } from "../server-dist/index.js";
 
+/**
+ * 创建隔离 rollout 来源及用例清理入口。
+ */
 async function createRolloutHome(t, prefix = "codex-viewer-reader-") {
   const home = await mkdtemp(path.join(os.tmpdir(), prefix));
   const directory = path.join(home, "sessions", "2026", "10", "29");
@@ -29,11 +35,17 @@ async function createRolloutHome(t, prefix = "codex-viewer-reader-") {
   return { home, directory };
 }
 
+/**
+ * 在回环地址监听随机测试端口。
+ */
 async function listen(app) {
   await new Promise((resolve) => app.listen(0, "127.0.0.1", resolve));
   return `http://127.0.0.1:${app.address().port}`;
 }
 
+/**
+ * 创建本用例的隔离 SQLite fixture。
+ */
 function createDatabase(file, sql) {
   const database = new DatabaseSync(file);
   try {
@@ -43,7 +55,10 @@ function createDatabase(file, sql) {
   }
 }
 
-test("bounded activity summary matches legacy cross-line path and status fallback", async (t) => {
+/**
+ * 有界代理活动摘要兼容跨行路径和状态回退。
+ */
+test("有界代理活动摘要兼容跨行路径和状态回退", async (t) => {
   const { home, directory } = await createRolloutHome(t);
   const file = path.join(directory, "parent.jsonl");
   const contents =
@@ -72,7 +87,10 @@ test("bounded activity summary matches legacy cross-line path and status fallbac
   ]);
 });
 
-test("window preserves physical lines, CRLF bytes, blank and malformed rows, null JSON, and an unterminated last line", async (t) => {
+/**
+ * 物理窗口保留 CRLF、空行、坏行、null 与未换行尾行。
+ */
+test("物理窗口保留 CRLF、空行、坏行、null 与未换行尾行", async (t) => {
   const { home, directory } = await createRolloutHome(t);
   const file = path.join(directory, "physical-lines.jsonl");
   const rows = ['{"n":1}\r', "", "null", "{bad", "tail-without-lf"];
@@ -97,7 +115,10 @@ test("window preserves physical lines, CRLF bytes, blank and malformed rows, nul
   );
 });
 
-test("1k, 10k, and 50k short lines use fixed 32-line windows and bounded sparse indexes", async (t) => {
+/**
+ * 不同规模短行始终使用固定窗口与有界稀疏索引。
+ */
+test("不同规模短行始终使用固定窗口与有界稀疏索引", async (t) => {
   const { home, directory } = await createRolloutHome(t);
   const reader = new RolloutReaderStore(home);
 
@@ -127,7 +148,10 @@ test("1k, 10k, and 50k short lines use fixed 32-line windows and bounded sparse 
   assert.ok(diagnostics.logicalBytes <= ROLLOUT_INDEX_CACHE_MAX_LOGICAL_BYTES);
 });
 
-test("checkpoint compaction stays bounded past 524k physical lines and preserves page and raw line numbers", async (t) => {
+/**
+ * 大量物理行的检查点压缩保持索引和原始定位有界。
+ */
+test("大量物理行的检查点压缩保持索引和原始定位有界", async (t) => {
   const { home, directory } = await createRolloutHome(t);
   const file = path.join(directory, "many-empty-lines.jsonl");
   const totalLines = 524_289;
@@ -152,7 +176,10 @@ test("checkpoint compaction stays bounded past 524k physical lines and preserves
   assert.equal(raw.done, true);
 });
 
-test("a page caps raw UTF-8 fields at 2 MiB and bounds worst-case JSON escaping near 12 MiB", async (t) => {
+/**
+ * 行页限制原始文本预算且约束最坏 JSON 转义占用。
+ */
+test("行页限制原始文本预算且约束最坏 JSON 转义占用", async (t) => {
   const { home, directory } = await createRolloutHome(t);
   const file = path.join(directory, "escaped-page.jsonl");
   const contents = Array.from({ length: 32 }, () =>
@@ -173,7 +200,10 @@ test("a page caps raw UTF-8 fields at 2 MiB and bounds worst-case JSON escaping 
   assert.ok(serializedBytes <= rawBytes * 6 + 4 * 1024);
 });
 
-test("1 MiB and 10 MiB UTF-8 lines round-trip through bounded chunks and streamed downloads", async (t) => {
+/**
+ * 超长 UTF-8 原文经分块和流下载后可完整重构。
+ */
+test("超长 UTF-8 原文经分块和流下载后可完整重构", async (t) => {
   const { home, directory } = await createRolloutHome(t);
   const reader = new RolloutReaderStore(home);
 
@@ -227,7 +257,10 @@ test("1 MiB and 10 MiB UTF-8 lines round-trip through bounded chunks and streame
   }
 });
 
-test("append keeps the original window readable; refresh includes new lines and historical changes still fail", async (t) => {
+/**
+ * 追加保持旧窗口可读，刷新包含新增且改写仍失效。
+ */
+test("追加保持旧窗口可读，刷新包含新增且改写仍失效", async (t) => {
   const { home, directory } = await createRolloutHome(t);
   const file = path.join(directory, "mutable.jsonl");
   await writeFile(file, "one\ntwo\nthree\n");
@@ -271,7 +304,10 @@ test("append keeps the original window readable; refresh includes new lines and 
   );
 });
 
-test("a historical rewrite during streamed line output fails after its first bounded chunk", async (t) => {
+/**
+ * 流式原文输出后历史改写导致后续块失败。
+ */
+test("流式原文输出后历史改写导致后续块失败", async (t) => {
   const { home, directory } = await createRolloutHome(t);
   const file = path.join(directory, "stream-mutation.jsonl");
   await writeFile(file, "x".repeat(512 * 1024));
@@ -293,7 +329,10 @@ test("a historical rewrite during streamed line output fails after its first bou
   );
 });
 
-test("append-safe versions bound pages, search, raw chunks and streams even after index eviction", async (t) => {
+/**
+ * 索引逐出后追加安全版本仍约束所有读取入口。
+ */
+test("索引逐出后追加安全版本仍约束所有读取入口", async (t) => {
   const { home, directory } = await createRolloutHome(t);
   const file = path.join(directory, "append-safe.jsonl");
   const tail = "尾".repeat(30_000);
@@ -360,7 +399,10 @@ test("append-safe versions bound pages, search, raw chunks and streams even afte
   );
 });
 
-test("literal search spans read blocks but never crosses a physical line", async (t) => {
+/**
+ * 字面搜索可跨读取块但不能跨物理行。
+ */
+test("字面搜索可跨读取块但不能跨物理行", async (t) => {
   const { home, directory } = await createRolloutHome(t);
   const file = path.join(directory, "search.jsonl");
   const query = Buffer.from("needle-cross-boundary");
@@ -403,7 +445,10 @@ test("literal search spans read blocks but never crosses a physical line", async
   );
 });
 
-test("index LRU stays within its file budget and aborts close active index builds", async (t) => {
+/**
+ * 索引 LRU 遵守文件预算且取消会结束活动构建。
+ */
+test("索引 LRU 遵守文件预算且取消会结束活动构建", async (t) => {
   const { home, directory } = await createRolloutHome(t);
   const reader = new RolloutReaderStore(home);
   const files = [];
@@ -428,7 +473,10 @@ test("index LRU stays within its file budget and aborts close active index build
   await assert.rejects(pending, (error) => error.name === "AbortError");
 });
 
-test("concurrent index construction stays within its fixed build limit", async (t) => {
+/**
+ * 并发索引构建不超过固定名额。
+ */
+test("并发索引构建不超过固定名额", async (t) => {
   const { home, directory } = await createRolloutHome(t);
   const reader = new RolloutReaderStore(home);
   const contents = "x".repeat(1024 * 1024);
@@ -443,7 +491,10 @@ test("concurrent index construction stays within its fixed build limit", async (
   assert.ok(reader.getDiagnostics().maxConcurrentBuilds <= 2);
 });
 
-test("session window, page, raw, search, and download views stay bounded and use discovered IDs", async (t) => {
+/**
+ * 各会话窗口及原文视图保持有界且只接受已发现 ID。
+ */
+test("各会话窗口及原文视图保持有界且只接受已发现 ID", async (t) => {
   const { home, directory } = await createRolloutHome(
     t,
     "codex-viewer-reader-api-",
@@ -633,7 +684,10 @@ test("session window, page, raw, search, and download views stay bounded and use
   assert.equal(refreshedWindow.lines.at(-1).raw, "synthetic appended row");
 });
 
-test("API literal search crosses 64 KiB read boundaries and downloads full 1 MiB and 10 MiB rows", async (t) => {
+/**
+ * API 搜索跨读取块边界且完整下载超长原行。
+ */
+test("API 搜索跨读取块边界且完整下载超长原行", async (t) => {
   const { home, directory } = await createRolloutHome(
     t,
     "codex-viewer-reader-large-api-",

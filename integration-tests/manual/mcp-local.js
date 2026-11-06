@@ -11,7 +11,7 @@ export {
   safeCallContext,
   validatePermissionArguments,
   validateTargetConfig,
-} from "../../trajectory-mcp/test/live/safety.js";
+} from "../../trajectory-mcp/test/live/config/index.js";
 if (
   process.argv[1] &&
   pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url

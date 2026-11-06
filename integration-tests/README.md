@@ -2,9 +2,11 @@
 
 在根目录完成 `npm run install:all` 后运行 `npm run test:integration`。该入口先构建轨迹 Server 和 MCP，再验证真实开发代理、跨服务/页面的子代理身份行为，以及编译后 MCP/HTTP 的合成会话读取契约；各项目自身的单元测试分别归所属子包。仅使用隔离合成数据，不读取真实 Codex 会话或数据库行。
 
+MCP 跨包场景位于 `test/mcp/`，按 analysis、filters、classification、lifecycle、真实入口安全与捕获等行为分文件，复用的合成数据准备位于 `test/mcp/fixtures/`。集成包显式发现 `test/*.test.js` 和 `test/mcp/*.test.js`，不递归发现 fixtures 或真实 suite。测试保持 JavaScript，通过各包的编译产物和公开入口验证协议与数据流。
+
 ## 显式手工 MCP 真实数据验收
 
-`test:mcp:real` 是独立真实数据回归入口，`test:mcp:local` 是同一套完整回归的兼容命令；默认 `npm test`、`test:integration` 和 CI 均不调用。原有 `trajectory-mcp/test/mcp-stdio.test.js` 的 mock 用例和默认入口保留，真实 suite 独立位于 `trajectory-mcp/test/live/`。它需要 Node.js >=24，以使用 Node 权限模型；缺少 `--allow-real-data`、目标配置、至少一个子代理目标，或在 CI 中运行时均拒绝执行，不访问真实来源。
+`test:mcp:real` 是独立真实数据回归入口，`test:mcp:local` 是同一套完整回归的兼容命令；默认 `npm test`、`test:integration` 和 CI 均不调用。原有 mock 用例按协议、HTTP、rollout 与 SQLite 职责放在 `trajectory-mcp/test/trajectory/`，默认入口保留；真实 suite 独立位于 `trajectory-mcp/test/live/`。它需要 Node.js >=24，以使用 Node 权限模型；缺少 `--allow-real-data`、目标配置、至少一个子代理目标，或在 CI 中运行时均拒绝执行，不访问真实来源。
 
 此验收仅用于明确授权的开发机已有 Root 会话及其直接子代理记录。本次授权针对当前开发机的特定会话，不能把示例配置复制到另一台机器后直接运行。换机器必须使用该机已有的真实 session/thread ID，并核对 `CODEX_HOME`、`CODEX_SQLITE_HOME`；两者默认沿用 Server 的源目录规则。Session ID 与 Thread ID 分别填写并由脚本核对，不假设它们始终相同。不要把真实 ID、配置或报告提交到 Git。
 

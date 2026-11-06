@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 const root = fileURLToPath(new URL("../", import.meta.url));
 const child = spawn(
   process.execPath,
-  ["--test", "integration-tests/test/mcp-analysis.test.js"],
+  ["--test", "integration-tests/test/mcp/mcp-analysis.test.js"],
   { cwd: root, stdio: "inherit" },
 );
 child.on("error", (error) => {

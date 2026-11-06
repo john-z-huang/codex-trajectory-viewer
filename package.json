@@ -33,7 +33,7 @@
     "test:log-server": "npm --prefix log-server test",
     "test:log-web": "npm --prefix log-web test",
     "test:integration": "npm run build:server && npm run build:mcp && npm --prefix integration-tests test",
-    "test:orchestration": "node --test scripts/test/*.test.js",
+    "test:orchestration": "node --test scripts/test/*.test.js scripts/test/mcp-install/*.test.js",
     "test": "npm run test:shared && npm run test:server && npm run test:web && npm run test:integration && npm run test:orchestration && npm run test:log-server && npm run test:log-web && npm run test:mcp",
     "test:browser": "npm run build:server && npm run build:log-server && npm run build:log-web && node scripts/browser/smoke.js --provider all",
     "test:browser:playwright": "npm run build:server && npm run build:log-server && npm run build:log-web && node scripts/browser/smoke.js --provider playwright",

@@ -15,7 +15,7 @@
     "build": "npm run build:shared && tsc -p tsconfig.server.json",
     "build:server": "npm run build",
     "start": "node server-dist/index.js",
-    "test": "npm run build && node --test test/*.test.js"
+    "test": "npm run build && node --test test/*.test.js test/analysis/*.test.js test/analysis/*/*.test.js"
   },
   "dependencies": {
     "@codex-trajectory/rollout-preview": "file:../shared"

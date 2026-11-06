@@ -1,3 +1,6 @@
+/**
+ * 过滤敏感诊断字段并管理本机日志队列、轮转与清理。
+ */
 import { randomUUID } from "node:crypto";
 import { constants } from "node:fs";
 import {
@@ -462,6 +465,9 @@ export interface AppLogger {
   close(timeoutMs?: number): Promise<void>;
 }
 
+/**
+ * 只保留符合允许格式的关联标识符。
+ */
 function safeId(value: unknown): value is string {
   return (
     typeof value === "string" &&
@@ -470,6 +476,9 @@ function safeId(value: unknown): value is string {
     )
   );
 }
+/**
+ * 校验可记录的时间表示。
+ */
 function safeTime(value: unknown): value is string {
   if (typeof value !== "string" || value.length > 40) return false;
   const date = new Date(value);
@@ -478,11 +487,17 @@ function safeTime(value: unknown): value is string {
     /^\d{4}-\d\d-\d\dT.*(?:Z|[+-]\d\d:\d\d)$/.test(value)
   );
 }
+/**
+ * 只保留范围内的有限数值。
+ */
 function safeNumber(value: unknown): number | undefined {
   return typeof value === "number" && Number.isFinite(value) && value >= 0
     ? Math.min(Math.trunc(value), 1_000_000_000)
     : undefined;
 }
+/**
+ * 拒绝白名单之外的诊断枚举值。
+ */
 function safeEnum(name: string, value: unknown): string | undefined {
   const alias: Record<string, string> = {
     action: "ui_action",
@@ -495,6 +510,9 @@ function safeEnum(name: string, value: unknown): string | undefined {
     : undefined;
 }
 
+/**
+ * 校验浏览器事件字段，避免敏感值进入日志。
+ */
 function validBrowserInput(
   input: Record<string, unknown>,
   event: string,
@@ -545,6 +563,9 @@ function validBrowserInput(
   return true;
 }
 
+/**
+ * 验证整批事件的信封、数量和白名单约束。
+ */
 export function validateBrowserBatch(events: unknown[]): boolean {
   if (!Array.isArray(events) || events.length < 1 || events.length > 50)
     return false;
@@ -557,6 +578,9 @@ export function validateBrowserBatch(events: unknown[]): boolean {
   });
 }
 
+/**
+ * 只提取允许的模块与位置，不记录原始堆栈。
+ */
 function stackFrames(
   error: unknown,
 ): Array<{ module: StackModule; line: number; column: number }> {
@@ -578,6 +602,9 @@ function stackFrames(
   return result;
 }
 
+/**
+ * 按事件类别选择受限日志级别。
+ */
 function levelForRecord(
   event: string,
   input: Record<string, unknown>,
@@ -595,6 +622,9 @@ function levelForRecord(
   return defaultLevel;
 }
 
+/**
+ * 只序列化明确允许的安全字段。
+ */
 function sanitizeRecord(
   event: string,
   input: Record<string, unknown>,
@@ -660,9 +690,15 @@ function sanitizeRecord(
   return record as SafeRecordPayload;
 }
 
+/**
+ * 按宿主本地时区计算日期目录。
+ */
 function localDate(date: Date): string {
   return `${date.getFullYear().toString().padStart(4, "0")}-${(date.getMonth() + 1).toString().padStart(2, "0")}-${date.getDate().toString().padStart(2, "0")}`;
 }
+/**
+ * 生成带本地日期边界的日志时间。
+ */
 function localTimestamp(date: Date): string {
   const offsetMinutes = -date.getTimezoneOffset();
   const sign = offsetMinutes >= 0 ? "+" : "-";
@@ -672,12 +708,18 @@ function localTimestamp(date: Date): string {
     .replace(/Z$/, "");
   return `${wallClock}${sign}${String(Math.floor(absolute / 60)).padStart(2, "0")}:${String(absolute % 60).padStart(2, "0")}`;
 }
+/**
+ * 计算保留天数的本地日历截止点。
+ */
 function calendarCutoff(date: Date, retentionDays: number): string {
   const cutoff = new Date(date.getTime());
   cutoff.setHours(12, 0, 0, 0);
   cutoff.setDate(cutoff.getDate() - Math.max(0, Math.trunc(retentionDays) - 1));
   return localDate(cutoff);
 }
+/**
+ * 检查路径相互包含，避免输出覆盖源目录。
+ */
 function overlaps(left: string, right: string): boolean {
   const a = path.resolve(left);
   const b = path.resolve(right);
@@ -688,6 +730,9 @@ function overlaps(left: string, right: string): boolean {
   );
 }
 
+/**
+ * 解析已有祖先，保留尚未创建的尾部路径。
+ */
 async function resolveThroughMissing(value: string): Promise<string> {
   let candidate = path.resolve(value);
   const suffix: string[] = [];
@@ -709,6 +754,9 @@ async function resolveThroughMissing(value: string): Promise<string> {
   }
 }
 
+/**
+ * 拒绝输出路径祖先中的符号链接。
+ */
 async function rejectSymlinkAncestors(root: string): Promise<void> {
   const absolute = path.resolve(root);
   const parts = absolute.split(path.sep).filter(Boolean);
@@ -725,6 +773,9 @@ async function rejectSymlinkAncestors(root: string): Promise<void> {
   }
 }
 
+/**
+ * 在创建日志前拒绝与源目录相交或别名重叠。
+ */
 export async function assertLogRootSafe(
   root: string,
   home: string,
@@ -751,6 +802,9 @@ export async function assertLogRootSafe(
   }
 }
 
+/**
+ * 检查进程是否仍存活，避免回收活动实例文件。
+ */
 function processAlive(pid: number): boolean {
   try {
     process.kill(pid, 0);
@@ -771,6 +825,9 @@ type FileLogOptions = {
   lockWaitMs?: number;
 };
 
+/**
+ * 管理私有日志分段及受控轮转回收。
+ */
 class FileLogSink implements LoggerSink {
   readonly root: string;
   readonly home: string;
@@ -792,6 +849,9 @@ class FileLogSink implements LoggerSink {
   private segmentSequence = 0;
   private closed = false;
 
+  /**
+   * 保存本机日志根、实例身份及轮转预算。
+   */
   constructor(options: FileLogOptions = {}) {
     const configuredRoot = process.env.CTV_LOG_ROOT;
     this.root = path.resolve(
@@ -819,6 +879,9 @@ class FileLogSink implements LoggerSink {
     this.lockWaitMs = options.lockWaitMs ?? 5000;
   }
 
+  /**
+   * 向当前日志接收器写入记录并保留既有失败语义。
+   */
   async write(record: SafeLogRecord, serialized: string): Promise<void> {
     if (this.closed) throw new Error("log_write_failed");
     await assertLogRootSafe(this.root, this.home, this.sqliteHome);
@@ -910,6 +973,9 @@ class FileLogSink implements LoggerSink {
     });
   }
 
+  /**
+   * 验证或创建本实例使用的私有日志目录。
+   */
   private async ensurePrivateDirectory(directory: string): Promise<void> {
     const info = await lstat(directory);
     if (
@@ -921,12 +987,18 @@ class FileLogSink implements LoggerSink {
     if ((info.mode & 0o777) !== 0o700) await chmod(directory, 0o700);
   }
 
+  /**
+   * 在既有日志写锁内执行本次文件操作。
+   */
   private async withLock<T>(work: () => Promise<T>): Promise<T> {
     await assertLogRootSafe(this.root, this.home, this.sqliteHome);
     await this.ensurePrivateDirectory(this.root);
     return withLogWriteLock(this.root, this.lockWaitMs, work);
   }
 
+  /**
+   * 创建当前日期和容量范围内的日志分段。
+   */
   private async openSegment(dayDir: string, date: string, source: LogSource) {
     for (let attempt = 0; attempt < 10; attempt += 1) {
       const name = `${source}-${this.instanceId}-${++this.segmentSequence}.jsonl`;
@@ -1020,6 +1092,9 @@ class FileLogSink implements LoggerSink {
     throw new Error("log_write_failed");
   }
 
+  /**
+   * 关闭当前分段句柄并清除本实例状态。
+   */
   private async closeSegment(
     dayDir: string,
     segment: {
@@ -1064,6 +1139,9 @@ class FileLogSink implements LoggerSink {
     this.segments.delete(`${segment.date}/${segment.source}`);
   }
 
+  /**
+   * 只枚举可识别的日志日期目录。
+   */
   private async listDayDirectories(): Promise<
     Array<{ name: string; path: string }>
   > {
@@ -1081,6 +1159,9 @@ class FileLogSink implements LoggerSink {
       }));
   }
 
+  /**
+   * 回收过期的已关闭自有分段并保留未知文件。
+   */
   private async cleanOld(today: string): Promise<void> {
     const cutoff = calendarCutoff(
       new Date(`${today}T12:00:00`),
@@ -1149,6 +1230,9 @@ class FileLogSink implements LoggerSink {
     }
   }
 
+  /**
+   * 识别可安全归属到本应用的分段元数据。
+   */
   private async hasOwnerMetadata(
     dayDir: string,
     name: string,
@@ -1191,6 +1275,9 @@ class FileLogSink implements LoggerSink {
     }
   }
 
+  /**
+   * 按保留与总量约束回收关闭的自有分段。
+   */
   private async reclaimClosedSegments(bytesNeeded: number): Promise<void> {
     if (bytesNeeded <= 0) return;
     const candidates: Array<{
@@ -1265,6 +1352,9 @@ class FileLogSink implements LoggerSink {
     }
   }
 
+  /**
+   * 统计受控日志目录中的文件字节数。
+   */
   private async totalBytes(): Promise<number> {
     let total = 0;
     const directories = await readdir(this.root, { withFileTypes: true });
@@ -1285,6 +1375,9 @@ class FileLogSink implements LoggerSink {
     return total;
   }
 
+  /**
+   * 结束当前实例的写入或读取资源并执行关闭收尾。
+   */
   async close(): Promise<void> {
     if (this.closed) return;
     this.closed = true;
@@ -1311,6 +1404,9 @@ type AppLoggerOptions = {
   monotonicNow?: () => number;
 };
 
+/**
+ * 建立有界安全日志队列与可注入接收器。
+ */
 export function createAppLogger(options: AppLoggerOptions): AppLogger {
   const minimumLevel = options.minLevel ?? "info";
   const severity: Record<LogLevel, number> = {
@@ -1347,6 +1443,9 @@ export function createAppLogger(options: AppLoggerOptions): AppLogger {
   let lastErrorCode: string | null = null;
   let lastStderrAt = -Infinity;
 
+  /**
+   * 仅向诊断流输出受限日志状态。
+   */
   function writeStderr(code: string): void {
     const now = monotonicNow();
     if (now - lastStderrAt < 30_000) return;
@@ -1360,6 +1459,9 @@ export function createAppLogger(options: AppLoggerOptions): AppLogger {
     }
   }
 
+  /**
+   * 顺序排空待写队列并处理接收器失败。
+   */
   async function drain(): Promise<void> {
     if (activeDrain) return activeDrain;
     activeDrain = (async () => {
@@ -1396,6 +1498,9 @@ export function createAppLogger(options: AppLoggerOptions): AppLogger {
     return activeDrain;
   }
 
+  /**
+   * 按队列预算和优先级接纳安全记录。
+   */
   function enqueue(
     event: string,
     fields: Record<string, unknown> = {},
@@ -1446,6 +1551,9 @@ export function createAppLogger(options: AppLoggerOptions): AppLogger {
     return completion;
   }
 
+  /**
+   * 按当前滚动窗口判断事件是否可被接纳。
+   */
   function rateAllows(clientId: string, count: number): boolean {
     const now = monotonicNow();
     if (rateWindows.size > 2048) {
@@ -1472,9 +1580,15 @@ export function createAppLogger(options: AppLoggerOptions): AppLogger {
   }
 
   return {
+    /**
+     * 校验服务端诊断事件后进入安全写入队列。
+     */
     emit(event, fields, context) {
       void enqueue(event, fields, context);
     },
+    /**
+     * 接纳通过校验的浏览器批次并保留去重与限流语义。
+     */
     async acceptBrowserBatch(events) {
       const now = monotonicNow();
       for (const [key, seen] of seenEvents)
@@ -1561,6 +1675,9 @@ export function createAppLogger(options: AppLoggerOptions): AppLogger {
       }
       return { accepted, duplicate, rejected };
     },
+    /**
+     * 记录不包含来源原值的可用性状态。
+     */
     sourceState(database, state, code) {
       if (!ENUMS.database.includes(database)) return;
       const normalizedCode =
@@ -1584,9 +1701,15 @@ export function createAppLogger(options: AppLoggerOptions): AppLogger {
             : normalizedCode,
       });
     },
+    /**
+     * 读取安全日志健康计数而不返回日志正文。
+     */
     status() {
       return { healthy, queued: queue.length, dropped, lastErrorCode };
     },
+    /**
+     * 结束当前实例的写入或读取资源并执行关闭收尾。
+     */
     async close(
       timeoutMs = options.closeTimeoutMs ?? DEFAULT_LOG_LIMITS.closeTimeoutMs,
     ) {
@@ -1608,6 +1731,9 @@ export function createAppLogger(options: AppLoggerOptions): AppLogger {
         queue.length = 0;
         queueBytes = 0;
       }
+      /**
+       * 在限定时间内尝试关闭接收器，避免退出无限等待。
+       */
       const closeSink = async () => {
         let closeTimer: ReturnType<typeof setTimeout> | undefined;
         await Promise.race([
@@ -1624,6 +1750,9 @@ export function createAppLogger(options: AppLoggerOptions): AppLogger {
   };
 }
 
+/**
+ * 组合私有文件接收器与安全日志队列。
+ */
 export function createFileLogger(options: FileLogOptions = {}): AppLogger {
   const limits = { ...DEFAULT_LOG_LIMITS, ...options.limits };
   const sink = new FileLogSink({ ...options, limits });
@@ -1638,6 +1767,9 @@ export function createFileLogger(options: FileLogOptions = {}): AppLogger {
   });
 }
 
+/**
+ * 将异常压缩为允许公开的稳定分类。
+ */
 export function classifySafeError(error: unknown): {
   error_type: string;
   error_code: string;
@@ -1656,6 +1788,9 @@ export function classifySafeError(error: unknown): {
   };
 }
 
+/**
+ * 把请求路径映射为固定诊断路由标签。
+ */
 export function routeForRequest(
   pathname: string,
   view: string | null,
@@ -1681,6 +1816,9 @@ export function routeForRequest(
   return "static";
 }
 
+/**
+ * 在正文预算内解析 JSON 并保留可读输入错误。
+ */
 export async function readJsonBody(
   request: AsyncIterable<Uint8Array> & {
     iterator?: (options: {
@@ -1716,6 +1854,9 @@ export async function readJsonBody(
   }
 }
 
+/**
+ * 校验本机上报的 Origin 与 Host 关系。
+ */
 export function isAllowedLogOrigin(request: {
   headers: Record<string, string | string[] | undefined>;
 }): boolean {

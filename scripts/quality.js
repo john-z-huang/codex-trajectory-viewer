@@ -25,6 +25,16 @@ export async function collectQualityFiles({
   all = false,
   root = repositoryRoot,
 } = {}) {
+  const files = await gitCandidatePaths(root, all);
+  const accepted = [];
+  for (const relative of files) {
+    if (!isAllowedSourcePath(relative)) continue;
+    if (await isRegularFile(path.join(root, relative))) accepted.push(relative);
+  }
+  return accepted;
+}
+
+async function gitCandidatePaths(root, all) {
   const queries = all
     ? [["ls-files", "-z", "--cached", "--others", "--exclude-standard"]]
     : [
@@ -40,6 +50,7 @@ export async function collectQualityFiles({
         ],
         ["ls-files", "--others", "--exclude-standard", "-z"],
       ];
+  // -z 保留路径中的空格与换行；execFile 不经 shell 插值。
   const outputs = await Promise.all(
     queries.map((args) =>
       exec("git", ["-C", root, ...args], {
@@ -48,91 +59,101 @@ export async function collectQualityFiles({
       }),
     ),
   );
-  const files = [
+  return [
     ...new Set(
       outputs.flatMap((result) => result.stdout.split("\0").filter(Boolean)),
     ),
   ].sort();
-  const accepted = [];
-  for (const relative of files) {
-    if (
-      path.isAbsolute(relative) ||
-      relative
-        .split(/[\\/]/)
-        .some((part) => part === ".." || forbidden.has(part))
-    )
-      continue;
-    if (sourceDataExtension.test(relative)) continue;
-    const file = path.join(root, relative);
-    const info = await lstat(file).catch((error) => {
-      if (error.code === "ENOENT") return null;
-      throw error;
-    });
-    if (info?.isFile() && !info.isSymbolicLink()) accepted.push(relative);
-  }
-  return accepted;
+}
+
+function isAllowedSourcePath(relative) {
+  if (path.isAbsolute(relative) || sourceDataExtension.test(relative))
+    return false;
+  return !relative
+    .split(/[\\/]/)
+    .some((part) => part === ".." || forbidden.has(part));
+}
+
+async function isRegularFile(file) {
+  const info = await lstat(file).catch((error) => {
+    if (error.code === "ENOENT") return null;
+    throw error;
+  });
+  return info?.isFile() && !info.isSymbolicLink();
 }
 
 export async function runQuality(mode, { root = repositoryRoot } = {}) {
-  const isLint = mode === "lint" || mode === "lint:fix";
-  const isFormat = [
-    "format",
-    "format:check",
-    "format:all",
-    "format:check:all",
-  ].includes(mode);
-  if (!isLint && !isFormat)
-    throw new Error(
-      "Expected lint, lint:fix, format, format:check, format:all or format:check:all.",
-    );
-  if (isLint) {
-    const { ESLint } = await import("../tooling/runtime.js");
-    const eslint = new ESLint({
-      cwd: root,
-      overrideConfigFile: path.join(repositoryRoot, "tooling/eslint.config.js"),
-      fix: mode === "lint:fix",
-    });
-    const files = (await collectQualityFiles({ all: true, root })).filter(
-      (file) => codeExtension.test(file),
-    );
-    const results = files.length ? await eslint.lintFiles(files) : [];
-    if (mode === "lint:fix") await ESLint.outputFixes(results);
-    const output = await (
-      await eslint.loadFormatter("stylish")
-    ).format(results);
-    if (output) process.stdout.write(output);
-    const failed = results.some(
-      (result) => result.errorCount > 0 || result.warningCount > 0,
-    );
-    process.stdout.write(`ESLint checked ${files.length} code files.\n`);
-    return failed ? 1 : 0;
+  if (mode === "lint" || mode === "lint:fix") return runLint(mode, root);
+  if (
+    ["format", "format:check", "format:all", "format:check:all"].includes(mode)
+  )
+    return runFormatting(mode, root);
+  throw new Error(
+    "Expected lint, lint:fix, format, format:check, format:all or format:check:all.",
+  );
+}
+
+async function runLint(mode, root) {
+  const { ESLint } = await import("../tooling/runtime.js");
+  const eslint = new ESLint({
+    cwd: root,
+    overrideConfigFile: path.join(repositoryRoot, "tooling/eslint.config.js"),
+    fix: mode === "lint:fix",
+  });
+  const files = (await collectQualityFiles({ all: true, root })).filter(
+    (file) => codeExtension.test(file),
+  );
+  const results = files.length ? await eslint.lintFiles(files) : [];
+  if (mode === "lint:fix") await ESLint.outputFixes(results);
+  const output = await (await eslint.loadFormatter("stylish")).format(results);
+  if (output) process.stdout.write(output);
+  const failed = results.some(
+    (result) => result.errorCount > 0 || result.warningCount > 0,
+  );
+  process.stdout.write(`ESLint checked ${files.length} code files.\n`);
+  return failed ? 1 : 0;
+}
+
+async function processFormatFile(relative, context) {
+  const { root, prettier, options, write } = context;
+  const file = path.join(root, relative);
+  const info = await prettier.getFileInfo(file, { resolveConfig: false });
+  if (!info.inferredParser) return { checked: 0, failed: 0 };
+  const source = await readFile(file, "utf8");
+  const config = { ...options, filepath: file };
+  if (write) {
+    const formatted = await prettier.format(source, config);
+    if (formatted !== source) {
+      await writeFile(file, formatted);
+      process.stdout.write(`Formatted ${relative}\n`);
+    }
+    return { checked: 1, failed: 0 };
   }
+  const valid = await prettier.check(source, config);
+  if (!valid) process.stdout.write(`Needs formatting: ${relative}\n`);
+  return { checked: 1, failed: valid ? 0 : 1 };
+}
+
+async function runFormatting(mode, root) {
   const { prettier } = await import("../tooling/runtime.js");
   const { default: options } = await import("../tooling/prettier.config.js");
-  const files = await collectQualityFiles({ all: mode.endsWith(":all"), root });
-  const write = mode === "format" || mode === "format:all";
-  let checked = 0,
-    failed = 0;
+  const all = mode.endsWith(":all");
+  const files = await collectQualityFiles({ all, root });
+  const context = {
+    root,
+    prettier,
+    options,
+    write: mode === "format" || mode === "format:all",
+  };
+  let checked = 0;
+  let failed = 0;
   for (const relative of files) {
-    const file = path.join(root, relative);
-    const info = await prettier.getFileInfo(file, { resolveConfig: false });
-    if (!info.inferredParser) continue;
-    checked += 1;
-    const source = await readFile(file, "utf8");
-    const config = { ...options, filepath: file };
-    if (write) {
-      const formatted = await prettier.format(source, config);
-      if (formatted !== source) {
-        await writeFile(file, formatted);
-        process.stdout.write(`Formatted ${relative}\n`);
-      }
-    } else if (!(await prettier.check(source, config))) {
-      failed += 1;
-      process.stdout.write(`Needs formatting: ${relative}\n`);
-    }
+    const result = await processFormatFile(relative, context);
+    checked += result.checked;
+    failed += result.failed;
   }
   process.stdout.write(
-    `Prettier checked ${checked} supported files (${mode.endsWith(":all") ? "all tracked/untracked" : "changed since HEAD"}).\n`,
+    `Prettier checked ${checked} supported files (${all ? "all tracked/untracked" : "changed since HEAD"}).\n`,
   );
   return failed ? 1 : 0;
 }

@@ -224,19 +224,41 @@ trajectory-web/
   dist/                        Web 构建产物（忽略）
 trajectory-server/
   server/                      会话/SQLite API、只读快照、静态托管与日志
+    analysis/                  MCP 数据入口及会话、rollout、SQLite、分类子能力
+    analysis/sqlite-view.ts    HTTP 参数到 SQLite 公共能力的协调适配
   test/                        服务端合成测试
   tsconfig.server.json         NodeNext 服务端独立配置
   server-dist/                 Node ESM 编译产物（忽略）
 shared/                        独立预览依赖包、dist JS/声明及合成测试
-trajectory-mcp/                stdio MCP、本机 HTTP 客户端与独立 dist 产物
+trajectory-mcp/
+  src/index.ts                 stdio 进程入口与退出清理
+  src/mcp-server.ts            SDK Server 与功能模块组合
+  src/trajectory/              会话、JSONL、SQLite 工具与 HTTP/DTO/预算
+  src/lifecycle/               轨迹 Server 身份、所有权及进程生命周期
+  src/shared/                  跨功能复用的错误、回环校验和结果封装
+  test/trajectory/             八个数据工具的 JS 合成回归与 fixtures
+  test/lifecycle/              托管服务的 JS 合成回归
+  test/live/                   显式真实回归与安全护栏
+  dist/                        Node ESM 编译产物（忽略）
 tooling/                       独立 ESLint/Prettier 依赖、锁文件与配置
 log-server/                    独立只读日志 API
 log-web/                       独立日志 Web、生产静态宿主与固定代理
 integration-tests/             跨包代理、下载和子代理身份回归
 scripts/                       双 CLI、开发协调器及类型/隔离验证
+  dev.js                       开发命令与公开 startDevelopment 入口
+  dev/                         开发会话就绪顺序、子进程与退出清理
+  browser/                     参数、CLI 输出、两种 provider 与手工模式
+    harness/                   合成 workspace/fixtures/runtime/lifecycle
+  mcp-install/                 MCP 安装计划、目标配置检查与 CLI 执行
+  isolation/                   独立构建、包运行、MCP 协议与日志代理验收
+  type-pipeline/               shared watch、HTTP/DTO 与类型断言三个阶段
   test/                        编排脚本本身的 Node 测试
 ```
 
 ## 仓库文档与本地记忆
+
+Issue #54 的模块边界、兼容例外和评审顺序见 [可读性审核记录](docs/reviews/issue-54-readability.md)。测试继续放在各包 `test/` 并按功能映射源码；编译运行与 JavaScript 测试边界保持项目既有约定。
+
+开发与验收命令保留根公开入口，内部按会话、浏览器、安装、隔离构建和类型契约组织。静态规模检查使用去空行/纯注释后的有效行数及真实控制流；认知负担另通过人工追踪状态、副作用和跨模块跳转核查。普通 lint 或模块图通过不代表全部历史代码已符合规模阈值，存量仍按规范第 9 节渐进治理。
 
 `AGENTS.md` 是面向仓库贡献者的项目开发指引，可随项目代码公开。`.serena/` 保存本地 Serena 项目状态与记忆，可能包含本机路径和维护记录，由 `.gitignore` 排除。

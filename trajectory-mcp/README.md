@@ -65,6 +65,10 @@ npm --prefix trajectory-mcp run build
 
 ## 八个数据工具与读取流程
 
+实现按能力组织：`src/trajectory/` 维护八个数据工具、HTTP 客户端、DTO、类型筛选与预览预算；`src/lifecycle/` 维护宿主身份和进程所有权；`src/shared/` 仅保留两者复用的基础能力。`src/index.ts` 启动 stdio 并清理退出，`src/mcp-server.ts` 组合 SDK Server。功能模块通过各自 `index.ts` 的具名接口组合；根 `api-client.ts`、`server-lifecycle.ts` 保留原导入路径兼容入口。
+
+跨包契约检查通过 `trajectory/index.ts` 的八种 HTTP 响应 schema 和两种类型 key 清单验证边界，不依赖内部文件路径；工具输入/输出 schema 仍按 SDK 发现结果使用。公开兼容签名、模块依赖和人工评审重点见 [审核记录](../docs/reviews/issue-54-readability.md)。
+
 参数采用工具发现返回的 inputSchema；下表列出常用字段。所有读取都基于当前发现的会话，不接受任意文件名。
 
 MCP 初始化返回的全局 `instructions` 提供简短读取入口；工具发现中的描述和 inputSchema 提供各工具的参数约束，下文补充完整流程。
@@ -192,6 +196,10 @@ npm --prefix trajectory-mcp test
 ```
 
 默认 `npm test`、`test:mcp`、`test:integration` 与 CI 仅使用临时合成 JSONL/SQLite fixtures 和隔离端口，不读取真实本机 Codex transcripts 或数据库行。Server 保持既有源数据只读边界；SQLite 仅打开源目录外的私有快照，不写源 DB/WAL/SHM，不执行迁移或修复。新 `/api/mcp/sessions` 是只读会话数据 API，不调用日志写入接口，也不把历史正文、工具参数或查询内容写入诊断。
+
+合成测试位于 `test/trajectory/`、`test/lifecycle/`，与源码功能对应；`test/live/guards/` 验证真实回归入口的安全护栏。包内默认 `test` 使用显式 globs，仅发现上述测试，不递归执行 `test/live/runtime/suite.js`；真实记录 suite 只能由独立的显式入口启动。测试保持 JavaScript，通过编译后的 `dist/` 模块运行。
+
+真实回归按职责集中在 `test/live/{cases,config,sources,runtime,guards}`：`cases` 保存固定契约与用例，`config` 校验目标和安全参数，`sources` 负责有界读取与私有捕获，`runtime` 分别组织启动权限、suite 执行和脱敏报告，`guards` 验证入口隔离。`test/live/runner.js` 保留公开命令入口；这些目录沿用包内测试边界，不进入生产构建。
 
 另有独立真实回归入口 `npm run test:mcp:real -- --allow-real-data --targets /private/tmp/ctv-mcp-local-targets.json`，`test:mcp:local` 兼容运行同一 suite。需先构建 Server/MCP，使用 Node.js >=24，并提供授权开发机已有 Root 及至少一个直接子代理的 Session/Thread UUID。默认 mock 用例与入口保留；真实 suite 将原九个 mock 测试的契约拆为真实记录、回环代理故障注入和本地校验细项，不伪造真实记录补足前提。它不进入默认测试或 CI，以 Node 权限模型禁止源目录写入，仅保留私有 `/tmp` 脱敏报告。换机器必须替换成本机已有目标及正确源目录，真实配置/报告不入 Git；采样内缺前提标记 `SKIP`，总结果为 `PARTIAL`，活跃会话追加与只读断言分开报告。完整配置、权限边界和报告解释见 [手工真实数据验收](../integration-tests/README.md#显式手工-mcp-真实数据验收)。
 

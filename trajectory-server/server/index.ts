@@ -1,3 +1,6 @@
+/**
+ * 组合回环 HTTP 服务、会话 API、静态宿主与安全诊断。
+ */
 import { createServer } from "node:http";
 import { randomUUID } from "node:crypto";
 import os from "node:os";
@@ -6,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { performance } from "node:perf_hooks";
 import { handleSessionApi } from "./session-api.js";
-import { handleAnalysisQuery } from "./analysis-query.js";
+import { handleAnalysisQuery } from "./analysis/index.js";
 import { RolloutReaderError, RolloutReaderStore } from "./rollout-reader.js";
 import { serveStaticFile } from "./static-files.js";
 import {
@@ -25,6 +28,7 @@ const ROOT = path.resolve(
 );
 
 export { discoverSessions } from "./session-discovery.js";
+export { withSQLiteSnapshot } from "./sqlite-snapshot.js";
 
 interface AppServerOptions {
   home?: string;
@@ -38,6 +42,9 @@ interface AppServerOptions {
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
+/**
+ * 记录 HTTP 操作的安全关联信息与有限计数。
+ */
 function requestContext(
   request: IncomingMessage,
   response: ServerResponse,
@@ -64,6 +71,9 @@ function requestContext(
   const startedAt = performance.now();
   let byteCount = 0;
   let terminal = false;
+  /**
+   * 累计响应字节数，避免记录正文。
+   */
   const addBytes = (chunk: unknown) => {
     if (typeof chunk === "string") byteCount += Buffer.byteLength(chunk);
     else if (Buffer.isBuffer(chunk) || chunk instanceof Uint8Array)
@@ -73,18 +83,27 @@ function requestContext(
   const originalEnd = response.end.bind(response);
   const originalWriteHead = response.writeHead.bind(response);
   response.write = new Proxy(originalWrite, {
+    /**
+     * 代理当前响应方法并保持原始调用语义。
+     */
     apply(target, receiver, args: unknown[]) {
       addBytes(args[0]);
       return Reflect.apply(target, receiver, args);
     },
   });
   response.end = new Proxy(originalEnd, {
+    /**
+     * 代理当前响应方法并保持原始调用语义。
+     */
     apply(target, receiver, args: unknown[]) {
       if (args[0] !== undefined) addBytes(args[0]);
       return Reflect.apply(target, receiver, args);
     },
   });
   response.writeHead = new Proxy(originalWriteHead, {
+    /**
+     * 代理当前响应方法并保持原始调用语义。
+     */
     apply(target, receiver, args: unknown[]) {
       if (!response.headersSent) {
         const serverMs = Math.max(0, Math.round(performance.now() - startedAt));
@@ -94,6 +113,9 @@ function requestContext(
       return Reflect.apply(target, receiver, args);
     },
   });
+  /**
+   * 只记录一次 HTTP 终态，输出安全关联状态与计数。
+   */
   const finish = (outcome: "sent" | "aborted" | "failed") => {
     if (terminal) return;
     terminal = true;
@@ -134,6 +156,9 @@ function requestContext(
   return { context, route };
 }
 
+/**
+ * 组合仅绑定本机的 API、静态资源及可选诊断依赖。
+ */
 export function createAppServer(options: AppServerOptions = {}) {
   const home =
     options.home ?? process.env.CODEX_HOME ?? path.join(os.homedir(), ".codex");

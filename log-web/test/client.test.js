@@ -115,7 +115,7 @@ function json(data, status = 200) {
   return { ok: status < 400, status, json: async () => data };
 }
 
-test("workspace deduplicates batched opens, bounds tabs and selects a neighbor on close", () => {
+test("批量打开日志去重并限制标签数，关闭活动标签后选择相邻页", () => {
   let state = workspaceReducer(initialWorkspace, {
     type: "open",
     file: files[0],
@@ -135,7 +135,7 @@ test("workspace deduplicates batched opens, bounds tabs and selects a neighbor o
   assert.equal(state.tabs.length, 7);
 });
 
-test("client URLs encode literal search values and never accept a filesystem path", () => {
+test("日志请求对字面搜索值与版本编码，并使用不透明文件引用", () => {
   const url = new URL(
     pageUrl("opaque/id", {
       filters: { q: "中文 & +", operationId },
@@ -156,7 +156,7 @@ test("client URLs encode literal search values and never accept a filesystem pat
   );
 });
 
-test("tabs retain panels and reading state; filtering, pagination, raw copy and refresh use only the log API", async (t) => {
+test("切换标签保留面板和阅读位置，筛选翻页原文复制与刷新只调用日志 API", async (t) => {
   const requests = [];
   const { container, window, click } = await mount(
     t,
@@ -263,7 +263,7 @@ test("tabs retain panels and reading state; filtering, pagination, raw copy and 
   );
 });
 
-test("409 preserves visible data; closing a pending panel aborts and discards a late response", async (t) => {
+test("收到 409 保留可见日志，关闭请求中面板会取消并丢弃迟到响应", async (t) => {
   let conflict = false;
   let pending = false;
   let resolvePending;

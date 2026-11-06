@@ -1,3 +1,6 @@
+/**
+ * 启动仅提供 MCP 数据路由的无日志回环宿主。
+ */
 import { createAppServer } from "./index.js";
 
 // This fixed entry is launched only by the MCP lifecycle manager. It deliberately
@@ -18,6 +21,9 @@ if (
   const server = createAppServer({ mcpOnly: true, mcpInstanceId: instanceId });
   let stopping = false;
   let shutdownTimer: ReturnType<typeof setTimeout> | undefined;
+  /**
+   * 关闭本进程启动的专用宿主并释放退出资源。
+   */
   const stop = () => {
     if (stopping) return;
     stopping = true;

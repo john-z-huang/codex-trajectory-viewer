@@ -1,3 +1,6 @@
+/**
+ * 使用隔离合成数据验证固定三库的私有快照、源稳定性和资源回收。
+ */
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import {
@@ -26,6 +29,9 @@ import { readThreadSummaries } from "../server-dist/sqlite-reader.js";
 
 const SNAPSHOT_NAMESPACE = "codex-trajectory-viewer-sqlite-snapshots";
 
+/**
+ * 创建合成源和临时输出的独立沙箱。
+ */
 async function makeSandbox(t) {
   const base = await mkdtemp(
     path.join(await realpath(os.tmpdir()), "ctv-sqlite-snapshot-test-"),
@@ -57,6 +63,9 @@ async function makeSandbox(t) {
   return sandbox;
 }
 
+/**
+ * 将快照输出限定在本用例私有目录。
+ */
 function snapshotOptions(sandbox, overrides = {}) {
   return {
     codexHome: sandbox.home,
@@ -67,6 +76,9 @@ function snapshotOptions(sandbox, overrides = {}) {
   };
 }
 
+/**
+ * 创建本用例的隔离 SQLite fixture。
+ */
 function createDatabase(filename, values = ["synthetic row"]) {
   const database = new DatabaseSync(filename);
   database.exec("CREATE TABLE sample (value TEXT NOT NULL)");
@@ -75,6 +87,9 @@ function createDatabase(filename, values = ["synthetic row"]) {
   return database;
 }
 
+/**
+ * 保持合成 WAL 写入者以覆盖活跃数据库读取。
+ */
 function openWalWriter(filename) {
   const database = new DatabaseSync(filename);
   database.exec("PRAGMA journal_mode = WAL");
@@ -82,6 +97,9 @@ function openWalWriter(filename) {
   return database;
 }
 
+/**
+ * 从私有合成数据库副本读取断言值。
+ */
 function valuesFrom(database) {
   return database
     .prepare("SELECT value FROM sample ORDER BY rowid")
@@ -89,6 +107,9 @@ function valuesFrom(database) {
     .map((row) => row.value);
 }
 
+/**
+ * 检查本用例临时路径是否存在。
+ */
 async function exists(filename) {
   try {
     await lstat(filename);
@@ -99,12 +120,18 @@ async function exists(filename) {
   }
 }
 
+/**
+ * 计算单个合成源文件的内容摘要。
+ */
 async function fileHash(filename) {
   return createHash("sha256")
     .update(await readFile(filename))
     .digest("hex");
 }
 
+/**
+ * 确认读取后没有遗留本次私有快照目录。
+ */
 async function assertNoSnapshotDirectories(sandbox) {
   const namespace = path.join(sandbox.tempRoot, SNAPSHOT_NAMESPACE);
   if (!(await exists(namespace))) return;
@@ -116,7 +143,10 @@ async function assertNoSnapshotDirectories(sandbox) {
   );
 }
 
-test("the snapshot helper only accepts the three configured SQLite databases", async (t) => {
+/**
+ * 快照 helper 仅接受配置中固定的三库。
+ */
+test("快照 helper 仅接受配置中固定的三库", async (t) => {
   const sandbox = await makeSandbox(t);
   assert.deepEqual(ALLOWED_SQLITE_DATABASES, [
     "state_5.sqlite",
@@ -139,7 +169,10 @@ test("the snapshot helper only accepts the three configured SQLite databases", a
   );
 });
 
-test("copies an allowlisted main database and active WAL privately, reads only the copy, and preserves source bytes", async (t) => {
+/**
+ * 主库与活动 WAL 只复制到私有位置，读取副本且源字节不变。
+ */
+test("主库与活动 WAL 只复制到私有位置，读取副本且源字节不变", async (t) => {
   const sandbox = await makeSandbox(t);
   const sourcePath = path.join(sandbox.sqliteHome, "state_5.sqlite");
   const setup = createDatabase(sourcePath, ["first", "second"]);
@@ -211,7 +244,10 @@ test("copies an allowlisted main database and active WAL privately, reads only t
   );
 });
 
-test("omits an absent WAL and removes the private copy when the reader fails", async (t) => {
+/**
+ * 缺失 WAL 可省略，读取失败仍清理私有副本。
+ */
+test("缺失 WAL 可省略，读取失败仍清理私有副本", async (t) => {
   const sandbox = await makeSandbox(t);
   const sourcePath = path.join(sandbox.sqliteHome, "thread_history_1.sqlite");
   const source = createDatabase(sourcePath, ["committed"]);
@@ -255,7 +291,10 @@ test("omits an absent WAL and removes the private copy when the reader fails", a
   );
 });
 
-test("retries when the source database identity changes during a read", async (t) => {
+/**
+ * 读取期间来源数据库身份变化触发重试。
+ */
+test("读取期间来源数据库身份变化触发重试", async (t) => {
   const sandbox = await makeSandbox(t);
   const sourcePath = path.join(sandbox.sqliteHome, "goals_1.sqlite");
   const oldDatabase = createDatabase(sourcePath, ["before replacement"]);
@@ -297,10 +336,18 @@ test("retries when the source database identity changes during a read", async (t
   await assertNoSnapshotDirectories(sandbox);
 });
 
-test("thread summaries discard a stale attempt Map and avoid snapshots for empty session lists", async (t) => {
+/**
+ * 线程摘要丢弃过期尝试结果且空会话不创建快照。
+ */
+test("线程摘要丢弃过期尝试结果且空会话不创建快照", async (t) => {
   const sandbox = await makeSandbox(t);
   const loggerStates = [];
-  const logger = { sourceState: (...state) => loggerStates.push(state) };
+  const logger = {
+    /**
+     * 记录本用例可观察的固定来源状态。
+     */
+    sourceState: (...state) => loggerStates.push(state),
+  };
 
   const empty = await readThreadSummaries(
     sandbox.sqliteHome,
@@ -327,6 +374,9 @@ test("thread summaries discard a stale attempt Map and avoid snapshots for empty
   let attempts = 0;
   let deleted = false;
   const mutatingLogger = {
+    /**
+     * 在首次可用通知时删除合成线程行，验证过期尝试结果被丢弃。
+     */
     sourceState(database, state) {
       if (database !== "state_5.sqlite" || state !== "available") return;
       attempts += 1;
@@ -364,13 +414,19 @@ test("thread summaries discard a stale attempt Map and avoid snapshots for empty
   await assertNoSnapshotDirectories(sandbox);
 });
 
-test("retries when a WAL appears or disappears while snapshots are being read", async (t) => {
+/**
+ * 读取期间 WAL 出现或消失会重试捕获。
+ */
+test("读取期间 WAL 出现或消失会重试捕获", async (t) => {
   const sandbox = await makeSandbox(t);
   const sourcePath = path.join(sandbox.sqliteHome, "state_5.sqlite");
   const initial = createDatabase(sourcePath, ["main database"]);
   initial.close();
   let writer;
   sandbox.writers.push({
+    /**
+     * 关闭本用例的合成 SQLite writer，容忍其已被关闭。
+     */
     close() {
       try {
         writer?.close();
@@ -454,13 +510,19 @@ test("retries when a WAL appears or disappears while snapshots are being read", 
   await assertNoSnapshotDirectories(sandbox);
 });
 
-test("rejects a hot rollback journal without copying it", async (t) => {
+/**
+ * 活跃 rollback journal 被拒绝且不被复制。
+ */
+test("活跃 rollback journal 被拒绝且不被复制", async (t) => {
   const sandbox = await makeSandbox(t);
   const sourcePath = path.join(sandbox.sqliteHome, "state_5.sqlite");
   const writer = createDatabase(sourcePath);
   writer.exec("BEGIN IMMEDIATE");
   writer.prepare("INSERT INTO sample(value) VALUES (?)").run("uncommitted");
   sandbox.writers.push({
+    /**
+     * 回滚本用例未提交的 SQLite 事务并关闭合成 writer。
+     */
     close() {
       try {
         writer.exec("ROLLBACK");
@@ -497,7 +559,12 @@ test("rejects a hot rollback journal without copying it", async (t) => {
   const summaries = await readThreadSummaries(
     sandbox.sqliteHome,
     [{ sessionId: "synthetic-thread" }],
-    { sourceState: (...state) => sourceStates.push(state) },
+    {
+      /**
+       * 记录本用例可观察的固定来源状态。
+       */
+      sourceState: (...state) => sourceStates.push(state),
+    },
     undefined,
     snapshotOptions(sandbox),
   );
@@ -508,7 +575,10 @@ test("rejects a hot rollback journal without copying it", async (t) => {
   await assertNoSnapshotDirectories(sandbox);
 });
 
-test("classifies a SQLite source symlink failure as unavailable", async (t) => {
+/**
+ * 源 SQLite 符号链接失败安全降级为不可用。
+ */
+test("源 SQLite 符号链接失败安全降级为不可用", async (t) => {
   const sandbox = await makeSandbox(t);
   const outsidePath = path.join(sandbox.base, "outside-state.sqlite");
   const outside = createDatabase(outsidePath, ["must not be read"]);
@@ -520,7 +590,12 @@ test("classifies a SQLite source symlink failure as unavailable", async (t) => {
   const summaries = await readThreadSummaries(
     sandbox.sqliteHome,
     [{ sessionId: "synthetic-thread" }],
-    { sourceState: (...state) => sourceStates.push(state) },
+    {
+      /**
+       * 记录本用例可观察的固定来源状态。
+       */
+      sourceState: (...state) => sourceStates.push(state),
+    },
     undefined,
     snapshotOptions(sandbox),
   );
@@ -530,7 +605,10 @@ test("classifies a SQLite source symlink failure as unavailable", async (t) => {
   ]);
 });
 
-test("rejects a snapshot namespace symlink before touching its target", async (t) => {
+/**
+ * 快照命名空间符号链接在触碰目标前被拒绝。
+ */
+test("快照命名空间符号链接在触碰目标前被拒绝", async (t) => {
   const sandbox = await makeSandbox(t);
   const namespace = path.join(sandbox.tempRoot, SNAPSHOT_NAMESPACE);
   const target = path.join(sandbox.base, "symlink-target");
@@ -549,7 +627,10 @@ test("rejects a snapshot namespace symlink before touching its target", async (t
   assert.deepEqual(await readdir(target), []);
 });
 
-test("rejects effective homes, environment aliases, and log roots overlapping the namespace before mkdir", async (t) => {
+/**
+ * 源目录别名或日志根与命名空间重叠时建目录前拒绝。
+ */
+test("源目录别名或日志根与命名空间重叠时建目录前拒绝", async (t) => {
   const sandbox = await makeSandbox(t);
   const namespace = path.join(sandbox.tempRoot, SNAPSHOT_NAMESPACE);
   const alias = path.join(sandbox.base, "temp-parent-alias");
@@ -582,6 +663,9 @@ test("rejects effective homes, environment aliases, and log roots overlapping th
     );
   }
 
+  /**
+   * 恢复本用例临时替换的环境变量。
+   */
   const restoreEnvironment = (name, prior) => {
     if (prior === undefined) delete process.env[name];
     else process.env[name] = prior;
@@ -610,7 +694,10 @@ test("rejects effective homes, environment aliases, and log roots overlapping th
   }
 });
 
-test("allows ordinary protected sibling directories under the temporary parent", async (t) => {
+/**
+ * 临时父目录下普通受保护兄弟目录不被误判重叠。
+ */
+test("临时父目录下普通受保护兄弟目录不被误判重叠", async (t) => {
   const sandbox = await makeSandbox(t);
   const sourcePath = path.join(sandbox.sqliteHome, "goals_1.sqlite");
   const writer = createDatabase(sourcePath, ["sibling paths are allowed"]);
@@ -636,7 +723,10 @@ test("allows ordinary protected sibling directories under the temporary parent",
   await assertNoSnapshotDirectories(sandbox);
 });
 
-test("bounds retries and rejects a source that keeps changing", async (t) => {
+/**
+ * 持续变化的来源在有限重试后失败。
+ */
+test("持续变化的来源在有限重试后失败", async (t) => {
   const sandbox = await makeSandbox(t);
   const sourcePath = path.join(sandbox.sqliteHome, "goals_1.sqlite");
   const source = createDatabase(sourcePath);
@@ -665,7 +755,10 @@ test("bounds retries and rejects a source that keeps changing", async (t) => {
   await assertNoSnapshotDirectories(sandbox);
 });
 
-test("caps active snapshots and bounded waiters, rejects overflow, and cleans every accepted copy", async (t) => {
+/**
+ * 快照并发与等待队列有上限，拒绝溢出并清理所有接受的副本。
+ */
+test("快照并发与等待队列有上限，拒绝溢出并清理所有接受的副本", async (t) => {
   const sandbox = await makeSandbox(t);
   const source = createDatabase(
     path.join(sandbox.sqliteHome, "state_5.sqlite"),
@@ -684,6 +777,9 @@ test("caps active snapshots and bounded waiters, rejects overflow, and cleans ev
     releaseReaders = resolve;
   });
 
+  /**
+   * 占用一次合成读取名额并等待门闩，以观察并发和快照目录上限。
+   */
   const read = async () => {
     activeReaders += 1;
     maximumActiveReaders = Math.max(maximumActiveReaders, activeReaders);

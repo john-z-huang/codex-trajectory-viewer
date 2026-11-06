@@ -1,3 +1,6 @@
+/**
+ * 只读索引 JSONL 物理行并提供有界分页、原文和搜索。
+ */
 import { createHash } from "node:crypto";
 import { constants } from "node:fs";
 import { open, realpath, stat, type FileHandle } from "node:fs/promises";
@@ -42,6 +45,38 @@ export interface RolloutMetadata {
   indexBytes: number;
   summaryComplete: boolean;
   summaryWarning: string | null;
+}
+
+export interface RolloutScanRequest {
+  filePath: string;
+  revision: string;
+  window: { firstLine: number; limit: number };
+  query?: string;
+  signal?: AbortSignal;
+}
+
+export interface RolloutScanVisit {
+  line: RolloutLineRecord;
+  matches: boolean;
+  metadata: RolloutMetadata;
+  scanned: number;
+}
+
+export interface RolloutScanResult {
+  rollout: RolloutMetadata;
+  scanned: number;
+  nextLine: number | null;
+  scanLimited: boolean;
+}
+
+type RolloutScanAction = "continue" | "stop" | "defer";
+type RolloutScanVisitor = (state: RolloutScanVisit) => RolloutScanAction;
+
+interface RolloutScanContext {
+  opened: OpenedFile;
+  index: RolloutIndex;
+  request: RolloutScanRequest;
+  result: RolloutScanResult;
 }
 
 export interface RolloutPageData {
@@ -112,10 +147,16 @@ interface BuildWaiter {
   onAbort?: () => void;
 }
 
+/**
+ * 携带 rollout 读取失败的稳定分类与状态。
+ */
 export class RolloutReaderError extends Error {
   readonly status: number;
   readonly code: string;
 
+  /**
+   * 保存 rollout 读取错误分类与 HTTP 状态。
+   */
   constructor(status: number, code: string, message: string) {
     super(message);
     this.name = "RolloutReaderError";
@@ -124,16 +165,25 @@ export class RolloutReaderError extends Error {
   }
 }
 
+/**
+ * 构造统一的读取取消错误。
+ */
 function abortError(): Error {
   const error = new Error("Operation aborted");
   error.name = "AbortError";
   return error;
 }
 
+/**
+ * 在继续读取前及时响应取消信号。
+ */
 function throwIfAborted(signal?: AbortSignal): void {
   if (signal?.aborted) throw abortError();
 }
 
+/**
+ * 组合文件身份与时间信息以检测替换或改写。
+ */
 function statIdentity(info: Awaited<ReturnType<FileHandle["stat"]>>): string {
   const big = info as typeof info & {
     dev: bigint;
@@ -147,14 +197,23 @@ function statIdentity(info: Awaited<ReturnType<FileHandle["stat"]>>): string {
     .join(":");
 }
 
+/**
+ * 比较版本所需的稳定文件身份。
+ */
 function sameStatIdentity(left: string, right: string): boolean {
   return left === right;
 }
 
+/**
+ * 将文件身份与前缀摘要编码为版本。
+ */
 function makeRevision(identity: string, digest: string): string {
   return `${Buffer.from(identity).toString("base64url")}.${digest}`;
 }
 
+/**
+ * 限制读取到版本原有的字节边界。
+ */
 function applyRevision(opened: OpenedFile, revision: string): void {
   if (revision.length > 256) throw staleRevision();
   const [encoded, digest, extra] = revision.split(".");
@@ -181,6 +240,9 @@ function applyRevision(opened: OpenedFile, revision: string): void {
   opened.revision = revision;
 }
 
+/**
+ * 确认路径位于配置的允许来源根目录内。
+ */
 function isWithinRoot(rootPath: string, filePath: string): boolean {
   const relative = path.relative(rootPath, filePath);
   return (
@@ -188,6 +250,9 @@ function isWithinRoot(rootPath: string, filePath: string): boolean {
   );
 }
 
+/**
+ * 返回历史版本失效错误而不修复源数据。
+ */
 function staleRevision(): RolloutReaderError {
   return new RolloutReaderError(
     409,
@@ -196,6 +261,9 @@ function staleRevision(): RolloutReaderError {
   );
 }
 
+/**
+ * 返回当前允许范围中不存在来源的错误。
+ */
 function notFound(): RolloutReaderError {
   return new RolloutReaderError(
     404,
@@ -204,6 +272,9 @@ function notFound(): RolloutReaderError {
   );
 }
 
+/**
+ * 将底层文件错误转换为稳定读取错误。
+ */
 function asReadError(error: unknown): Error {
   if (error instanceof RolloutReaderError) return error;
   if (error instanceof Error && error.name === "AbortError") return error;
@@ -221,10 +292,16 @@ function asReadError(error: unknown): Error {
   );
 }
 
+/**
+ * 识别 UTF-8 后续字节，避免错误切片。
+ */
 function isUtf8Continuation(byte: number): boolean {
   return (byte & 0xc0) === 0x80;
 }
 
+/**
+ * 根据首字节确定 UTF-8 序列长度。
+ */
 function utf8SequenceLength(lead: number): number {
   if (lead <= 0x7f) return 1;
   if (lead >= 0xc2 && lead <= 0xdf) return 2;
@@ -233,6 +310,9 @@ function utf8SequenceLength(lead: number): number {
   return 1;
 }
 
+/**
+ * 在字节预算内寻找完整字符前缀。
+ */
 function safeUtf8PrefixLength(buffer: Buffer, maxLength: number): number {
   const end = Math.min(buffer.length, maxLength);
   let cursor = end;
@@ -244,11 +324,17 @@ function safeUtf8PrefixLength(buffer: Buffer, maxLength: number): number {
   return end;
 }
 
+/**
+ * 检查偏移是否位于完整 UTF-8 字符边界。
+ */
 function isUtf8Boundary(buffer: Buffer, offset: number): boolean {
   if (offset <= 0 || offset >= buffer.length) return true;
   return !isUtf8Continuation(buffer[offset]!);
 }
 
+/**
+ * 估算代理活动摘要占用的逻辑预算。
+ */
 function activityLogicalBytes(activity: SubagentActivity): number {
   return (
     ACTIVITY_OBJECT_LOGICAL_BYTES +
@@ -258,6 +344,9 @@ function activityLogicalBytes(activity: SubagentActivity): number {
   );
 }
 
+/**
+ * 选择目标行之前最近的稀疏索引检查点。
+ */
 function nearestCheckpoint(
   index: RolloutIndex,
   lineNumber: number,
@@ -274,21 +363,36 @@ function nearestCheckpoint(
   );
 }
 
+/**
+ * 限制索引构建并发和排队数量。
+ */
 class IndexBuildGate {
   private active = 0;
   private readonly waiters: BuildWaiter[] = [];
   private observedMax = 0;
 
+  /**
+   * 读取当前占用的索引构建名额。
+   */
   get activeCount(): number {
     return this.active;
   }
+  /**
+   * 读取等待索引构建的请求数量。
+   */
   get queuedCount(): number {
     return this.waiters.length;
   }
+  /**
+   * 读取已观察到的最大索引构建并发数。
+   */
   get maxObserved(): number {
     return this.observedMax;
   }
 
+  /**
+   * 在并发与等待预算内执行索引构建。
+   */
   async run<T>(
     signal: AbortSignal | undefined,
     work: () => Promise<T>,
@@ -302,6 +406,9 @@ class IndexBuildGate {
     }
   }
 
+  /**
+   * 申请受限构建名额，支持取消排队。
+   */
   private acquire(signal?: AbortSignal): Promise<void> {
     throwIfAborted(signal);
     if (this.active < MAX_BUILD_CONCURRENCY) {
@@ -330,6 +437,9 @@ class IndexBuildGate {
     });
   }
 
+  /**
+   * 释放当前构建名额并唤醒合法等待者。
+   */
   private release(): void {
     while (this.waiters.length > 0) {
       const waiter = this.waiters.shift()!;
@@ -346,6 +456,37 @@ class IndexBuildGate {
   }
 }
 
+/**
+ * 建立保留来源版本与初始物理位置的扫描结果。
+ */
+function createScanResult(
+  index: RolloutIndex,
+  firstLine: number,
+): RolloutScanResult {
+  return {
+    rollout: {
+      revision: index.revision,
+      totalLines: index.totalLines,
+      totalBytes: index.totalBytes,
+      startLine: 0,
+      endLine: 0,
+      pageSize: ROLLOUT_PAGE_SIZE,
+      indexStride: index.stride,
+      indexBytes: index.logicalBytes,
+      summaryComplete: index.summaryComplete,
+      summaryWarning: index.summaryComplete
+        ? null
+        : "子代理状态摘要不完整，请结合原始轨迹分析。",
+    },
+    scanned: 0,
+    nextLine: firstLine <= index.totalLines ? firstLine : null,
+    scanLimited: false,
+  };
+}
+
+/**
+ * 管理只读 rollout 索引、缓存及有界读取。
+ */
 export class RolloutReaderStore {
   private readonly home: string;
   private readonly cache = new Map<string, RolloutIndex>();
@@ -354,10 +495,16 @@ export class RolloutReaderStore {
   private buildCount = 0;
   private evictionCount = 0;
 
+  /**
+   * 保存允许来源根及索引缓存预算。
+   */
   constructor(home: string) {
     this.home = path.resolve(home);
   }
 
+  /**
+   * 读取索引缓存和构建并发的有限诊断计数。
+   */
   getDiagnostics(): RolloutReaderDiagnostics {
     return {
       cachedFiles: this.cache.size,
@@ -370,6 +517,9 @@ export class RolloutReaderStore {
     };
   }
 
+  /**
+   * 读取行数、版本和有界代理活动概览。
+   */
   async readOverview(
     filePath: string,
     signal?: AbortSignal,
@@ -398,92 +548,114 @@ export class RolloutReaderStore {
     );
   }
 
-  /** Scan a finite physical-line range while retaining only one 32-line block. */
+  /**
+   * 在指定版本中扫描物理窗口并委托调用方选择记录。 Scan a finite physical-line range while retaining only one 32-line block. */
   async scanWindow(
-    filePath: string,
-    revision: string,
-    firstLine: number,
-    scanLimit: number,
-    visit: (
-      line: RolloutLineRecord,
-      matches: boolean,
-      metadata: RolloutMetadata,
-      scanned: number,
-    ) => "continue" | "stop" | "defer",
-    signal?: AbortSignal,
-    query?: string,
-  ): Promise<{
-    rollout: RolloutMetadata;
-    scanned: number;
-    nextLine: number | null;
-    scanLimited: boolean;
-  }> {
-    return this.withIndex(filePath, revision, signal, async (opened, index) => {
-      const end = Math.min(index.totalLines, firstLine + scanLimit - 1);
-      const metadata: RolloutMetadata = {
-        revision: index.revision,
-        totalLines: index.totalLines,
-        totalBytes: index.totalBytes,
-        startLine: 0,
-        endLine: 0,
-        pageSize: ROLLOUT_PAGE_SIZE,
-        indexStride: index.stride,
-        indexBytes: index.logicalBytes,
-        summaryComplete: index.summaryComplete,
-        summaryWarning: index.summaryComplete
-          ? null
-          : "子代理状态摘要不完整，请结合原始轨迹分析。",
-      };
-      let scanned = 0,
-        nextLine: number | null =
-          firstLine <= index.totalLines ? firstLine : null;
-      let stopped = false;
-      for (
-        let start = firstLine;
-        start <= end && !stopped;
-        start += ROLLOUT_PAGE_SIZE
-      ) {
-        const lines = await this.readLines(
-          opened,
-          index,
-          start,
-          Math.min(end, start + ROLLOUT_PAGE_SIZE - 1),
-          signal,
-        );
-        for (const line of lines) {
-          const matches =
-            query === undefined ||
-            (typeof line.raw === "string"
-              ? line.raw.includes(query)
-              : (await this.searchBytes(
-                  opened,
-                  index,
-                  Buffer.from(query),
-                  line.lineNumber - 1,
-                  signal,
-                  line.lineNumber,
-                )) !== null);
-          const action = visit(line, matches, metadata, scanned + 1);
-          if (action !== "defer") {
-            scanned += 1;
-            nextLine =
-              line.lineNumber < index.totalLines ? line.lineNumber + 1 : null;
-          }
-          if (action !== "continue") {
-            stopped = true;
-            break;
-          }
-        }
-      }
-      return {
-        rollout: metadata,
-        scanned,
-        nextLine,
-        scanLimited: scanned >= scanLimit && nextLine !== null,
-      };
-    });
+    request: RolloutScanRequest,
+    visit: RolloutScanVisitor,
+  ): Promise<RolloutScanResult> {
+    return this.withIndex(
+      request.filePath,
+      request.revision,
+      request.signal,
+      (opened, index) =>
+        this.scanIndexedWindow(
+          {
+            opened,
+            index,
+            request,
+            result: createScanResult(index, request.window.firstLine),
+          },
+          visit,
+        ),
+    );
   }
 
+  /**
+   * 按固定页读取扫描窗口并报告上限状态。
+   */
+  private async scanIndexedWindow(
+    context: RolloutScanContext,
+    visit: RolloutScanVisitor,
+  ): Promise<RolloutScanResult> {
+    const { opened, index, request, result } = context;
+    const end = Math.min(
+      index.totalLines,
+      request.window.firstLine + request.window.limit - 1,
+    );
+    for (
+      let start = request.window.firstLine;
+      start <= end;
+      start += ROLLOUT_PAGE_SIZE
+    ) {
+      const lines = await this.readLines(
+        opened,
+        index,
+        start,
+        Math.min(end, start + ROLLOUT_PAGE_SIZE - 1),
+        request.signal,
+      );
+      if (!(await this.visitScanLines(context, lines, visit))) break;
+    }
+    result.scanLimited =
+      result.scanned >= request.window.limit && result.nextLine !== null;
+    return result;
+  }
+
+  /**
+   * 按访问者决定提交进度，defer 时保留当前行。
+   */
+  private async visitScanLines(
+    context: RolloutScanContext,
+    lines: RolloutLineRecord[],
+    visit: RolloutScanVisitor,
+  ): Promise<boolean> {
+    const { index, result } = context;
+    for (const line of lines) {
+      const matches = await this.scanLineMatches(context, line);
+      const action = visit({
+        line,
+        matches,
+        metadata: result.rollout,
+        scanned: result.scanned + 1,
+      });
+      // defer 表示调用方预算不足，当前物理行留给下一次请求重试。
+      if (action !== "defer") {
+        result.scanned += 1;
+        result.nextLine =
+          line.lineNumber < index.totalLines ? line.lineNumber + 1 : null;
+      }
+      if (action !== "continue") return false;
+    }
+    return true;
+  }
+
+  /**
+   * 在当前物理行内执行有界字面匹配。
+   */
+  private async scanLineMatches(
+    context: RolloutScanContext,
+    line: RolloutLineRecord,
+  ): Promise<boolean> {
+    const { opened, index, request } = context;
+    if (request.query === undefined) return true;
+    if (typeof line.raw === "string") return line.raw.includes(request.query);
+    // 超大行不装入内存；搜索上界必须停在该物理行，不能借用后续行的命中。
+    return (
+      (await this.searchBytes(
+        opened,
+        index,
+        Buffer.from(request.query),
+        line.lineNumber - 1,
+        request.signal,
+        line.lineNumber,
+      )) !== null
+    );
+  }
+
+  /**
+   * 读取目标窗口并附带当前来源元数据。
+   */
   async readWindow(
     filePath: string,
     line = 1,
@@ -500,6 +672,9 @@ export class RolloutReaderStore {
     );
   }
 
+  /**
+   * 在既有版本边界内读取物理行页。
+   */
   async readPage(
     filePath: string,
     revision: string,
@@ -511,6 +686,9 @@ export class RolloutReaderStore {
     );
   }
 
+  /**
+   * 按行内字节偏移读取完整 UTF-8 原文片段。
+   */
   async readRawChunk(
     filePath: string,
     revision: string,
@@ -590,6 +768,9 @@ export class RolloutReaderStore {
     });
   }
 
+  /**
+   * 按当前来源版本搜索下一匹配位置。
+   */
   async search(
     filePath: string,
     revision: string,
@@ -609,6 +790,9 @@ export class RolloutReaderStore {
     });
   }
 
+  /**
+   * 流式输出单行原文并在分块间校验版本。
+   */
   async *streamLine(
     filePath: string,
     revision: string,
@@ -652,6 +836,9 @@ export class RolloutReaderStore {
     }
   }
 
+  /**
+   * 安全打开来源并在索引上下文中执行读取。
+   */
   private async withIndex<T>(
     filePath: string,
     expectedRevision: string | undefined,
@@ -676,6 +863,9 @@ export class RolloutReaderStore {
     }
   }
 
+  /**
+   * 只读打开已允许的来源且拒绝不安全文件身份。
+   */
   private async openFile(filePath: string): Promise<OpenedFile> {
     let handle: FileHandle | undefined;
     try {
@@ -713,6 +903,9 @@ export class RolloutReaderStore {
     }
   }
 
+  /**
+   * 校验读取期间的文件身份和原始范围未被改写。
+   */
   private async assertStable(
     opened: OpenedFile,
     signal?: AbortSignal,
@@ -730,6 +923,9 @@ export class RolloutReaderStore {
       const fdIdentity = statIdentity(fdInfo);
       const pathIdentity = statIdentity(pathInfo);
       const [dev, ino] = opened.identity.split(":");
+      /**
+       * 比较文件身份，避免路径替换后沿用旧句柄。
+       */
       const sameFile = (info: typeof fdInfo) =>
         info.isFile() &&
         String(info.dev) === dev &&
@@ -772,6 +968,9 @@ export class RolloutReaderStore {
     }
   }
 
+  /**
+   * 复用有效索引或在构建预算内创建索引。
+   */
   private async getIndex(
     opened: OpenedFile,
     signal?: AbortSignal,
@@ -803,6 +1002,9 @@ export class RolloutReaderStore {
     return index;
   }
 
+  /**
+   * 扫描原始字节建立有界稀疏行索引与摘要。
+   */
   private async buildIndex(
     opened: OpenedFile,
     signal?: AbortSignal,
@@ -832,6 +1034,9 @@ export class RolloutReaderStore {
     const block = Buffer.allocUnsafe(READ_CHUNK_BYTES);
     const hash = createHash("sha256");
 
+    /**
+     * 按当前行预览预算累计读取到的字节片段。
+     */
     const append = (chunk: Buffer) => {
       if (!chunk.length) return;
       const nextLength = lineLength + chunk.length;
@@ -844,6 +1049,9 @@ export class RolloutReaderStore {
       lineLength = nextLength;
     };
 
+    /**
+     * 登记行检查点和有界代理活动摘要，并推进索引扫描位置。
+     */
     const finishLine = (hasLineFeed: boolean) => {
       if ((lineNumber - 1) % index.stride === 0) {
         index.checkpoints.push({ lineNumber, byteOffset: lineStart });
@@ -905,6 +1113,9 @@ export class RolloutReaderStore {
     return index;
   }
 
+  /**
+   * 稀疏化检查点，保持索引规模受限。
+   */
   private compactCheckpoints(index: RolloutIndex): void {
     while (index.checkpoints.length > MAX_CHECKPOINTS_PER_FILE) {
       index.stride *= 2;
@@ -916,6 +1127,9 @@ export class RolloutReaderStore {
     }
   }
 
+  /**
+   * 只保留预算内可识别的子代理活动证据。
+   */
   private addLineActivities(index: RolloutIndex, line: string): void {
     for (const activity of subagentActivityFromRollout(line)) {
       const existing = index.activities.get(activity.threadId);
@@ -941,6 +1155,9 @@ export class RolloutReaderStore {
     }
   }
 
+  /**
+   * 估算索引和缓存的逻辑占用。
+   */
   private indexLogicalBytes(index: RolloutIndex): number {
     return (
       Buffer.byteLength(index.identity) +
@@ -952,6 +1169,9 @@ export class RolloutReaderStore {
     );
   }
 
+  /**
+   * 缓存有界行定位并更新占用计数。
+   */
   private cacheLineSpan(
     index: RolloutIndex,
     lineNumber: number,
@@ -968,6 +1188,9 @@ export class RolloutReaderStore {
     this.updateCachedLogicalBytes(index);
   }
 
+  /**
+   * 同步行跨度缓存的逻辑字节统计。
+   */
   private updateCachedLogicalBytes(index: RolloutIndex): void {
     const old = index.logicalBytes;
     index.logicalBytes = this.indexLogicalBytes(index);
@@ -976,6 +1199,9 @@ export class RolloutReaderStore {
     this.enforceCacheBudget();
   }
 
+  /**
+   * 登记索引并更新缓存预算。
+   */
   private insertCacheEntry(filePath: string, index: RolloutIndex): void {
     const previous = this.cache.get(filePath);
     if (previous) this.removeCacheEntry(filePath, previous);
@@ -985,6 +1211,9 @@ export class RolloutReaderStore {
     this.enforceCacheBudget();
   }
 
+  /**
+   * 移除缓存索引并回收逻辑占用。
+   */
   private removeCacheEntry(filePath: string, index: RolloutIndex): void {
     if (this.cache.get(filePath) !== index) return;
     this.cache.delete(filePath);
@@ -994,6 +1223,9 @@ export class RolloutReaderStore {
     );
   }
 
+  /**
+   * 逐出旧索引直到满足文件数与字节预算。
+   */
   private enforceCacheBudget(): void {
     while (
       this.cache.size > ROLLOUT_INDEX_CACHE_MAX_FILES ||
@@ -1007,6 +1239,9 @@ export class RolloutReaderStore {
     }
   }
 
+  /**
+   * 按索引定位读取固定物理行窗口。
+   */
   private async readPageForIndex(
     opened: OpenedFile,
     index: RolloutIndex,
@@ -1050,6 +1285,9 @@ export class RolloutReaderStore {
     };
   }
 
+  /**
+   * 读取指定物理行范围并为超长行保留定位。
+   */
   private async readLines(
     opened: OpenedFile,
     index: RolloutIndex,
@@ -1067,6 +1305,9 @@ export class RolloutReaderStore {
     const block = Buffer.allocUnsafe(READ_CHUNK_BYTES);
     const lines: RolloutLineRecord[] = [];
 
+    /**
+     * 按当前行预览预算累计读取到的字节片段。
+     */
     const append = (chunk: Buffer) => {
       if (!chunk.length) return;
       const nextLength = lineLength + chunk.length;
@@ -1079,6 +1320,9 @@ export class RolloutReaderStore {
       lineLength = nextLength;
     };
 
+    /**
+     * 提交当前物理行的原文、字节边界与受限标记，并推进下一行位置。
+     */
     const finishLine = (hasLineFeed: boolean) => {
       if (lineNumber >= firstLine && lineNumber <= lastLine) {
         const record: RolloutLineRecord = {
@@ -1130,6 +1374,9 @@ export class RolloutReaderStore {
     return lines;
   }
 
+  /**
+   * 从检查点解析目标物理行的精确字节跨度。
+   */
   private async lineSpan(
     opened: OpenedFile,
     index: RolloutIndex,
@@ -1192,6 +1439,9 @@ export class RolloutReaderStore {
     return null;
   }
 
+  /**
+   * 流式搜索原始字节，匹配不跨物理行。
+   */
   private async searchBytes(
     opened: OpenedFile,
     index: RolloutIndex,
@@ -1208,6 +1458,9 @@ export class RolloutReaderStore {
     let overlap = Buffer.alloc(0);
     const block = Buffer.allocUnsafe(READ_CHUNK_BYTES);
 
+    /**
+     * 判断当前字节匹配是否满足字面搜索条件。
+     */
     const matches = (segment: Buffer): boolean => {
       if (lineNumber <= afterLine) return false;
       if (segment.length === 0) return false;
@@ -1250,6 +1503,9 @@ export class RolloutReaderStore {
     return null;
   }
 
+  /**
+   * 有界读取文件片段并响应取消信号。
+   */
   private async readBuffer(
     handle: FileHandle,
     position: number,

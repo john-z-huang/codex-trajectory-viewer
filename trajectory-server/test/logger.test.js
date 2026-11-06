@@ -1,3 +1,6 @@
+/**
+ * 使用隔离合成数据验证安全日志字段、队列、轮转与清理。
+ */
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -29,6 +32,9 @@ import {
 const FIXED_INSTANCE_IDS = "abcdef0123456789abcdef0123456789";
 const validUuid = "123e4567-e89b-42d3-a456-426614174000";
 
+/**
+ * 准备日志用例的隔离源目录和输出目录。
+ */
 async function makePaths(t) {
   const tempRoot = await realpath(os.tmpdir());
   const base = await mkdtemp(path.join(tempRoot, "ctv-logger-test-"));
@@ -41,11 +47,17 @@ async function makePaths(t) {
   };
 }
 
+/**
+ * 按宿主本地日期构造预期分段目录。
+ */
 function hostDate(date) {
   return `${String(date.getFullYear()).padStart(4, "0")}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 }
 
-test("file logger roots use explicit options, then CTV_LOG_ROOT, then the default without touching the real home", async (t) => {
+/**
+ * 日志根遵循显式选项、环境变量、默认值优先级且不接触真实 home。
+ */
+test("日志根遵循显式选项、环境变量、默认值优先级且不接触真实 home", async (t) => {
   const paths = await makePaths(t);
   const fakeHome = path.join(paths.base, "synthetic-user-home");
   const configuredRoot = path.join(paths.base, "configured-log-root");
@@ -56,8 +68,14 @@ test("file logger roots use explicit options, then CTV_LOG_ROOT, then the defaul
   const options = {
     home: paths.home,
     sqliteHome: paths.sqliteHome,
+    /**
+     * 提供用例可控制的时钟，隔离真实时间推进。
+     */
     clock: () => new Date(2026, 10, 6, 12),
   };
+  /**
+   * 用指定配置创建并关闭合成 logger，核对目录选择未产生错误。
+   */
   const write = async (overrides) => {
     const logger = createFileLogger({ ...options, ...overrides });
     logger.emit("server_start");
@@ -115,6 +133,9 @@ test("file logger roots use explicit options, then CTV_LOG_ROOT, then the defaul
   }
 });
 
+/**
+ * 读取合成日志根中的日期分组。
+ */
 async function dateDirectories(root) {
   const entries = await readdir(root, { withFileTypes: true }).catch(
     (error) => {
@@ -129,6 +150,9 @@ async function dateDirectories(root) {
     .map((entry) => ({ name: entry.name, path: path.join(root, entry.name) }));
 }
 
+/**
+ * 列出本次测试生成的日志分段。
+ */
 async function logFiles(root) {
   const result = [];
   for (const day of await dateDirectories(root)) {
@@ -144,6 +168,9 @@ async function logFiles(root) {
   return result.sort();
 }
 
+/**
+ * 解析指定合成日志位置的事件记录。
+ */
 async function recordsAt(root) {
   const records = [];
   for (const file of await logFiles(root)) {
@@ -154,8 +181,14 @@ async function recordsAt(root) {
   return records;
 }
 
+/**
+ * 统计临时目录普通文件的字节数。
+ */
 async function regularFileBytes(root) {
   let total = 0;
+  /**
+   * 收集本次合成目录遍历结果。
+   */
   const visit = async (directory) => {
     for (const entry of await readdir(directory, { withFileTypes: true }).catch(
       (error) => {
@@ -174,12 +207,18 @@ async function regularFileBytes(root) {
   return total;
 }
 
+/**
+ * 定位属于指定测试实例的日志分段。
+ */
 async function findLogForInstance(root, instanceId) {
   return (await logFiles(root)).find((file) =>
     path.basename(file).includes(`-${instanceId}-`),
   );
 }
 
+/**
+ * 检查本用例临时路径是否存在。
+ */
 async function exists(file) {
   try {
     await lstat(file);
@@ -190,19 +229,31 @@ async function exists(file) {
   }
 }
 
+/**
+ * 构造保留安全记录和关闭次数的内存接收器。
+ */
 function memorySink(onWrite = async () => undefined) {
   const records = [];
   let closeCount = 0;
   return {
     records,
     sink: {
+      /**
+       * 接收本场景的写入记录以验证队列或失败行为。
+       */
       async write(record, serialized) {
         await onWrite(record, serialized);
         records.push(JSON.parse(serialized));
       },
+      /**
+       * 执行测试接收器的关闭动作以验证资源回收。
+       */
       async close() {
         closeCount += 1;
       },
+      /**
+       * 读取测试替身的资源关闭次数。
+       */
       get closeCount() {
         return closeCount;
       },
@@ -210,6 +261,9 @@ function memorySink(onWrite = async () => undefined) {
   };
 }
 
+/**
+ * 提供由用例显式完成的异步步骤。
+ */
 function deferred() {
   let resolve;
   let reject;
@@ -220,6 +274,9 @@ function deferred() {
   return { promise, resolve, reject };
 }
 
+/**
+ * 等待可观察条件满足，超时使本用例失败。
+ */
 async function waitFor(predicate, message) {
   const deadline = Date.now() + 1000;
   while (!predicate()) {
@@ -228,6 +285,9 @@ async function waitFor(predicate, message) {
   }
 }
 
+/**
+ * 等待异步可观察条件，避免固定长睡眠。
+ */
 async function waitForAsync(predicate, message) {
   const deadline = Date.now() + 1000;
   while (!(await predicate())) {
@@ -236,6 +296,9 @@ async function waitForAsync(predicate, message) {
   }
 }
 
+/**
+ * 记录合成文件状态以检查未知文件未被改写。
+ */
 async function snapshot(files) {
   const pairs = await Promise.all(
     files.map(async (file) => [
@@ -248,7 +311,10 @@ async function snapshot(files) {
   return Object.fromEntries(pairs);
 }
 
-test("logging defaults retain the 10 MiB, 14 day, and 512 MiB limits", () => {
+/**
+ * 默认容量、保留天数和总量限制保持不变。
+ */
+test("默认容量、保留天数和总量限制保持不变", () => {
   assert.deepEqual(DEFAULT_LOG_LIMITS, {
     maxFileBytes: 10 * 1024 * 1024,
     retentionDays: 14,
@@ -259,7 +325,10 @@ test("logging defaults retain the 10 MiB, 14 day, and 512 MiB limits", () => {
   });
 });
 
-test("file logger partitions by host-local date and rotates bounded files", async (t) => {
+/**
+ * 日志按宿主本地日期分组且按容量轮转。
+ */
+test("日志按宿主本地日期分组且按容量轮转", async (t) => {
   const paths = await makePaths(t);
   const jan2 = new Date(2007, 0, 2, 23, 59, 59);
   const jan3 = new Date(2007, 0, 3, 0, 0, 1);
@@ -268,6 +337,9 @@ test("file logger partitions by host-local date and rotates bounded files", asyn
   const logger = createFileLogger({
     ...paths,
     instanceId: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    /**
+     * 提供用例可控制的时钟，隔离真实时间推进。
+     */
     clock: () => times[Math.min(index++, times.length - 1)],
     limits: { maxFileBytes: 512 },
   });
@@ -295,6 +367,9 @@ test("file logger partitions by host-local date and rotates bounded files", asyn
   const offsetLogger = createFileLogger({
     ...paths,
     instanceId: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    /**
+     * 提供用例可控制的时钟，隔离真实时间推进。
+     */
     clock: () => offsetDate,
   });
   t.after(() => offsetLogger.close());
@@ -308,7 +383,10 @@ test("file logger partitions by host-local date and rotates bounded files", asyn
   );
 });
 
-test("retention deletes only owned closed segments and preserves unknown, linked, and active files", async (t) => {
+/**
+ * 保留策略只清理自有关闭分段，保留未知、链接和活动文件。
+ */
+test("保留策略只清理自有关闭分段，保留未知、链接和活动文件", async (t) => {
   const paths = await makePaths(t);
   const oldDate = new Date(2026, 4, 17, 12);
   const cutoffDate = new Date(2026, 4, 19, 12);
@@ -318,6 +396,9 @@ test("retention deletes only owned closed segments and preserves unknown, linked
   const oldLogger = createFileLogger({
     ...paths,
     instanceId: "11111111111111111111111111111111",
+    /**
+     * 提供用例可控制的时钟，隔离真实时间推进。
+     */
     clock: () => oldDate,
     limits: retention,
   });
@@ -332,6 +413,9 @@ test("retention deletes only owned closed segments and preserves unknown, linked
   const boundaryLogger = createFileLogger({
     ...paths,
     instanceId: "22222222222222222222222222222222",
+    /**
+     * 提供用例可控制的时钟，隔离真实时间推进。
+     */
     clock: () => cutoffDate,
     limits: retention,
   });
@@ -346,6 +430,9 @@ test("retention deletes only owned closed segments and preserves unknown, linked
   const activeLogger = createFileLogger({
     ...paths,
     instanceId: "33333333333333333333333333333333",
+    /**
+     * 提供用例可控制的时钟，隔离真实时间推进。
+     */
     clock: () => oldDate,
     limits: retention,
   });
@@ -382,6 +469,9 @@ test("retention deletes only owned closed segments and preserves unknown, linked
   const currentLogger = createFileLogger({
     ...paths,
     instanceId: "44444444444444444444444444444444",
+    /**
+     * 提供用例可控制的时钟，隔离真实时间推进。
+     */
     clock: () => today,
     limits: retention,
   });
@@ -447,12 +537,18 @@ test("retention deletes only owned closed segments and preserves unknown, linked
   );
 });
 
-test("total budget reclaims the oldest closed owned segment without touching an active segment", async (t) => {
+/**
+ * 总量预算优先回收最早关闭分段且不触碰活动分段。
+ */
+test("总量预算优先回收最早关闭分段且不触碰活动分段", async (t) => {
   const paths = await makePaths(t);
   const day = new Date(2026, 6, 15, 12);
   const oldLogger = createFileLogger({
     ...paths,
     instanceId: "55555555555555555555555555555555",
+    /**
+     * 提供用例可控制的时钟，隔离真实时间推进。
+     */
     clock: () => day,
   });
   for (let i = 0; i < 20; i += 1) oldLogger.emit("server_start");
@@ -466,6 +562,9 @@ test("total budget reclaims the oldest closed owned segment without touching an 
   const activeLogger = createFileLogger({
     ...paths,
     instanceId: "66666666666666666666666666666666",
+    /**
+     * 提供用例可控制的时钟，隔离真实时间推进。
+     */
     clock: () => day,
   });
   t.after(() => activeLogger.close());
@@ -488,6 +587,9 @@ test("total budget reclaims the oldest closed owned segment without touching an 
   const boundedLogger = createFileLogger({
     ...paths,
     instanceId: "77777777777777777777777777777777",
+    /**
+     * 提供用例可控制的时钟，隔离真实时间推进。
+     */
     clock: () => day,
     limits: { maxTotalBytes: budget },
   });
@@ -510,7 +612,10 @@ test("total budget reclaims the oldest closed owned segment without touching an 
   );
 });
 
-test("root overlap and symlink aliases reject before creating files and keep synthetic Codex fixtures byte-identical", async (t) => {
+/**
+ * 来源重叠与符号链接别名在建目录前拒绝，合成源字节不变。
+ */
+test("来源重叠与符号链接别名在建目录前拒绝，合成源字节不变", async (t) => {
   const paths = await makePaths(t);
   const rollout = path.join(
     paths.home,
@@ -549,28 +654,31 @@ test("root overlap and symlink aliases reject before creating files and keep syn
 
   const unsafeRoots = [
     {
-      name: "nested under CODEX_HOME",
+      name: "日志根位于 CODEX_HOME 内时拒绝创建",
       root: path.join(paths.home, "logs"),
       target: path.join(paths.home, "logs"),
     },
     {
-      name: "nested under CODEX_SQLITE_HOME",
+      name: "日志根位于 CODEX_SQLITE_HOME 内时拒绝创建",
       root: path.join(paths.sqliteHome, "logs"),
       target: path.join(paths.sqliteHome, "logs"),
     },
     {
-      name: "missing descendant through a symlink to CODEX_HOME",
+      name: "符号链接指向 CODEX_HOME 时拒绝创建尚不存在的日志子目录",
       root: path.join(aliasToHome, "new", "logs"),
       target: path.join(paths.home, "new", "logs"),
     },
     {
-      name: "missing descendant through another symlink ancestor",
+      name: "祖先路径含符号链接时拒绝创建尚不存在的日志子目录",
       root: path.join(aliasOutside, "new", "logs"),
       target: path.join(outside, "new", "logs"),
     },
   ];
 
   for (const [index, unsafe] of unsafeRoots.entries())
+    /**
+     * 验证当前不安全日志根在创建目录前被拒绝，合成 Codex 来源保持不变。
+     */
     await t.test(unsafe.name, async (subtest) => {
       const logger = createFileLogger({
         root: unsafe.root,
@@ -597,7 +705,10 @@ test("root overlap and symlink aliases reject before creating files and keep syn
     });
 });
 
-test("closing a logger after refusing an existing Codex root cannot create a coordination file", async (t) => {
+/**
+ * 拒绝既有 Codex 根后关闭 logger 不创建协调文件。
+ */
+test("拒绝既有 Codex 根后关闭 logger 不创建协调文件", async (t) => {
   const paths = await makePaths(t);
   for (const root of [paths.home, paths.sqliteHome]) {
     await mkdir(root, { mode: 0o700 });
@@ -608,6 +719,9 @@ test("closing a logger after refusing an existing Codex root cannot create a coo
     const logger = createFileLogger({
       ...paths,
       root,
+      /**
+       * 提供本场景的诊断流替身，隔离真实 stderr 输出。
+       */
       stderr: () => undefined,
     });
     logger.emit("server_start");
@@ -619,7 +733,10 @@ test("closing a logger after refusing an existing Codex root cannot create a coo
   }
 });
 
-test("a lock unlinked between open and fstat retries without dropping the queued record", async (t) => {
+/**
+ * 打开与 fstat 之间锁被删除时重试且队列记录不丢失。
+ */
+test("打开与 fstat 之间锁被删除时重试且队列记录不丢失", async (t) => {
   const paths = await makePaths(t);
   await mkdir(paths.root, { mode: 0o700 });
   const lockPath = path.join(paths.root, LOG_LOCK_FILE);
@@ -662,8 +779,14 @@ test("a lock unlinked between open and fstat retries without dropping the queued
   assert.equal((await recordsAt(paths.root)).length, 1);
 });
 
-test("two live file loggers serialize their first concurrent writes without losing or interleaving records", async (t) => {
+/**
+ * 两个活动 logger 首次并发写入不丢记录或交错正文。
+ */
+test("两个活动 logger 首次并发写入不丢记录或交错正文", async (t) => {
   const paths = await makePaths(t);
+  /**
+   * 提供用例可控制的时钟，隔离真实时间推进。
+   */
   const clock = () => new Date(2026, 9, 30, 12);
   const first = createFileLogger({
     ...paths,
@@ -723,7 +846,10 @@ test("two live file loggers serialize their first concurrent writes without losi
   );
 });
 
-test("two Node processes serialize writes to one synthetic file log root", async (t) => {
+/**
+ * 两个 Node 进程向同一合成日志根串行写入。
+ */
+test("两个 Node 进程向同一合成日志根串行写入", async (t) => {
   const paths = await makePaths(t);
   const moduleUrl = new URL("../server-dist/logger.js", import.meta.url).href;
   const childScript = `
@@ -735,6 +861,9 @@ test("two Node processes serialize writes to one synthetic file log root", async
     const status = logger.status();
     if (!status.healthy || status.dropped !== 0 || status.lastErrorCode !== null) process.exitCode = 1;
   `;
+  /**
+   * 启动本次用例的隔离 Node 子进程。
+   */
   const runChild = (instanceId) =>
     new Promise((resolve, reject) => {
       const child = spawn(
@@ -798,12 +927,21 @@ test("two Node processes serialize writes to one synthetic file log root", async
   );
 });
 
-test("event allowlists drop private values, invalid IDs, debug by default, and prototype event names", async () => {
+/**
+ * 事件白名单丢弃私有值、非法 ID、默认 debug 和原型名称。
+ */
+test("事件白名单丢弃私有值、非法 ID、默认 debug 和原型名称", async () => {
   const { records, sink } = memorySink();
   const logger = createAppLogger({
     sink,
     instanceId: FIXED_INSTANCE_IDS,
+    /**
+     * 提供用例可控制的时钟，隔离真实时间推进。
+     */
     clock: () => new Date(2026, 9, 30, 12),
+    /**
+     * 提供本场景的诊断流替身，隔离真实 stderr 输出。
+     */
     stderr: () => undefined,
   });
   const secret = "LOG_PRIVACY_SENTINEL_do_not_write";
@@ -885,7 +1023,10 @@ test("event allowlists drop private values, invalid IDs, debug by default, and p
   assert.equal(sink.closeCount, 1);
 });
 
-test("bounded queues drop low priority first, report health changes, and recover after sink failures", async () => {
+/**
+ * 有界队列优先丢低优先级，报告健康变化并从写失败恢复。
+ */
+test("有界队列优先丢低优先级，报告健康变化并从写失败恢复", async () => {
   const entered = deferred();
   const release = deferred();
   const writes = [];
@@ -902,6 +1043,9 @@ test("bounded queues drop low priority first, report health changes, and recover
     minLevel: "debug",
     maxQueueEvents: 1,
     maxQueueBytes: 4096,
+    /**
+     * 提供本场景的诊断流替身，隔离真实 stderr 输出。
+     */
     stderr: () => undefined,
   });
   logger.emit("server_start");
@@ -939,6 +1083,9 @@ test("bounded queues drop low priority first, report health changes, and recover
     sink: byteSink.sink,
     maxQueueEvents: 100,
     maxQueueBytes: 512,
+    /**
+     * 提供本场景的诊断流替身，隔离真实 stderr 输出。
+     */
     stderr: () => undefined,
   });
   byteLogger.emit("server_start");
@@ -956,6 +1103,9 @@ test("bounded queues drop low priority first, report health changes, and recover
   let failed = false;
   const failedWrites = [];
   const recoveredSink = {
+    /**
+     * 接收本场景的写入记录以验证队列或失败行为。
+     */
     async write(record, serialized) {
       if (!failed) {
         failed = true;
@@ -963,10 +1113,16 @@ test("bounded queues drop low priority first, report health changes, and recover
       }
       failedWrites.push(JSON.parse(serialized));
     },
+    /**
+     * 执行测试接收器的关闭动作以验证资源回收。
+     */
     async close() {},
   };
   const recoveryLogger = createAppLogger({
     sink: recoveredSink,
+    /**
+     * 提供本场景的诊断流替身，隔离真实 stderr 输出。
+     */
     stderr: () => undefined,
   });
   recoveryLogger.emit("server_start");
@@ -988,12 +1144,18 @@ test("bounded queues drop low priority first, report health changes, and recover
   assert.equal(recoveryLogger.status().healthy, true);
 });
 
-test("close stops new records immediately and returns after a slow sink settles", async () => {
+/**
+ * 关闭立即拒绝新记录并等待慢接收器收尾。
+ */
+test("关闭立即拒绝新记录并等待慢接收器收尾", async () => {
   const entered = deferred();
   const release = deferred();
   const writes = [];
   let closeCount = 0;
   const sink = {
+    /**
+     * 接收本场景的写入记录以验证队列或失败行为。
+     */
     async write(record) {
       writes.push(record.event);
       if (writes.length === 1) {
@@ -1001,6 +1163,9 @@ test("close stops new records immediately and returns after a slow sink settles"
         await release.promise;
       }
     },
+    /**
+     * 执行测试接收器的关闭动作以验证资源回收。
+     */
     async close() {
       closeCount += 1;
     },
@@ -1008,6 +1173,9 @@ test("close stops new records immediately and returns after a slow sink settles"
   const logger = createAppLogger({
     sink,
     closeTimeoutMs: 500,
+    /**
+     * 提供本场景的诊断流替身，隔离真实 stderr 输出。
+     */
     stderr: () => undefined,
   });
   logger.emit("server_start");

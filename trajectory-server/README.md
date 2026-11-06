@@ -37,6 +37,12 @@ Server 默认只监听 `127.0.0.1:4317`，可通过 `PORT` 指定端口。端口
 
 ## MCP 只读 API
 
+实现集中在 `server/analysis/`，公共 `index.ts` 仅暴露 API/query 处理器与组合选项类型。协调层负责 HTTP 参数、请求预算和错误响应；`sessions/` 组织列表与概览，`rollout/` 组织有界行读取及搜索，`conversation/` 组织分类与筛选，`sqlite/` 组织版本、关联、分页及字段读取，`sqlite/json/` 负责增量 JSON 校验。HTTP 到 SQLite 的适配放在上层 `sqlite-view.ts`，通过 `sqlite/index.ts` 交互，避免 SQLite 能力反向依赖 HTTP 请求上下文。
+
+`server/index.ts` 继续提供 `createAppServer` 和 `discoverSessions`，并显式导出 `withSQLiteSnapshot`，供显式真实回归复用同一只读捕获机制。业务测试仍为包内 JavaScript，消费编译后的 `server-dist/`；模块目录调整不要求 TypeScript loader 或迁移无关 Web/日志模块。
+
+维护的源码和测试提供中文文件职责说明，具名函数、类、方法与测试用例保留简短中文边界说明；协议字段和代码标识符继续使用英文。注释阶段已校验可执行 AST 不变，随后测试展示标题的中文化单独按描述元数据核验，详见 [审核记录](../docs/reviews/issue-54-readability.md)。
+
 独立 [轨迹 MCP](../trajectory-mcp/README.md) 通过本机 HTTP 使用本服务，无需启动 Web。先完成 Server/MCP 构建，再由 MCP 客户端启动 `trajectory-mcp/dist/index.js` 的 stdio 进程；托管模式按需启动本包专用 `server-dist/mcp-host.js`，不注入 logger、不托管静态页面、不提供日志 API。MCP 也可复用外部 Server，但只停止自身启动的 child，不管理 Web/log 进程；外部模式则由用户先行启动本包。Server 不负责启动 MCP。新数据接口仅查询数据，不调用日志接口，不接受任意路径、数据库或 SQL。
 
 | 路由 / view                                   | 用途                                                                                              |

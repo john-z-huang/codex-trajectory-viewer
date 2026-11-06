@@ -1,3 +1,6 @@
+/**
+ * 使用隔离合成数据验证MCP 专用宿主的健康探测与路由隔离。
+ */
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { mkdtemp, readdir, rm } from "node:fs/promises";
@@ -6,7 +9,10 @@ import path from "node:path";
 import test from "node:test";
 import { createAppServer } from "../server-dist/index.js";
 
-test("MCP health reads no source and the managed host exposes neither Web nor logs", async (t) => {
+/**
+ * 健康探测不读来源，MCP 专用宿主不开放 Web 或日志路由。
+ */
+test("健康探测不读来源，MCP 专用宿主不开放 Web 或日志路由", async (t) => {
   const directory = await mkdtemp(path.join(os.tmpdir(), "ctv-host-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const server = createAppServer({

@@ -1,5 +1,8 @@
+/**
+ * 提供已发现会话的兼容详情、分页与流式原文 API。
+ */
 import { readFile } from "node:fs/promises";
-import { handleAnalysisApi } from "./analysis-api.js";
+import { handleAnalysisApi } from "./analysis/index.js";
 import {
   RolloutReaderError,
   type RolloutReaderStore,
@@ -35,6 +38,9 @@ interface SessionApiOptions {
   requestContext?: LoggerContext;
 }
 
+/**
+ * 输出 JSON 响应及明确的媒体类型。
+ */
 function sendJson(
   response: ServerResponse,
   status: number,
@@ -46,6 +52,9 @@ function sendJson(
   response.end(JSON.stringify(body));
 }
 
+/**
+ * 校验兼容 API 中整数参数的范围。
+ */
 function queryInteger(
   url: URL,
   name: string,
@@ -59,11 +68,17 @@ function queryInteger(
   return Number.isSafeInteger(value) && value >= minimum ? value : null;
 }
 
+/**
+ * 拒绝缺失或不合规的来源版本。
+ */
 function validRevision(url: URL): string | null {
   const revision = url.searchParams.get("revision");
   return revision && revision.length <= 256 ? revision : null;
 }
 
+/**
+ * 把读取失败映射为可读 HTTP 状态。
+ */
 function sendReadError(
   response: ServerResponse,
   error: unknown,
@@ -104,6 +119,9 @@ function sendReadError(
   sendJson(response, 500, { error: "Unable to read rollout" });
 }
 
+/**
+ * 将请求断连绑定到读取取消并提供清理入口。
+ */
 function readAbortContext(
   request: IncomingMessage,
   response: ServerResponse,
@@ -112,7 +130,13 @@ function readAbortContext(
   dispose(): void;
 } {
   const controller = new AbortController();
+  /**
+   * 在请求中断时终止当前读取。
+   */
   const onAborted = () => controller.abort();
+  /**
+   * 在连接关闭后取消未完成工作。
+   */
   const onClose = () => {
     if (!response.writableEnded) controller.abort();
   };
@@ -122,6 +146,9 @@ function readAbortContext(
     controller.abort();
   return {
     signal: controller.signal,
+    /**
+     * 移除本次请求的取消监听，避免遗留回调。
+     */
     dispose() {
       request.off("aborted", onAborted);
       response.off("close", onClose);
@@ -129,12 +156,18 @@ function readAbortContext(
   };
 }
 
+/**
+ * 构造统一的读取取消错误。
+ */
 function abortError(): Error {
   const error = new Error("Operation aborted");
   error.name = "AbortError";
   return error;
 }
 
+/**
+ * 等待响应可写后继续输出，避免堆积整行原文。
+ */
 async function writeChunkWithBackpressure(
   response: ServerResponse,
   chunk: Buffer,
@@ -143,24 +176,39 @@ async function writeChunkWithBackpressure(
   if (signal.aborted || response.destroyed) throw abortError();
   if (response.write(chunk)) return;
   await new Promise<void>((resolve, reject) => {
+    /**
+     * 移除本次异步步骤的监听与临时资源。
+     */
     const cleanup = () => {
       response.off("drain", onDrain);
       response.off("error", onError);
       response.off("close", onClose);
       signal.removeEventListener("abort", onAbort);
     };
+    /**
+     * 在输出背压解除后继续写入。
+     */
     const onDrain = () => {
       cleanup();
       resolve();
     };
+    /**
+     * 将当前流错误交给统一失败路径。
+     */
     const onError = (error: Error) => {
       cleanup();
       reject(error);
     };
+    /**
+     * 在连接关闭后取消未完成工作。
+     */
     const onClose = () => {
       cleanup();
       reject(abortError());
     };
+    /**
+     * 在取消时结束当前异步等待。
+     */
     const onAbort = () => {
       cleanup();
       reject(abortError());
@@ -174,6 +222,9 @@ async function writeChunkWithBackpressure(
   });
 }
 
+/**
+ * 校验版本后流式传输一条原始物理行。
+ */
 async function sendLineDownload(
   reader: RolloutReaderStore,
   filePath: string,
@@ -222,6 +273,9 @@ async function sendLineDownload(
   }
 }
 
+/**
+ * 根据已发现会话与活动证据生成子代理摘要。
+ */
 async function buildSubagentProjection(
   parent: Session,
   sessions: Session[],
@@ -270,6 +324,9 @@ async function buildSubagentProjection(
   return subagents;
 }
 
+/**
+ * 合并读取警告并保留可用轨迹内容。
+ */
 function withRolloutWarnings<T extends { summaryWarning: string | null }>(
   rollout: T,
 ) {
@@ -277,6 +334,9 @@ function withRolloutWarnings<T extends { summaryWarning: string | null }>(
   return { ...metadata, warnings: summaryWarning ? [summaryWarning] : [] };
 }
 
+/**
+ * 在已发现会话范围内处理兼容详情与分页接口。
+ */
 export async function handleSessionApi({
   request,
   response,
