@@ -1,0 +1,30 @@
+{
+  "name": "codex-trajectory-log-web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": "^22.13.0 || >=23.0.0" },
+  "scripts": {
+    "clean": "node --input-type=module -e \"import { rmSync } from 'node:fs'; for (const directory of ['dist','host-dist']) rmSync(directory, { recursive: true, force: true });\"",
+    "dev": "vite",
+    "typecheck": "npm run typecheck:host && npm run typecheck:client",
+    "typecheck:host": "tsc -p tsconfig.host.json --noEmit",
+    "typecheck:client": "tsc -p tsconfig.client.json",
+    "build:host": "tsc -p tsconfig.host.json",
+    "build:client": "npm run typecheck:client && vite build",
+    "build": "npm run build:host && npm run build:client",
+    "start": "node host-dist/index.js",
+    "test": "npm run build:host && node --import tsx --test --test-concurrency=1 test/*.test.js"
+  },
+  "dependencies": { "react": "19.3.1", "react-dom": "19.3.1" },
+  "devDependencies": {
+    "@vitejs/plugin-react": "6.1.2",
+    "@types/node": "22.20.5",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "happy-dom": "21.0.1",
+    "tsx": "4.23.15",
+    "typescript": "6.0.3",
+    "vite": "8.3.4"
+  }
+}

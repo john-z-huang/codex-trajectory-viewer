@@ -1,0 +1,17 @@
+{
+  "name": "codex-trajectory-integration-tests",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "^22.13.0 || >=23.0.0"
+  },
+  "scripts": {
+    "clean": "node -e \"console.log('integration-tests 不生成构建产物，无需清理。')\"",
+    "test": "node --import tsx --test --test-concurrency=1 test/*.test.js"
+  },
+  "devDependencies": {
+    "tsx": "4.23.15",
+    "vite": "8.3.4"
+  }
+}

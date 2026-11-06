@@ -7,6 +7,7 @@ import { pathToFileURL } from "node:url";
 import {
   createBrowserHarness,
   JSONL_BODY,
+  LOG_BODY,
   PROJECT_ROOT,
   TARGET_SESSION_TITLE,
 } from "./harness.js";
@@ -19,7 +20,7 @@ const activeCommands = new Set();
 const INVALID_COMMAND = "__browser_cli_smoke_expected_invalid_command__";
 
 function printHelp() {
-  console.log("Usage: node scripts/browser/smoke.js [--provider all|playwright|devtools] [--artifact-dir path] [--serve]");
+  console.log("Usage: node scripts/browser/smoke.js [--provider all|playwright|devtools] [--target all|main|logs] [--artifact-dir path] [--serve]");
   console.log("Environment: BROWSER_ARTIFACT_DIR overrides the default .browser-artifacts output directory.");
   console.log("Environment: PLAYWRIGHT_CLI_PATH and CHROME_DEVTOOLS_CLI_PATH override the CLI executable paths; otherwise PATH is used.");
   console.log("Environment: BROWSER_CHROME_PATH overrides the system Chrome executable.");
@@ -103,7 +104,7 @@ async function resolveChromeExecutable() {
 }
 
 function parseArgs(argv) {
-  const options = { provider: "all", artifactRoot: process.env.BROWSER_ARTIFACT_DIR, serve: false };
+  const options = { provider: "all", target: "all", artifactRoot: process.env.BROWSER_ARTIFACT_DIR, serve: false };
   for (let index = 0; index < argv.length; index += 1) {
     const argument = argv[index];
     if (argument === "--help" || argument === "-h") return { help: true };
@@ -118,6 +119,12 @@ function parseArgs(argv) {
         throw new Error("--provider must be all, playwright, or devtools");
       }
       options.provider = value;
+      continue;
+    }
+    if (argument === "--target" || argument.startsWith("--target=")) {
+      const value = argument.includes("=") ? argument.slice(argument.indexOf("=") + 1) : argv[++index];
+      if (!["all", "main", "logs"].includes(value)) throw new Error("--target must be all, main, or logs");
+      options.target = value;
       continue;
     }
     if (argument === "--artifact-dir" || argument.startsWith("--artifact-dir=")) {
@@ -274,7 +281,7 @@ export function assertNoConsoleErrors(output, label) {
   if (errors.length) throw new Error(label + " reported browser console/runtime errors: " + JSON.stringify(errors).slice(0, 2000));
 }
 
-export function assertNetworkOutput(output, origin, label) {
+export function assertNetworkOutput(output, origin, label, apiPath = "/api/sessions") {
   const parsed = parseJsonOutput(output);
   const requests = [];
   if (parsed) {
@@ -288,10 +295,10 @@ export function assertNetworkOutput(output, origin, label) {
   }
   const failurePattern = /net::ERR_[A-Z_]+|"failed"\s*:\s*true|"errorText"\s*:\s*"[^"]+|request failed/i;
   if (failurePattern.test(output) || /(?:=>\s*\[|status(?:Code)?["']?\s*:\s*)[45]\d\d\b/.test(output)) throw new Error(label + " reported a failed browser request");
-  const apiRequests = requests.filter((request) => request.url.includes("/api/sessions"));
+  const apiRequests = requests.filter((request) => request.url.includes(apiPath));
   const successfulApiRequest = apiRequests.some((request) => Number(request.status ?? request.statusCode) === 200);
   if (!successfulApiRequest) {
-    throw new Error(label + " network output did not show an HTTP 200 /api/sessions request");
+    throw new Error(label + " network output did not show an HTTP 200 " + apiPath + " request");
   }
   const externalRequests = requests.filter((request) => {
     try {
@@ -302,6 +309,19 @@ export function assertNetworkOutput(output, origin, label) {
   });
   if (externalRequests.length) throw new Error(label + " requested a non-local origin: " + JSON.stringify(externalRequests).slice(0, 1200));
   return { apiRequestCount: apiRequests.length, successfulApiRequest: true, parsedRequestCount: requests.length };
+}
+
+function browserLogScript() {
+  return `async () => {
+    const { browserLogger } = await import('/src/lib/logger.ts');
+    if (!browserLogger.log('browser_tab', { action: 'open' })) throw new Error('Synthetic browser log was not queued');
+    for (let attempt = 0; attempt < 8 && browserLogger.status().queued; attempt += 1) {
+      if (!await browserLogger.flush()) throw new Error('Same-origin browser log was rejected');
+    }
+    const status = browserLogger.status();
+    if (status.queued || status.dropped) throw new Error('Browser logs were not persisted without drops');
+    return { persisted: true, queued: status.queued, dropped: status.dropped };
+  }`;
 }
 
 function playwrightPageScript() {
@@ -366,7 +386,8 @@ function playwrightPageScript() {
     "  });",
     "  if (!sqlite.visible || !sqlite.jsonlHidden || !sqlite.hasSection || !sqlite.hasSource || !sqlite.hasHeading)",
     "    throw new Error('SQLite source tab did not render as the visible panel: ' + JSON.stringify(sqlite));",
-    "  return JSON.stringify({ smokePassed: true, listTitles, detailTitle: targetTitle, jsonl, sqlite, api });",
+    "  const browserLogs = await page.evaluate(" + browserLogScript() + ");",
+    "  return JSON.stringify({ smokePassed: true, listTitles, detailTitle: targetTitle, jsonl, sqlite, api, browserLogs });",
     "}",
   ].join("\n");
 }
@@ -419,9 +440,45 @@ function devtoolsPageScript() {
     "  };",
     "  if (!sqlite.visible || !sqlite.jsonlHidden || !sqlite.hasSection || !sqlite.hasSource || !sqlite.hasHeading)",
     "    throw new Error('SQLite source tab did not render as the visible panel: ' + JSON.stringify(sqlite));",
-    "  return { smokePassed: true, listTitles, detailTitle: targetTitle, jsonl, sqlite, api };",
+    "  const browserLogs = await (" + browserLogScript() + ")();",
+    "  return { smokePassed: true, listTitles, detailTitle: targetTitle, jsonl, sqlite, api, browserLogs };",
     "}",
   ].join("\n");
+}
+
+function logsPageScript() {
+  return `async () => {
+    const expected = ${JSON.stringify(LOG_BODY)};
+    const waitFor = async (predicate, label) => {
+      const deadline = Date.now() + 25000;
+      while (Date.now() < deadline) {
+        if (predicate()) return;
+        await new Promise(resolve => setTimeout(resolve, 50));
+      }
+      throw new Error('Timed out waiting for ' + label);
+    };
+    await waitFor(() => document.querySelector('.file-list button.file-item'), 'synthetic log file');
+    document.querySelector('.file-list button.file-item').click();
+    const visiblePanel = () => document.querySelector('.file-panel[role="tabpanel"]:not([hidden])');
+    await waitFor(() => visiblePanel()?.innerText.includes(expected), 'visible log content');
+    const activeTab = document.querySelector('[role="tab"][aria-selected="true"]');
+    if (!activeTab || activeTab.getAttribute('aria-controls') !== visiblePanel().id) throw new Error('No matching active log tab');
+    if (!visiblePanel().innerText.includes('synthetic unknown log')) throw new Error('Unknown log value is not visible');
+    if (visiblePanel().querySelectorAll('.records .record').length !== 3) throw new Error('Unknown or malformed log rows were dropped');
+    const response = await fetch('/api/logs');
+    const list = await response.json();
+    if (response.status !== 200 || list.files.length !== 1) throw new Error('Synthetic log list API failed');
+    const pageResponse = await fetch('/api/logs/' + encodeURIComponent(list.files[0].id));
+    const logPage = await pageResponse.json();
+    if (pageResponse.status !== 200 || logPage.entries.length !== 3 || !logPage.entries.some(entry => entry.error) || !logPage.entries.some(entry => entry.record?.unknown_event === 'synthetic unknown log')) throw new Error('Synthetic log page API failed');
+    return { smokePassed: true, visibleLog: true, activeLogTab: true, retainedRows: 3, api: { status: response.status, pageStatus: pageResponse.status } };
+  }`;
+}
+
+function checksFor(harness) {
+  return harness.target === "logs"
+    ? ["production static assets", "log list", "active log tab", "visible log content", "malformed and unknown rows", "API HTTP 200", "console", "network", "non-zero CLI failure"]
+    : ["list", "detail", "visible JSONL", "visible SQLite", "API HTTP 200", "browser log persisted", "console", "network", "non-zero CLI failure"];
 }
 
 async function runPlaywright(harness) {
@@ -443,7 +500,8 @@ async function runPlaywright(harness) {
     network: { allowedOrigins: [harness.origin] },
     timeouts: { action: 10000, navigation: 30000 },
   });
-  await writeFile(scriptPath, playwrightPageScript() + "\n", "utf8");
+  const pageScript = harness.target === "logs" ? `async page => JSON.stringify(await page.evaluate(${logsPageScript()}))` : playwrightPageScript();
+  await writeFile(scriptPath, pageScript + "\n", "utf8");
   const env = isolatedChildEnv(harness.tempRoot, {
     PLAYWRIGHT_CLI_SESSION: sessionId,
   });
@@ -487,6 +545,7 @@ async function runPlaywright(harness) {
       results.at(-1).stdout + "\n" + results.at(-1).stderr,
       harness.origin,
       "Playwright CLI",
+      harness.target === "logs" ? "/api/logs" : "/api/sessions",
     );
     results.push(await runCliStep({
       artifactDir: harness.artifactDir,
@@ -501,7 +560,7 @@ async function runPlaywright(harness) {
       sessionId,
       chromeExecutable: CHROME_EXECUTABLE,
       network,
-      checks: ["list", "detail", "visible JSONL", "visible SQLite", "API HTTP 200", "console", "network", "non-zero CLI failure"],
+      checks: checksFor(harness),
     };
   } finally {
     if (openAttempted) {
@@ -567,7 +626,7 @@ async function runDevtools(harness) {
     const pageId = findPageId(pageListing.stdout + "\n" + pageListing.stderr, harness.url);
     if (!pageId) throw new Error("Chrome DevTools CLI did not report the synthetic page ID");
     const pageCheckPath = path.join(harness.artifactDir, "devtools-page-check.js");
-    await writeFile(pageCheckPath, devtoolsPageScript() + "\n", "utf8");
+    await writeFile(pageCheckPath, (harness.target === "logs" ? logsPageScript() : devtoolsPageScript()) + "\n", "utf8");
     results.push(await runCliStep({
       artifactDir: harness.artifactDir,
       step: "devtools-page-check",
@@ -594,6 +653,7 @@ async function runDevtools(harness) {
       results.at(-1).stdout + "\n" + results.at(-1).stderr,
       harness.origin,
       "Chrome DevTools CLI",
+      harness.target === "logs" ? "/api/logs" : "/api/sessions",
     );
     assertNoConsoleErrors(consoleOutput, "Chrome DevTools CLI");
     results.push(await runCliStep({
@@ -604,7 +664,7 @@ async function runDevtools(harness) {
       env,
       expectFailure: true,
     }));
-    return { provider: "devtools", sessionId, pageId, network, checks: ["list", "detail", "visible JSONL", "visible SQLite", "API HTTP 200", "console", "network", "non-zero CLI failure"] };
+    return { provider: "devtools", sessionId, pageId, network, checks: checksFor(harness) };
   } finally {
     if (startAttempted) {
       const stop = await runCliStep({
@@ -637,8 +697,8 @@ function findPageId(output, expectedUrl) {
   return match ? Number(match[1]) : null;
 }
 
-async function runSmoke(provider, artifactRoot) {
-  const harness = await createBrowserHarness({ artifactRoot, label: provider });
+async function runSmoke(provider, artifactRoot, target) {
+  const harness = await createBrowserHarness({ artifactRoot, label: target + "-" + provider, target });
   const startedAt = new Date().toISOString();
   const manifestPath = path.join(harness.artifactDir, "summary.json");
   let result;
@@ -648,10 +708,11 @@ async function runSmoke(provider, artifactRoot) {
     await writeJson(manifestPath, {
       runId: harness.runId,
       provider,
+      target,
       status: "running",
       url: harness.url,
       startedAt,
-      fixtures: "synthetic JSONL and SQLite under a temporary directory",
+      fixtures: target === "logs" ? "synthetic logs under a temporary directory" : "synthetic JSONL and SQLite under a temporary directory",
       browserData: "temporary child HOME and isolated profile",
     });
     result = provider === "playwright" ? await runPlaywright(harness) : await runDevtools(harness);
@@ -664,11 +725,12 @@ async function runSmoke(provider, artifactRoot) {
     await writeJson(manifestPath, {
       runId: harness.runId,
       provider,
+      target,
       status: error ? "failed" : "passed",
       url: harness.url,
       startedAt,
       finishedAt: new Date().toISOString(),
-      fixtures: "synthetic JSONL and SQLite under a temporary directory",
+      fixtures: target === "logs" ? "synthetic logs under a temporary directory" : "synthetic JSONL and SQLite under a temporary directory",
       browserData: "temporary child HOME and isolated profile",
       temporaryRootRemoved: cleanupResult.tempRootRemoved,
       fixturesUnchanged: cleanupResult.fixturesUnchanged,
@@ -680,7 +742,7 @@ async function runSmoke(provider, artifactRoot) {
   }
   if (error) throw new Error(provider + " smoke failed; evidence: " + harness.artifactDir + " (" + error + ")");
   console.log(provider + " CLI smoke passed; evidence: " + harness.artifactDir);
-  return { provider, artifactDir: harness.artifactDir, ...result };
+  return { provider, target, artifactDir: harness.artifactDir, ...result };
 }
 
 async function waitForStopSignal() {
@@ -695,8 +757,8 @@ async function waitForStopSignal() {
   });
 }
 
-async function serveHarness(artifactRoot) {
-  const harness = await createBrowserHarness({ artifactRoot, label: "manual" });
+async function serveHarness(artifactRoot, target = "main") {
+  const harness = await createBrowserHarness({ artifactRoot, label: target + "-manual", target });
   const manualPath = path.join(harness.artifactDir, "manual.json");
   const playwrightSession = "issue43-manual-pw-" + randomUUID().slice(0, 8);
   const devtoolsSession = randomUUID();
@@ -738,7 +800,7 @@ async function main() {
     return;
   }
   if (options.serve) {
-    await serveHarness(options.artifactRoot);
+    await serveHarness(options.artifactRoot, options.target === "all" ? "main" : options.target);
     return;
   }
   for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => {
@@ -752,10 +814,11 @@ async function main() {
   if (providers.includes("devtools")) DEVTOOLS_ENTRY = await resolveCliCommand("CHROME_DEVTOOLS_CLI_PATH", "chrome-devtools");
   const results = [];
   const failures = [];
-  for (const provider of providers) {
+  const targets = options.target === "all" ? ["main", "logs"] : [options.target];
+  for (const target of targets) for (const provider of providers) {
     if (stopSignal) break;
     try {
-      results.push(await runSmoke(provider, options.artifactRoot));
+      results.push(await runSmoke(provider, options.artifactRoot, target));
     } catch (error) {
       failures.push(error.message);
       console.error(error.message);
