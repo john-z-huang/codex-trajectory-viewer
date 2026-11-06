@@ -31,6 +31,8 @@ interface AppServerOptions {
   sqliteHome?: string;
   root?: string;
   logger?: AppLogger;
+  mcpOnly?: boolean;
+  mcpInstanceId?: string;
 }
 
 const UUID_RE =
@@ -146,6 +148,26 @@ export function createAppServer(options: AppServerOptions = {}) {
         const url = new URL(request.url ?? "/", "http://127.0.0.1");
         response.setHeader("X-Content-Type-Options", "nosniff");
         response.setHeader("Cache-Control", "no-store");
+        if (url.pathname === "/api/mcp/health" && request.method === "GET") {
+          response
+            .writeHead(200, {
+              "Content-Type": "application/json; charset=utf-8",
+            })
+            .end(
+              JSON.stringify({
+                service: "codex-trajectory-server",
+                protocol: 1,
+                ...(options.mcpInstanceId
+                  ? { instanceId: options.mcpInstanceId }
+                  : {}),
+              }),
+            );
+          return;
+        }
+        if (options.mcpOnly && !url.pathname.startsWith("/api/mcp/")) {
+          response.writeHead(404).end();
+          return;
+        }
         context = requestContext(request, response, options.logger, url);
         if (url.pathname === "/api/logs/health" && request.method === "GET") {
           handleLogHealth(request, response, options.logger);

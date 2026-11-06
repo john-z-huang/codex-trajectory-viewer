@@ -1,6 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { SERVER_INSTRUCTIONS } from "./instructions.js";
+import type { ServerLifecycle } from "./server-lifecycle.js";
 import {
   filterResponseFields,
   jsonlFilterFields,
@@ -641,11 +642,71 @@ function requireFilterSupport(
   }
 }
 
-export function createMcpServer(client = new TrajectoryApiClient()): McpServer {
+export function createMcpServer(
+  client = new TrajectoryApiClient(),
+  lifecycle?: ServerLifecycle,
+): McpServer {
   const server = new McpServer(
     { name: "codex-trajectory-viewer", version: "0.1.0" },
-    { instructions: SERVER_INSTRUCTIONS },
+    {
+      instructions:
+        SERVER_INSTRUCTIONS +
+        (lifecycle
+          ? "\nThe local analysis server starts lazily on the first data tool. Use status_trajectory_server without starting it, start_trajectory_server to prepare it, or stop_trajectory_server after use. Stop only closes this MCP process's owned child; external servers remain running. A later data tool starts it again. After a restart, call get_session again to refresh source revisions; previous SQLite revisions and cursors are no longer valid."
+          : ""),
+    },
   );
+
+  if (lifecycle) {
+    const outputSchema = z.object({
+      source: z.literal("server_lifecycle"),
+      state: z.enum(["running", "stopped"]),
+      ownership: z.enum(["owned", "external", "none"]),
+      managed: z.literal(true),
+      baseUrl: z.string(),
+    });
+    for (const [name, method, description] of [
+      [
+        "start_trajectory_server",
+        "start",
+        "Start the compiled trajectory analysis server on loopback, or reuse a compatible existing server. Does not run npm, Web or log services. Data tools also start it lazily.",
+      ],
+      [
+        "status_trajectory_server",
+        "status",
+        "Check the local trajectory server identity and ownership without starting it or reading session data.",
+      ],
+      [
+        "stop_trajectory_server",
+        "stop",
+        "Stop only the server child owned by this MCP process. External servers are left running. A later data tool starts the owned server again; refresh get_session and SQLite revisions/cursors after a restart.",
+      ],
+    ] as const) {
+      server.registerTool(
+        name,
+        {
+          description,
+          inputSchema: z.object({}).strict(),
+          outputSchema,
+          annotations: {
+            readOnlyHint: method === "status",
+            destructiveHint: false,
+            openWorldHint: false,
+          },
+        },
+        async () => {
+          try {
+            return createToolResult(
+              { ...(await lifecycle[method]()) },
+              DEFAULT_MAX_BYTES,
+            );
+          } catch (error) {
+            return errorResult(error, DEFAULT_MAX_BYTES);
+          }
+        },
+      );
+    }
+  }
 
   server.registerTool(
     "list_sessions",

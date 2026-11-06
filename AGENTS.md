@@ -75,11 +75,13 @@ scripts/test/                  根编排脚本回归，非业务测试
 
 - 只能读取并展示 Codex 执行记录；绝不修改任何已有记录。
 - 严禁对 `CODEX_HOME` 下任何文件执行写入、追加、删除、截断、重命名、移动、替换或迁移，包括 JSONL、SQLite 数据库及 SQLite 伴随文件。
+- 仅用户明确要求安装或移除 MCP 配置时，可通过官方 `codex mcp add` / `codex mcp remove` 登记或移除指定服务项；这一配置例外不适用于服务运行、真实手工验收、执行记录、SQLite、伴随文件或 migrations。安装脚本的自动化验收仍仅使用隔离 `CODEX_HOME`，不得自行登记到真实用户配置。
 - SQLite 必须以只读模式打开。禁止运行 Codex migrations，禁止写事务、建表、修复、压缩、checkpoint 或其他可能改变数据库及伴随文件的操作。
 - 服务只从配置的 `CODEX_HOME` 会话目录发现 JSONL（`sessions`、`archived_sessions`），并只打开明确列出的数据库：`state_5.sqlite`、`thread_history_1.sqlite`、`goals_1.sqlite`。不要按扩展名扫描数据库；首版不要读取日志、记忆和队列库。
 - SQLite 文件位置来自 `CODEX_SQLITE_HOME`（未设置时使用 `CODEX_HOME`），不得由请求参数指定路径。会话详情只接受当前发现列表中的不透明 ID，不提供任意文件读取接口。
 - 缺少数据库、表、字段或遇到 schema 漂移时应返回可读状态并优雅降级，不能因此阻断可用的 JSONL 轨迹。
 - 测试只能使用隔离的合成 JSONL / SQLite fixtures。不得读取真实本机 Codex transcripts 或数据库 rows；验证只读行为时比较合成文件读取前后的内容或哈希。
+- 上述测试数据限制默认适用于自动化和 CI。仅用户明确授权本机指定 Root 及关联子代理后，可通过独立 `test:mcp:real` 入口执行真实 MCP 回归（`test:mcp:local` 兼容转发至同一套件）：必须传 `--allow-real-data` 和源目录外的显式 Session/Thread 目标配置，禁止真实数据 CI 调用；Node 文件写权限仅覆盖私有临时目录，临时 Server 不注入 logger，MCP 使用 external 模式。原模拟测试保持独立，真实套件逐项映射原用例并报告各目标 PASS/FAIL/SKIP；真实来源未在明确扫描上限内提供 BLOB、重复 ID 等前提时标记 SKIP，不能伪造记录补齐。仅本机 analysis 路由的传输故障注入必须与真实来源断言分开标记。固定三库、私有只读快照与所有源写禁令继续生效；不得提交或上传真实正文、目标配置或原始结果，只保留私有临时目录内的脱敏报告。运行中 Codex 自身的追加仅作并发观察，不能替代合成数据的只读哈希断言。
 
 ## Rollout 解析要求
 

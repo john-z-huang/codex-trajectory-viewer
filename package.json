@@ -45,12 +45,15 @@
     "start:mcp": "npm --prefix trajectory-mcp start",
     "typecheck:mcp": "npm --prefix trajectory-mcp run typecheck",
     "test:mcp": "npm --prefix trajectory-mcp test",
+    "test:mcp:local": "npm run test:mcp:real --",
     "lint": "node scripts/quality.js lint",
     "lint:fix": "node scripts/quality.js lint:fix",
     "format": "node scripts/quality.js format",
     "format:check": "node scripts/quality.js format:check",
     "format:all": "node scripts/quality.js format:all",
     "format:check:all": "node scripts/quality.js format:check:all",
-    "check": "npm run lint && npm run format:check"
+    "check": "npm run lint && npm run format:check",
+    "install:mcp:codex": "node scripts/install-codex-mcp.js",
+    "test:mcp:real": "npm --prefix trajectory-mcp run test:real --"
   }
 }

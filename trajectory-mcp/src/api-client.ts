@@ -38,9 +38,10 @@ export interface McpServerOptions {
   fetcher?: typeof fetch;
   maxConcurrent?: number;
   maxQueue?: number;
+  beforeRequest?: (signal: AbortSignal) => Promise<void>;
 }
 
-function validateBaseUrl(input: string): URL {
+export function validateBaseUrl(input: string): URL {
   const match = /^http:\/\/127\.0\.0\.1(?::(\d{1,5}))?\/?$/.exec(input);
   let url: URL;
   try {
@@ -174,12 +175,14 @@ export function makeServerOptionsFromEnv(
 }
 
 export class TrajectoryApiClient {
+  private readonly beforeRequest?: (signal: AbortSignal) => Promise<void>;
   private readonly baseUrl: URL;
   private readonly timeoutMs: number;
   private readonly fetcher: typeof fetch;
   private readonly limiter: RequestLimiter;
 
   constructor(options: McpServerOptions = {}) {
+    this.beforeRequest = options.beforeRequest;
     const env = makeServerOptionsFromEnv();
     this.baseUrl = validateBaseUrl(options.baseUrl ?? env.baseUrl);
     this.timeoutMs = options.timeoutMs ?? env.timeoutMs;
@@ -451,6 +454,8 @@ export class TrajectoryApiClient {
       : timeoutSignal;
     const release = await this.limiter.acquire(signal, this.timeoutMs);
     try {
+      await this.beforeRequest?.(signal);
+      if (signal.aborted) throw abortFailure(signal, this.timeoutMs);
       let response: Response;
       try {
         response = await this.fetcher(requestUrl, {

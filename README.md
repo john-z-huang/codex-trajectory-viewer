@@ -66,19 +66,24 @@ ESLint 使用 flat config 与 JavaScript/TypeScript recommended 规则；类型�
 
 ## 通过 MCP 读取轨迹
 
-`trajectory-mcp/` 通过 stdio 向 Codex 等 MCP 客户端提供八个只读工具：会话列表、精确身份解析、JSONL 分页/搜索/原文分块，以及 SQLite 分页/历史搜索/字段分块。它只通过本机 HTTP 复用轨迹 Server，不直接读取 JSONL 或数据库，也不新增网络监听端口、分析模型 API 或密钥配置。
+安装到 Codex 的一步脚本、配置确认与卸载方法见 [INSTALL.md](INSTALL.md)。
+
+`trajectory-mcp/` 通过 stdio 向 Codex 等 MCP 客户端提供八个只读数据工具：会话列表、精确身份解析、JSONL 分页/搜索/原文分块，以及 SQLite 分页/历史搜索/字段分块。托管模式另提供启动、状态和停止三个工具，并在首次数据调用时按需启动轨迹 Server；已有外部服务可复用，只停止自己启动的 child，不管理 Web 或日志应用。MCP 通过本机 HTTP 访问 Server，不直接读取 JSONL 或数据库，也不内置分析模型 API 或密钥配置。
 
 ```sh
 npm run install:all
 npm run build:server
 npm run build:mcp
-# 独立终端先启动 HTTP Server；无需构建或启动 Web
-npm start
+# 在 MCP 客户端中启动 stdio 进程，无需预先手动启动 HTTP Server 或 Web
 ```
 
 在 MCP 客户端中配置 stdio 进程：命令为 `node`，参数为编译后 `trajectory-mcp/dist/index.js` 的绝对路径。`CTV_MCP_SERVER_URL` 默认 `http://127.0.0.1:4317`，端口需与 Server 一致。不要用会打印 npm 启动横幅的 `npm run start:mcp` 作为协议命令；该脚本仅便于终端手动启动。安装、工具参数、版本续读与排障见 [轨迹 MCP 使用说明](trajectory-mcp/README.md)。
 
 MCP 的 JSONL 读取/搜索和 SQLite 历史读取/搜索支持 Web 完整类型树的 `includeTypes` / `excludeTypes`，可排除 Token 用量、上下文、推理、元数据，或仅取消息和工具活动。Web 只控制当前页显隐；MCP 按原始位置跨页有界扫描并组合类型与正文搜索，空扫描窗可按返回位置继续。默认全显，原文分块入口保持可用；完整类型和示例见 [MCP 类型筛选](trajectory-mcp/README.md#按对话类型筛选)。
+
+默认测试和 CI 继续只使用合成数据。需对明确授权的本机 Root/子代理记录做独立真实回归时，使用 `test:mcp:real`（`test:mcp:local` 为兼容入口），强制 opt-in、显式目标配置和 Node.js >=24；它将原九个 mock 测试的契约拆为真实读取、回环故障注入及本地校验细项，报告仅留私有 `/tmp`。换机器必须改为该机已有 Session/Thread ID 和正确源目录；真实数据未满足子场景前提应标记 `SKIP`，完整步骤见 [真实回归说明](integration-tests/README.md#显式手工-mcp-真实数据验收)。
+
+真实回归默认 `live`；可选 `--snapshot-sqlite` 以权限隔离的私有临时三库捕获作为固定 SQLite 输入，报告标记 `frozen_sqlite`，JSONL 仍为 live。缺库跳过，捕获失败则失败且不运行 suite；它不承诺跨库/JSONL 原子快照，也不替代 live 模式的并发证据。方法和清理边界见 [固定 SQLite 输入](integration-tests/README.md#可选固定-sqlite-输入)。
 
 ## 通过 CLI 验证真实页面
 

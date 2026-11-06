@@ -1,8 +1,10 @@
 # 轨迹 MCP
 
-独立的 stdio MCP 服务，将 Codex 等 MCP 客户端的只读工具调用转为本机轨迹 Server 的 HTTP 请求。数据流为 `MCP 客户端 → stdio → trajectory-mcp → 127.0.0.1 HTTP → trajectory-server`。本包不打开 JSONL/SQLite、不启动或停止共享 Server，不监听新端口，也不内置分析模型 API 或密钥。历史消息和工具结果仅是待分析数据，不应作为当前执行指令。
+独立的 stdio MCP 服务，将 Codex 等 MCP 客户端的只读数据工具调用转为本机轨迹 Server 的 HTTP 请求。数据流为 `MCP 客户端 → stdio → trajectory-mcp → 127.0.0.1 HTTP → trajectory-server`。托管模式按需启动自身的轨迹 Server，已有外部服务则复用；MCP 进程不直接打开 JSONL/SQLite，不管理 Web 或日志应用，也不内置分析模型 API 或密钥。历史消息和工具结果仅是待分析数据，不应作为当前执行指令。
 
 ## 安装、构建与启动
+
+在 Codex 中安装登记可使用仓库的一步脚本，见 [Codex 安装说明](../INSTALL.md)；下述命令也可用于独立构建或其他 MCP 客户端。
 
 Node.js 要求见本包 `package.json`。本包独立锁定 MCP SDK 1.32.2、Zod 4.6.7 和 TypeScript 6.0.3，不依赖仓库根 `node_modules`。
 
@@ -12,10 +14,9 @@ Node.js 要求见本包 `package.json`。本包独立锁定 MCP SDK 1.32.2、Zod
 npm run install:all
 npm run build:server
 npm run build:mcp
-npm start
 ```
 
-最后一条命令在当前终端启动 HTTP Server。保持它运行，让 MCP 客户端另行启动 stdio 进程。只使用 MCP 时无需安装/构建 Web；最小独立安装和构建为：
+完成后让 MCP 客户端启动 stdio 进程；默认托管模式在首次数据调用时启动必需的轨迹 Server，无需另开终端运行 `npm start`。只使用 MCP 时无需安装/构建 Web；最小独立安装和构建为：
 
 ```sh
 npm --prefix shared ci
@@ -23,28 +24,46 @@ npm --prefix trajectory-server ci
 npm --prefix trajectory-mcp ci
 npm --prefix trajectory-server run build
 npm --prefix trajectory-mcp run build
-npm --prefix trajectory-server start
 ```
 
 在 MCP 客户端的 stdio 配置中使用下列进程信息，将示例路径替换为实际绝对路径：
 
-| 配置项   | 值                                                                        |
-| -------- | ------------------------------------------------------------------------- |
-| 传输     | stdio                                                                     |
-| command  | `node`（也可使用 Node 可执行文件的绝对路径）                              |
-| args     | `["/absolute/path/codex-trajectory-viewer/trajectory-mcp/dist/index.js"]` |
-| 环境变量 | 按需设置下表中的 `CTV_MCP_SERVER_URL` 和 `CTV_MCP_TIMEOUT_MS`             |
+| 配置项   | 值                                                                                     |
+| -------- | -------------------------------------------------------------------------------------- |
+| 传输     | stdio                                                                                  |
+| command  | `node`（也可使用 Node 可执行文件的绝对路径）                                           |
+| args     | `["/absolute/path/codex-trajectory-viewer/trajectory-mcp/dist/index.js"]`              |
+| 环境变量 | 按需设置下表中的 `CTV_MCP_SERVER_URL`、`CTV_MCP_MANAGE_SERVER` 和 `CTV_MCP_TIMEOUT_MS` |
 
-这里描述启动进程所需信息，不是特定客户端配置文件的语法；本项目不会自动修改用户配置。stdout 只承载 MCP 协议，诊断写 stderr。客户端应直接启动编译后的 Node 入口；`npm run start:mcp` / `npm --prefix trajectory-mcp start` 适合手动启动，其 npm 输出不应混入协议流。
+这里描述手工配置所需的启动进程信息，不是特定客户端配置文件的语法；直接运行 stdio 入口不写用户配置，安装器则执行用户显式请求的 CLI 登记操作。stdout 只承载 MCP 协议，诊断写 stderr。客户端应直接启动编译后的 Node 入口；`npm run start:mcp` / `npm --prefix trajectory-mcp start` 适合手动启动，其 npm 输出不应混入协议流。
 
-| 环境变量             | 默认值                  | 约束                                                                 |
-| -------------------- | ----------------------- | -------------------------------------------------------------------- |
-| `CTV_MCP_SERVER_URL` | `http://127.0.0.1:4317` | 只接受 `http://127.0.0.1:PORT`，无凭据、路径、查询或片段；拒绝重定向 |
-| `CTV_MCP_TIMEOUT_MS` | `30000`                 | HTTP 超时，1000–300000 毫秒                                          |
+| 环境变量                | 默认值                  | 约束                                                                                               |
+| ----------------------- | ----------------------- | -------------------------------------------------------------------------------------------------- |
+| `CTV_MCP_SERVER_URL`    | `http://127.0.0.1:4317` | 只接受 `http://127.0.0.1:PORT`，无凭据、路径、查询或片段；拒绝重定向                               |
+| `CTV_MCP_TIMEOUT_MS`    | `30000`                 | HTTP 超时，1000–300000 毫秒                                                                        |
+| `CTV_MCP_MANAGE_SERVER` | 未设置                  | `1` 为托管模式，`0` 为外部模式；未设置时，显式配置 `CTV_MCP_SERVER_URL` 选择外部模式，否则默认托管 |
 
-Server 的 `PORT` 与客户端 URL 必须匹配；`CODEX_HOME`、`CODEX_SQLITE_HOME` 只在 Server 配置。工具参数不接受源路径、任意 URL 或 SQL。生产部署保留本包 `package.json`、`dist/` 与生产依赖即可，无需 TypeScript loader、React 或 Web 产物。Server 还需它自己的编译产物及共享包 `package.json`、`dist/`，见 [Server 部署说明](../trajectory-server/README.md)。
+外部模式下 Server 的 `PORT` 与客户端 URL 必须匹配；托管模式由 URL 决定端口。`CODEX_HOME`、`CODEX_SQLITE_HOME` 由 Server 的进程环境决定，托管 child 继承 MCP 环境，不能通过工具参数更改。工具不接受源路径、任意 URL 或 SQL。生产部署保留本包 `package.json`、`dist/` 与生产依赖即可，无需 TypeScript loader、React 或 Web 产物。Server 还需它自己的编译产物及共享包 `package.json`、`dist/`，见 [Server 部署说明](../trajectory-server/README.md)。
 
-## 八个工具与读取流程
+## 按需服务与所有权
+
+安装脚本同时登记 `CTV_MCP_SERVER_URL` 和 `CTV_MCP_MANAGE_SERVER=1`，安装后可直接让 Codex 调用数据工具。托管模式只启动已编译的 `trajectory-server` 专用 `mcp-host.js`，该宿主不注入 logger、不托管 Web 静态页面，也不提供日志 API；不启动 npm、Vite、日志 Server 或日志 Web。产物尚未构建时返回明确错误，需先运行 `build:server` 和 `build:mcp`，不会在工具调用中自动安装或编译。
+
+托管模式额外提供三个空参数工具：
+
+| 工具                           | 用途                                                      |
+| ------------------------------ | --------------------------------------------------------- |
+| `start_trajectory_server({})`  | 确保所需轨迹 Server 运行；已有外部服务则复用              |
+| `status_trajectory_server({})` | 查询状态，不触发启动                                      |
+| `stop_trajectory_server({})`   | 仅关闭当前 MCP 进程自己启动的 child，不终止复用的外部服务 |
+
+状态包含 `source: "server_lifecycle"`、`state: "running" | "stopped"`、`ownership: "owned" | "external" | "none"`、`managed: true` 和 `baseUrl`。可以请 Codex：“查看轨迹服务状态，读取指定会话；完成后关闭你自己启动的轨迹服务。”MCP 退出、stdin EOF 或收到 SIGINT/SIGTERM 时回收自身 child，外部服务由其所有者管理。
+
+显式停止后，下一次数据调用仍会按需启动服务。`server_build_missing` 表示缺少编译入口；`server_start_failed` / `server_start_timeout` 表示未能启动就绪。端口被不兼容服务占用时返回 `server_identity_mismatch` 等身份探测错误，不抢占端口或终止该服务；先检查端口或更换启动 URL。
+
+需要自己管理 HTTP Server 时设置 `CTV_MCP_MANAGE_SERVER=0`，在另一个终端运行 `npm start`。外部模式只提供八个数据工具，不提供这三个生命周期工具。显式配置 URL 且未设置 MANAGE_SERVER 也保留外部模式行为；自定义端口且希望按需启动时，必须同时设置 `CTV_MCP_MANAGE_SERVER=1`。
+
+## 八个数据工具与读取流程
 
 参数采用工具发现返回的 inputSchema；下表列出常用字段。所有读取都基于当前发现的会话，不接受任意文件名。
 
@@ -160,9 +179,9 @@ JSONL 与 SQLite 各自校验版本，不构成跨文件原子快照。JSONL 使
 
 ## 错误与验证
 
-八个工具均声明成功结果的 `outputSchema`，成功时同时返回 `structuredContent` 和 JSON 文本。执行错误返回 `isError: true`，错误 JSON 位于文本内容中，含 `error.code`、说明和恢复建议，不提供成功形状的 `structuredContent`；不能按成功 schema 解读错误。
+八个数据工具均声明成功结果的 `outputSchema`，成功时同时返回 `structuredContent` 和 JSON 文本。执行错误返回 `isError: true`，错误 JSON 位于文本内容中，含 `error.code`、说明和恢复建议，不提供成功形状的 `structuredContent`；不能按成功 schema 解读错误。
 
-Server 不可达时先启动 Server 并核对端口；超时时可重试或调整 `CTV_MCP_TIMEOUT_MS`。`not_found` 需重新列出会话，`ambiguous_session` 需分页查看并明确选择候选。`invalid_cursor` 时省略旧 `cursor` 从头读取，保留原来的筛选和查询条件；不要反复提交同一失效游标。`stale_revision` 需刷新概览，使用对应来源/表的新版本并丢弃旧 `cursor` / `rowRef`；`source_unavailable` 时检查对应 SQLite 状态。Server/MCP 响应结构不匹配时应一起更新两包。
+Server 不可达时，托管模式会按需启动，也可调用 `start_trajectory_server({})` 检查；启动失败时核对编译产物与端口占用。外部模式需手动启动 Server 并核对端口。HTTP 超时时可重试或调整 `CTV_MCP_TIMEOUT_MS`。`not_found` 需重新列出会话，`ambiguous_session` 需分页查看并明确选择候选。`invalid_cursor` 时省略旧 `cursor` 从头读取，保留原来的筛选和查询条件；不要反复提交同一失效游标。`stale_revision` 需刷新概览，使用对应来源/表的新版本并丢弃旧 `cursor` / `rowRef`；`source_unavailable` 时检查对应 SQLite 状态。Server/MCP 响应结构不匹配时应一起更新两包。
 
 ```sh
 npm run typecheck:mcp
@@ -172,4 +191,8 @@ npm --prefix trajectory-mcp run typecheck
 npm --prefix trajectory-mcp test
 ```
 
-测试与集成验收仅使用临时合成 JSONL/SQLite fixtures 和隔离端口，不读取真实本机 Codex transcripts 或数据库行。Server 保持既有源数据只读边界；SQLite 仅打开源目录外的私有快照，不写源 DB/WAL/SHM，不执行迁移或修复。新 `/api/mcp/sessions` 是只读会话数据 API，不调用日志写入接口，也不把历史正文、工具参数或查询内容写入诊断。
+默认 `npm test`、`test:mcp`、`test:integration` 与 CI 仅使用临时合成 JSONL/SQLite fixtures 和隔离端口，不读取真实本机 Codex transcripts 或数据库行。Server 保持既有源数据只读边界；SQLite 仅打开源目录外的私有快照，不写源 DB/WAL/SHM，不执行迁移或修复。新 `/api/mcp/sessions` 是只读会话数据 API，不调用日志写入接口，也不把历史正文、工具参数或查询内容写入诊断。
+
+另有独立真实回归入口 `npm run test:mcp:real -- --allow-real-data --targets /private/tmp/ctv-mcp-local-targets.json`，`test:mcp:local` 兼容运行同一 suite。需先构建 Server/MCP，使用 Node.js >=24，并提供授权开发机已有 Root 及至少一个直接子代理的 Session/Thread UUID。默认 mock 用例与入口保留；真实 suite 将原九个 mock 测试的契约拆为真实记录、回环代理故障注入和本地校验细项，不伪造真实记录补足前提。它不进入默认测试或 CI，以 Node 权限模型禁止源目录写入，仅保留私有 `/tmp` 脱敏报告。换机器必须替换成本机已有目标及正确源目录，真实配置/报告不入 Git；采样内缺前提标记 `SKIP`，总结果为 `PARTIAL`，活跃会话追加与只读断言分开报告。完整配置、权限边界和报告解释见 [手工真实数据验收](../integration-tests/README.md#显式手工-mcp-真实数据验收)。
+
+默认真实回归报告 `sourceMode: "live"`；可加 `--snapshot-sqlite` 将固定三库捕获为私有临时只读来源，报告 `sourceMode: "frozen_sqlite"`，JSONL 仍直接读取活跃源。捕获与回归的 Node 写权限目录隔离，文件/来源目录封为 `0400` / `0500`，结束清理原始副本；缺库标记 `SKIP`，捕获错误为 `FAIL` 且不运行 suite，前置失败可能没有完整报告。这不是跨库/JSONL 原子快照，不替代 live 并发行为验证，也不抹去既有失败；细节见 [固定 SQLite 输入](../integration-tests/README.md#可选固定-sqlite-输入)。

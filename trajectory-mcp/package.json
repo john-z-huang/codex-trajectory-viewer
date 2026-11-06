@@ -11,7 +11,9 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "build": "tsc -p tsconfig.json",
     "start": "node dist/index.js",
-    "test": "npm run build && node --test test/*.test.js"
+    "test": "npm run build && node --test test/*.test.js",
+    "test:real": "node test/live/runner.js",
+    "test:local": "npm run test:real --"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",
