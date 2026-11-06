@@ -21,23 +21,32 @@
 
 需要 Node.js `^22.13.0` 或 `>=23.0.0`（内置只读 SQLite reader 与 Vite 8 的运行要求）。
 
-服务端使用锁定版本的 TypeScript 6.x 编译为 Node ESM；React/Vite 展示端保持 JavaScript/JSX。服务端类型检查范围只覆盖 `server/`，构建产物放在 `server-dist/`，与前端 `dist/` 分开。
+根包只编排安装、开发、构建和验证，不持有业务源码、前端/服务端配置或业务依赖。`trajectory-web/`、`trajectory-server/`、`log-web/`、`log-server/` 分别维护自己的 package、lockfile、直接依赖和测试。各包使用锁定的 TypeScript 6.0.3；Web 为严格 TS/TSX，测试与 Vite 配置保持 JavaScript。服务端只编译本包 `server/` 到本包 `server-dist/`，客户端配置为 DOM/Bundler/noEmit，构建输出各自的 `dist/`。
+
+最小预览逻辑位于独立本地包 `shared/`，由两轨迹包显式声明 `file:../shared` 依赖。`build:shared` 输出 `shared/dist/` 中的 JS 和声明，Server 通过包默认入口导入编译 JS，Web 通过 `/source` 子入口消费 TS；Server 构建、类型检查和测试先准备共享产物。开发入口依次等待共享模块和服务端 watch 首次编译成功，再启动 Node watch；API 确认监听后才启动 Vite。后续改动保持监听，退出时清理本次启动的进程。`npm run dev:server` 使用相同顺序，仅启动后端。生产启动需要先完成构建，不使用 TS loader。
 
 ```sh
-npm install
+npm run install:all
 npm run dev
 ```
 
 开发模式下，Vite 页面和 API 服务分别监听 `127.0.0.1`，浏览器访问 <http://127.0.0.1:5173>。API 服务默认端口为 `4317`，可用 `PORT` 覆盖。
 
+`npm run dev` 等到 Vite 就绪后，最后打印 `[dev] 轨迹 Web 已就绪：http://127.0.0.1:实际端口/`，复制该地址打开页面。若 Vite 自动使用了其他端口，提示跟随实际端口；API 热重启后也会再次打印 Web 地址。端口冲突不会自动终止已有服务，请在原终端停止旧实例后重试；Server 的监听地址用于 API，不是开发页面入口。
+
 ```sh
 npm run typecheck:server
+npm run typecheck:client
 npm test
 npm run build
 npm start
 ```
 
-构建后，`npm start` 在 `http://127.0.0.1:4317` 同时提供静态页面与 API。可通过 `CODEX_HOME=/path/to/codex-home` 指定 rollout 数据目录；未设置时使用 `~/.codex`。SQLite 默认从同一目录读取，也可用 `CODEX_SQLITE_HOME=/path/to/sqlite-home` 单独指定。
+构建后，根 `npm start` 委托 `trajectory-server` 启动，在 `http://127.0.0.1:4317` 同时提供兄弟目录 `trajectory-web/dist` 中的静态页面与 API。可通过 `CODEX_HOME=/path/to/codex-home` 指定 rollout 数据目录；未设置时使用 `~/.codex`。SQLite 默认从同一目录读取，也可用 `CODEX_SQLITE_HOME=/path/to/sqlite-home` 单独指定。
+
+各包也可独立使用 `npm --prefix <目录> run build`、`npm --prefix <目录> test` 等入口；轨迹 Server 的共享依赖需先在 `shared/` 安装。`npm test` 汇总各包、`integration-tests/` 的跨项目回归，以及 `scripts/test/` 的编排脚本回归。`build` 保留轨迹两端构建，`build:all` 构建四个应用。子包详细入口见 [轨迹 Web](trajectory-web/README.md)、[轨迹 Server](trajectory-server/README.md) 和 [共享预览](shared/README.md)。
+
+根目录 `npm run clean` 汇总清理所有子包的构建产物；单包使用 `npm --prefix <目录> run clean`。仅删除该包的 `dist/`、`server-dist/` 或 `host-dist/`，依赖、源码、日志和浏览器证据不清理。`integration-tests` 不生成构建产物，其 `clean` 仅打印说明；重复清理缺失产物仍会成功。
 
 ## 通过 CLI 验证真实页面
 
@@ -48,7 +57,7 @@ npm start
 ```sh
 playwright-cli --version
 chrome-devtools --version
-npm ci
+npm run install:all
 npm run test:browser
 npm run test:browser:playwright
 npm run test:browser:devtools
@@ -56,11 +65,13 @@ npm run test:browser:devtools
 
 脚本默认从 `PATH` 查找命令；也可通过 `PLAYWRIGHT_CLI_PATH` 和 `CHROME_DEVTOOLS_CLI_PATH` 指定已有 CLI 的可执行文件路径。
 
-浏览器 smoke 与 `npm test` 的合成 DOM/Node 测试互补：前者检查真实 Vite 页面和 HTTP API，后者继续负责细粒度回归。前端行为或界面变更完成后，运行相关 Node 测试、浏览器 smoke 和生产构建。
+浏览器 smoke 与 `npm test` 的合成 DOM/Node 测试互补：主页面通过真实 Vite 页面检查 JSONL/SQLite 来源；日志页面通过独立生产静态宿主和 API 代理检查可见日志、激活标签及未知/损坏行。默认组合两页面与两种 CLI，使用 `-- --target main` 或 `-- --target logs` 可定位页面。前端行为或界面变更后运行相关 Node 测试、浏览器 smoke 和生产构建。
 
 验证脚本创建独立的合成会话目录、浏览器资料和回环服务端口；不使用当前环境中的真实 `CODEX_HOME` / `CODEX_SQLITE_HOME`，也不连接个人浏览器。DevTools 的 usage statistics、CrUX 查询和更新检查均关闭。页面加载异常、断言失败、console error 或请求失败使命令以非零状态退出。正常结束与失败时均清理本次创建的浏览器、服务和临时数据；验证证据保留在忽略的 `.browser-artifacts/<本次运行>/`：`summary.json` 保存结果与清理状态，`steps/` 保存各 CLI 命令、退出状态及 stdout/stderr。可用 `BROWSER_ARTIFACT_DIR` 或 `--artifact-dir` 调整输出目录。
 
 需要继续通过命令行排查时，运行 `npm run browser:serve`。它打印隔离页面 URL 和 `manual.json` 路径；用两个 CLI 访问该 loopback URL，并使用其中的独立会话 ID 和临时资料路径。结束时先关闭自己创建的 CLI 会话，再对服务按 Ctrl-C；服务会关闭 Vite/API 并移除合成数据。自动 smoke 会自行完成这些清理。
+
+手工日志页面可用 `npm run browser:serve -- --target logs`。工作区位于 `~/.codex` 内时，默认证据目录会被原有只读保护拒绝；指定独立目录，例如 `BROWSER_ARTIFACT_DIR=/private/tmp/ctv-browser/.browser-artifacts npm run test:browser`。Chrome 或 Node watch 在受限沙箱中无法启动时，应使用宿主批准的同一隔离入口，不放宽数据保护规则。
 
 本次已验证的 CLI 版本为 Playwright CLI `0.1.22`、Chrome DevTools CLI `1.12.0`。脚本直接调用 `PATH` 中的命令，不使用 `npx` 或项目内包作隐式回退。CLI 调用形状和输出格式随版本变化；更新命令行工具后应重新验证两条路线。不要把启动 MCP server 的 `chrome-devtools-mcp` 命令当作面向终端的 `chrome-devtools` CLI。
 
@@ -70,7 +81,7 @@ npm run test:browser:devtools
 
 ## 本地运行日志
 
-启动入口将诊断日志写入 `~/.local/state/codex-trajectory-viewer/logs/YYYY-MM-DD`。日期使用运行主机的默认时区，月和日补零；持续运行跨午夜时切换目录。浏览器事件按服务端接收日期归档，另外保留客户端发生时间与序号。
+启动入口默认将诊断日志写入 `~/.local/state/codex-trajectory-viewer/logs/YYYY-MM-DD`。可用 `CTV_LOG_ROOT` 指定日志根目录；主服务写入端与独立日志读取端均支持该变量，空值使用默认目录。日期使用运行主机的默认时区，月和日补零；持续运行跨午夜时切换目录。浏览器事件按服务端接收日期归档，另外保留客户端发生时间与序号。
 
 日志采用 UTF-8 JSONL，每行一个 JSON 对象，分为三类：
 
@@ -86,6 +97,10 @@ npm run test:browser:devtools
 
 默认每个日志文件最多 **10 MiB**，保留最近 **14 个自然日**，日志根目录总预算为 **512 MiB**。清理只处理本系统生成且已关闭的旧分片，不跟随符号链接，不删除活跃或未知文件。目录权限为 `0700`，文件权限为 `0600`。写入使用有界异步队列；超限优先丢弃低级记录并统计，写入失败会限频报告降级，不阻断会话浏览。正常退出会限时排空，进程崩溃或页面关闭时不保证日志必达。
 
+并发写入通过日志根下 `.codex-trajectory-viewer-coordination.sqlite` 的 SQLite 独占事务协调。同进程先异步排队，跨进程竞争也采用异步限时重试。这个文件固定为空，仅承载操作系统文件锁；连接使用内存 journal、禁用页面溢出，只回滚、不提交或写入 SQL 数据。正常结束在 `finally` 中释放；即使进程被强杀，操作系统也会释放锁，下一进程可以直接复用文件。协调文件长期保留，不能通过删除它来“解锁”。未知的非空内容、符号链接、硬链接或磁盘 journal/WAL/SHM 仍会被保留并拒绝使用。此机制只访问应用自己的日志目录，不打开 Codex 数据库。
+
+旧 `.codex-trajectory-viewer.lock` 不再参与协调，遗留的空文件或损坏内容可以原样保留，不会继续阻塞新版本。升级时须停止并重启所有旧版轨迹 Server，避免新旧写入协议同时运行；独立日志读取服务不受影响。
+
 浏览器通过本地 `POST /api/logs` 分批发送日志。每 2 秒或累计 20 条触发发送，每批最多 50 条、64 KiB；浏览器队列最多 200 条、256 KiB。发送器独立于会话详情调度器，采用有限重试和事件去重；日志上报不会递归记录自身。接口校验来源、主机、JSON 类型、字段白名单、大小和频率，日志文件路径及归档时间由服务端决定。
 
 日志不保存会话正文、工具参数和结果、SQLite 行内容、搜索词及其哈希、标题、工作目录、文件路径、完整 URL、请求头、原始版本信息或原始异常。只保留动作、数量、位置、受限错误分类和关联信息；需要会话引用时使用服务端本次运行内的匿名标识。日志写入、轮转和清理均避开 `CODEX_HOME` 与 `CODEX_SQLITE_HOME`，路径重叠或符号链接不安全时拒绝日志写入。诊断数据不发送到远端服务。
@@ -96,15 +111,32 @@ npm run test:browser:devtools
 
 ## 独立日志查看器
 
-`log-viewer/` 提供独立的日志 Server 和 React Web Client，默认访问 `http://127.0.0.1:4318`。它只读现有日志目录，支持日期/文件导航、标签、筛选、关联 ID 查询、原文与快照下载；拥有独立的依赖、构建产物和启动进程，无需启动轨迹查看器。
+日志写入由轨迹 Server（默认 4317）负责：轨迹 Web 向它的 `POST /api/logs` 上报，Server 自身直接写本地日志。下述独立日志 API（4318）仅供读取，关闭它不会影响轨迹应用写日志。开发代理保留浏览器的 Host，以通过轨迹 Server 的严格同源校验。
+
+`log-server/` 提供只读日志 API（4318），`log-web/` 提供 React Web 和独立生产宿主（5174），访问 `http://127.0.0.1:5174`。支持日期/文件导航、标签、筛选、关联 ID 查询、原文与快照下载。两个包拥有独立依赖、构建与启动进程，无需启动轨迹查看器。Web 的开发和生产入口都将现有 `/api/logs` 路由代理至本机 API，不开放跨域读取。
 
 ```sh
-npm --prefix log-viewer ci
-npm --prefix log-viewer run build
-npm --prefix log-viewer start
+npm --prefix log-server ci
+npm --prefix log-web ci
+# 一键启动日志 API 和 Web 的开发模式
+npm run dev:logs
+
+# 单独启动开发服务
+npm run dev:log-server
+npm run dev:log-web
+
+# 生产模式分别构建、启动；验收时 CTV_LOG_ROOT 必须指向隔离的合成日志
+npm run build:log-server
+npm run build:log-web
+npm --prefix log-server start
+npm --prefix log-web start
 ```
 
-独立开发、测试与部署方式见 [日志查看器说明](log-viewer/README.md)。主项目与日志查看器的构建和测试分别执行。
+`npm run dev:logs` 等待日志 Server 首次编译和监听成功，再启动日志 Web；最后打印 `[dev] 日志 Web 已就绪：http://127.0.0.1:实际端口/`，API 热重启后仍以 Web 地址收尾。默认 Web 端口为 `5174`，被占用时直接报错；需要另一组端口时，可运行 `CTV_LOG_VIEWER_PORT=4328 CTV_LOG_WEB_PORT=5184 npm run dev:logs`。
+
+独立开发、测试与部署见 [日志 API](log-server/README.md) 与 [日志 Web](log-web/README.md)。API 端口保留 `CTV_LOG_VIEWER_PORT`，Web 端口使用 `CTV_LOG_WEB_PORT`。根目录 `build:server`、`build:web`、`build:log-server`、`build:log-web` 分别构建四个目标；`build` 构建轨迹 Server/Web，`build:all` 构建全部目标。`npm run test:isolation` 在临时副本验证独立构建、安装、测试、启动和生产代理。
+
+`npm run test:types` 验证共享模块干净构建、watch 与 Node 重启、合成 HTTP/SQLite 响应和客户端 DTO 的编译契约，以及类型错误的非零退出。重构需求见 [Issue #53](https://github.com/john-z-huang/codex-trajectory-viewer/issues/53)。
 
 ## HTTP API
 
@@ -144,27 +176,24 @@ npm --prefix log-viewer start
 ## 主要目录结构
 
 ```text
-src/
-  main.jsx                     前端入口
-  components/                  侧栏、工作区、标签面板、详情和内容展示
-  hooks/useSessionDetail.js    有界轨迹页、手动刷新、查找与历史分页状态
-  hooks/useVirtualWindow.js    动态高度窗口、滚动定位与测量清理
-  lib/                         Rollout 解析、项目分组、会话身份、标签及 Markdown 处理
-  styles/                      按界面职责拆分的样式
-  style.css                    样式模块入口
-server/
-  index.ts                     本地 HTTP 服务组合与启动
-  session-discovery.ts         会话发现与摘要
-  session-api.ts               会话列表和详情 API
-  rollout-reader.ts            有界行窗口、稀疏索引、版本校验、原文与查找
-  static-files.ts              生产静态文件服务
-  sqlite-reader.ts             只读 SQLite 读取
-  sqlite-snapshot.ts           私有临时 SQLite 快照及源文件一致性校验
-  logger.ts                    日志字段白名单、有界写入、分片及保留策略
-  log-receiver.ts              浏览器日志收集校验和健康状态
-  subagents.ts                 子代理识别与关联
-  types.ts                     服务端输入、会话和响应类型
-test/                            使用隔离合成数据的 Node 内置测试
+package.json                   仅安装、构建、启动与验证编排
+trajectory-web/
+  src/                         轨迹 React/TSX、Hooks、纯逻辑、DTO 和 CSS
+  test/                        Web 单元与界面合成测试
+  vite.config.js               Vite 开发与严格同源 API 代理
+  tsconfig.client.json         客户端独立类型配置
+  dist/                        Web 构建产物（忽略）
+trajectory-server/
+  server/                      会话/SQLite API、只读快照、静态托管与日志
+  test/                        服务端合成测试
+  tsconfig.server.json         NodeNext 服务端独立配置
+  server-dist/                 Node ESM 编译产物（忽略）
+shared/                        独立预览依赖包、dist JS/声明及合成测试
+log-server/                    独立只读日志 API
+log-web/                       独立日志 Web、生产静态宿主与固定代理
+integration-tests/             跨包代理、下载和子代理身份回归
+scripts/                       双 CLI、开发协调器及类型/隔离验证
+  test/                        编排脚本本身的 Node 测试
 ```
 
 ## 仓库文档与本地记忆

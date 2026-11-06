@@ -4,12 +4,18 @@ import { access, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { createRequire } from "node:module";
+import viteConfig from "../../trajectory-web/vite.config.js";
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 export const PROJECT_ROOT = path.resolve(SCRIPT_DIR, "../..");
+const WEB_ROOT = path.join(PROJECT_ROOT, "trajectory-web");
+const SERVER_ROOT = path.join(PROJECT_ROOT, "trajectory-server");
+const webRequire = createRequire(path.join(WEB_ROOT, "package.json"));
 export const TARGET_SESSION_TITLE = "CLI smoke detail target";
 export const JSONL_BODY = "Synthetic JSONL body rendered in the browser CLI smoke.";
 export const SQLITE_BODY = "Synthetic SQLite history row for the browser CLI smoke.";
+export const LOG_BODY = "SYNTHETIC_LOG_BROWSER_SENTINEL";
 
 function isoStamp() {
   return new Date().toISOString().replace(/[:.]/g, "-");
@@ -185,7 +191,7 @@ async function assertSafeArtifactRoot(artifactRoot) {
   }
 }
 
-export async function createBrowserHarness({ artifactRoot, label = "browser" } = {}) {
+export async function createBrowserHarness({ artifactRoot, label = "browser", target = "main" } = {}) {
   const resolvedArtifactRoot = path.resolve(artifactRoot ?? path.join(PROJECT_ROOT, ".browser-artifacts"));
   await assertSafeArtifactRoot(resolvedArtifactRoot);
   // Check the temporary directory base before mkdtemp creates anything. TMPDIR can point into CODEX_HOME.
@@ -197,6 +203,7 @@ export async function createBrowserHarness({ artifactRoot, label = "browser" } =
   let apiServer;
   let logger;
   let viteServer;
+  let logWebServer;
   let cleanupPromise;
   let fixtures;
   let initialHashes;
@@ -208,6 +215,7 @@ export async function createBrowserHarness({ artifactRoot, label = "browser" } =
       let fixturesUnchanged = null;
       try {
         if (viteServer) await viteServer.close();
+        if (logWebServer) await closeNodeServer(logWebServer);
       } catch (error) {
         errors.push("Vite close: " + String(error?.message ?? error));
       }
@@ -241,25 +249,51 @@ export async function createBrowserHarness({ artifactRoot, label = "browser" } =
     // Re-check the actual created path in case a symlink or temporary-root mapping changed.
     await assertSafeArtifactRoot(tempRoot);
     await mkdir(artifactDir, { recursive: true });
+    if (target === "logs") {
+      const logRoot = path.join(tempRoot, "synthetic-logs");
+      const date = path.join(logRoot, "2026-11-06");
+      await mkdir(date, { recursive: true });
+      const file = path.join(date, "server-" + "b".repeat(32) + "-1.jsonl");
+      await writeFile(file, [
+        JSON.stringify({ time: "2026-11-06T00:00:00.000Z", level: "info", source: "server", event: "synthetic.log.ready", message: LOG_BODY, operation_id: "synthetic-operation", request_id: "synthetic-request" }),
+        "{malformed synthetic log row", JSON.stringify({ unknown_event: "synthetic unknown log" }),
+      ].join("\n") + "\n");
+      fixtures = { sourceFiles: [file], logRoot };
+      initialHashes = await sourceHashes(fixtures.sourceFiles);
+      const { createLogServer } = await import(pathToFileURL(path.join(PROJECT_ROOT, "log-server/server-dist/index.js")).href);
+      const { createLogWebServer } = await import(pathToFileURL(path.join(PROJECT_ROOT, "log-web/host-dist/index.js")).href);
+      apiServer = createLogServer({ logRoot });
+      const apiPort = await listen(apiServer);
+      logWebServer = createLogWebServer({ root: path.join(PROJECT_ROOT, "log-web"), apiPort });
+      const webPort = await listen(logWebServer);
+      const url = "http://127.0.0.1:" + webPort;
+      const response = await fetch(url + "/api/logs", { signal: AbortSignal.timeout(3000) });
+      if (!response.ok || (await response.json()).files.length !== 1) throw new Error("Synthetic production log proxy did not discover its fixture");
+      return { runId, artifactDir, tempRoot, url, target, origin: url, fixtures, cleanup };
+    }
     fixtures = await createSyntheticFixtures(tempRoot);
     initialHashes = await sourceHashes(fixtures.sourceFiles);
-    const serverModulePath = path.join(PROJECT_ROOT, "server-dist", "index.js");
+    const serverModulePath = path.join(SERVER_ROOT, "server-dist", "index.js");
     const { createAppServer } = await import(pathToFileURL(serverModulePath).href);
-    const { createAppLogger } = await import(pathToFileURL(path.join(PROJECT_ROOT, "server-dist", "logger.js")).href);
+    const { createAppLogger } = await import(pathToFileURL(path.join(SERVER_ROOT, "server-dist", "logger.js")).href);
     logger = createAppLogger({ sink: { async write() {}, async close() {} } });
     apiServer = createAppServer({
       home: fixtures.home,
       sqliteHome: fixtures.sqliteHome,
-      root: PROJECT_ROOT,
+      root: WEB_ROOT,
       logger,
     });
     const apiPort = await listen(apiServer);
 
-    const { createServer } = await import("vite");
+    const { createServer } = await import(pathToFileURL(webRequire.resolve("vite")).href);
+    const apiTarget = "http://127.0.0.1:" + apiPort;
+    const configuredProxy = viteConfig.server.proxy["/api"];
+    if (!configuredProxy) throw new Error("The application must configure its /api proxy");
+    const apiProxy = typeof configuredProxy === "string" ? apiTarget : { ...configuredProxy, target: apiTarget };
     const signalListeners = new Set(process.listeners("SIGTERM"));
     viteServer = await createServer({
-      root: PROJECT_ROOT,
-      configFile: path.join(PROJECT_ROOT, "vite.config.js"),
+      root: WEB_ROOT,
+      configFile: path.join(WEB_ROOT, "vite.config.js"),
       plugins: [{ name: "browser-smoke-favicon", configureServer(server) {
         server.middlewares.use((request, response, next) => {
           if (request.url?.split("?")[0] === "/favicon.ico") { response.writeHead(204).end(); return; }
@@ -271,7 +305,7 @@ export async function createBrowserHarness({ artifactRoot, label = "browser" } =
         port: 0,
         strictPort: true,
         hmr: false,
-        proxy: { "/api": { target: "http://127.0.0.1:" + apiPort, changeOrigin: false } },
+        proxy: { "/api": apiProxy },
       },
       logLevel: "warn",
     });
@@ -304,6 +338,7 @@ export async function createBrowserHarness({ artifactRoot, label = "browser" } =
       url,
       origin: new URL(url).origin,
       fixtures,
+      target,
       cleanup,
     };
   } catch (error) {

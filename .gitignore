@@ -8,6 +8,8 @@ dist/
 # VS Code
 .vscode
 server-dist/
+shared-dist/
+host-dist/
 
 # Local headless browser CLI artifacts and session output.
 .browser-artifacts/
