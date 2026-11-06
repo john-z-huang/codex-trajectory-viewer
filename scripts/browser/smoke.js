@@ -20,10 +20,18 @@ const activeCommands = new Set();
 const INVALID_COMMAND = "__browser_cli_smoke_expected_invalid_command__";
 
 function printHelp() {
-  console.log("Usage: node scripts/browser/smoke.js [--provider all|playwright|devtools] [--target all|main|logs] [--artifact-dir path] [--serve]");
-  console.log("Environment: BROWSER_ARTIFACT_DIR overrides the default .browser-artifacts output directory.");
-  console.log("Environment: PLAYWRIGHT_CLI_PATH and CHROME_DEVTOOLS_CLI_PATH override the CLI executable paths; otherwise PATH is used.");
-  console.log("Environment: BROWSER_CHROME_PATH overrides the system Chrome executable.");
+  console.log(
+    "Usage: node scripts/browser/smoke.js [--provider all|playwright|devtools] [--target all|main|logs] [--artifact-dir path] [--serve]",
+  );
+  console.log(
+    "Environment: BROWSER_ARTIFACT_DIR overrides the default .browser-artifacts output directory.",
+  );
+  console.log(
+    "Environment: PLAYWRIGHT_CLI_PATH and CHROME_DEVTOOLS_CLI_PATH override the CLI executable paths; otherwise PATH is used.",
+  );
+  console.log(
+    "Environment: BROWSER_CHROME_PATH overrides the system Chrome executable.",
+  );
 }
 
 async function canAccess(filePath, mode) {
@@ -37,19 +45,34 @@ async function canAccess(filePath, mode) {
 
 async function findOnPath(commandName) {
   const projectBin = path.resolve(PROJECT_ROOT, "node_modules", ".bin");
-  const pathEntries = (process.env.PATH ?? "").split(path.delimiter).filter(Boolean);
-  const extensions = process.platform === "win32"
-    ? (process.env.PATHEXT ?? ".COM;.EXE;.BAT;.CMD").split(";").map((extension) => extension.toLowerCase())
-    : [""];
+  const pathEntries = (process.env.PATH ?? "")
+    .split(path.delimiter)
+    .filter(Boolean);
+  const extensions =
+    process.platform === "win32"
+      ? (process.env.PATHEXT ?? ".COM;.EXE;.BAT;.CMD")
+          .split(";")
+          .map((extension) => extension.toLowerCase())
+      : [""];
   const names = path.extname(commandName)
     ? [commandName]
     : extensions.map((extension) => commandName + extension);
   for (const entry of pathEntries) {
     const resolvedEntry = path.resolve(entry);
-    if (resolvedEntry === projectBin || resolvedEntry.startsWith(projectBin + path.sep)) continue;
+    if (
+      resolvedEntry === projectBin ||
+      resolvedEntry.startsWith(projectBin + path.sep)
+    )
+      continue;
     for (const name of names) {
       const candidate = path.resolve(resolvedEntry, name);
-      if (await canAccess(candidate, process.platform === "win32" ? constants.F_OK : constants.X_OK)) return candidate;
+      if (
+        await canAccess(
+          candidate,
+          process.platform === "win32" ? constants.F_OK : constants.X_OK,
+        )
+      )
+        return candidate;
     }
   }
   return null;
@@ -58,15 +81,33 @@ async function findOnPath(commandName) {
 async function resolveCliCommand(envName, commandName) {
   const override = process.env[envName]?.trim();
   const candidate = override
-    ? (path.isAbsolute(override) || override.includes(path.sep) ? path.resolve(override) : await findOnPath(override))
+    ? path.isAbsolute(override) || override.includes(path.sep)
+      ? path.resolve(override)
+      : await findOnPath(override)
     : await findOnPath(commandName);
-  if (!candidate || !(await canAccess(candidate, process.platform === "win32" ? constants.F_OK : constants.X_OK))) {
-    throw new Error("Could not find the configured " + commandName + " executable on PATH; set " + envName + " to its path");
+  if (
+    !candidate ||
+    !(await canAccess(
+      candidate,
+      process.platform === "win32" ? constants.F_OK : constants.X_OK,
+    ))
+  ) {
+    throw new Error(
+      "Could not find the configured " +
+        commandName +
+        " executable on PATH; set " +
+        envName +
+        " to its path",
+    );
   }
 
   const extension = path.extname(candidate).toLowerCase();
   if ([".js", ".cjs", ".mjs"].includes(extension)) {
-    return { command: process.execPath, argsPrefix: [candidate], executable: candidate };
+    return {
+      command: process.execPath,
+      argsPrefix: [candidate],
+      executable: candidate,
+    };
   }
   if (process.platform === "win32" && [".cmd", ".bat"].includes(extension)) {
     const shim = await readFile(candidate, "utf8");
@@ -76,35 +117,66 @@ async function resolveCliCommand(envName, commandName) {
     const scriptPath = scriptToken
       ?.replace(/%~?dp0%/gi, basedir)
       .replaceAll("\\", path.sep);
-    if (!scriptPath || !(await canAccess(path.resolve(scriptPath), constants.F_OK))) {
-      throw new Error("The " + commandName + " Windows shim does not expose a Node entry; set " + envName + " to its .js entry path");
+    if (
+      !scriptPath ||
+      !(await canAccess(path.resolve(scriptPath), constants.F_OK))
+    ) {
+      throw new Error(
+        "The " +
+          commandName +
+          " Windows shim does not expose a Node entry; set " +
+          envName +
+          " to its .js entry path",
+      );
     }
     const resolvedScript = path.resolve(scriptPath);
-    return { command: process.execPath, argsPrefix: [resolvedScript], executable: candidate };
+    return {
+      command: process.execPath,
+      argsPrefix: [resolvedScript],
+      executable: candidate,
+    };
   }
   return { command: candidate, argsPrefix: [], executable: candidate };
 }
 
 async function resolveChromeExecutable() {
   const override = process.env.BROWSER_CHROME_PATH;
-  const candidates = override ? [path.resolve(override)] : [
-    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-    "/Applications/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing",
-    ...(process.platform === "win32" ? [
-      path.join(process.env.PROGRAMFILES ?? "C:\\Program Files", "Google/Chrome/Application/chrome.exe"),
-      path.join(process.env.LOCALAPPDATA ?? "C:\\", "Google/Chrome/Application/chrome.exe"),
-    ] : []),
-    await findOnPath("google-chrome"),
-    await findOnPath("google-chrome-stable"),
-  ];
+  const candidates = override
+    ? [path.resolve(override)]
+    : [
+        "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+        "/Applications/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing",
+        ...(process.platform === "win32"
+          ? [
+              path.join(
+                process.env.PROGRAMFILES ?? "C:\\Program Files",
+                "Google/Chrome/Application/chrome.exe",
+              ),
+              path.join(
+                process.env.LOCALAPPDATA ?? "C:\\",
+                "Google/Chrome/Application/chrome.exe",
+              ),
+            ]
+          : []),
+        await findOnPath("google-chrome"),
+        await findOnPath("google-chrome-stable"),
+      ];
   for (const candidate of candidates) {
-    if (candidate && await canAccess(candidate, constants.X_OK)) return candidate;
+    if (candidate && (await canAccess(candidate, constants.X_OK)))
+      return candidate;
   }
-  throw new Error("Chrome was not found; set BROWSER_CHROME_PATH to your installed Chrome executable. No browser is installed automatically.");
+  throw new Error(
+    "Chrome was not found; set BROWSER_CHROME_PATH to your installed Chrome executable. No browser is installed automatically.",
+  );
 }
 
 function parseArgs(argv) {
-  const options = { provider: "all", target: "all", artifactRoot: process.env.BROWSER_ARTIFACT_DIR, serve: false };
+  const options = {
+    provider: "all",
+    target: "all",
+    artifactRoot: process.env.BROWSER_ARTIFACT_DIR,
+    serve: false,
+  };
   for (let index = 0; index < argv.length; index += 1) {
     const argument = argv[index];
     if (argument === "--help" || argument === "-h") return { help: true };
@@ -114,7 +186,9 @@ function parseArgs(argv) {
       continue;
     }
     if (argument === "--provider" || argument.startsWith("--provider=")) {
-      const value = argument.includes("=") ? argument.slice(argument.indexOf("=") + 1) : argv[++index];
+      const value = argument.includes("=")
+        ? argument.slice(argument.indexOf("=") + 1)
+        : argv[++index];
       if (!["all", "playwright", "devtools"].includes(value)) {
         throw new Error("--provider must be all, playwright, or devtools");
       }
@@ -122,20 +196,29 @@ function parseArgs(argv) {
       continue;
     }
     if (argument === "--target" || argument.startsWith("--target=")) {
-      const value = argument.includes("=") ? argument.slice(argument.indexOf("=") + 1) : argv[++index];
-      if (!["all", "main", "logs"].includes(value)) throw new Error("--target must be all, main, or logs");
+      const value = argument.includes("=")
+        ? argument.slice(argument.indexOf("=") + 1)
+        : argv[++index];
+      if (!["all", "main", "logs"].includes(value))
+        throw new Error("--target must be all, main, or logs");
       options.target = value;
       continue;
     }
-    if (argument === "--artifact-dir" || argument.startsWith("--artifact-dir=")) {
-      const value = argument.includes("=") ? argument.slice(argument.indexOf("=") + 1) : argv[++index];
+    if (
+      argument === "--artifact-dir" ||
+      argument.startsWith("--artifact-dir=")
+    ) {
+      const value = argument.includes("=")
+        ? argument.slice(argument.indexOf("=") + 1)
+        : argv[++index];
       if (!value) throw new Error("--artifact-dir requires a path");
       options.artifactRoot = path.resolve(value);
       continue;
     }
     throw new Error("Unknown argument: " + argument);
   }
-  if (options.serve && options.provider !== "all") throw new Error("--serve cannot be combined with --provider");
+  if (options.serve && options.provider !== "all")
+    throw new Error("--serve cannot be combined with --provider");
   return options;
 }
 
@@ -162,9 +245,19 @@ function isolatedChildEnv(tempRoot, extra = {}) {
   };
 }
 
-function runCliStep({ artifactDir, step, entry, args, env, expectFailure = false, allowAnyExit = false, timeoutMs = 60000 }) {
+function runCliStep({
+  artifactDir,
+  step,
+  entry,
+  args,
+  env,
+  expectFailure = false,
+  allowAnyExit = false,
+  timeoutMs = 60000,
+}) {
   const cleaningUp = step.endsWith("-close") || step.endsWith("-stop");
-  if (stopSignal && !cleaningUp) return Promise.reject(new Error("Interrupted by " + stopSignal));
+  if (stopSignal && !cleaningUp)
+    return Promise.reject(new Error("Interrupted by " + stopSignal));
   return new Promise((resolve, reject) => {
     const stepsDir = path.join(artifactDir, "steps");
     const startedAt = new Date().toISOString();
@@ -183,9 +276,15 @@ function runCliStep({ artifactDir, step, entry, args, env, expectFailure = false
     activeCommands.add(child);
     child.stdout.setEncoding("utf8");
     child.stderr.setEncoding("utf8");
-    child.stdout.on("data", (chunk) => { stdout += chunk; });
-    child.stderr.on("data", (chunk) => { stderr += chunk; });
-    child.once("error", (error) => { spawnError = error; });
+    child.stdout.on("data", (chunk) => {
+      stdout += chunk;
+    });
+    child.stderr.on("data", (chunk) => {
+      stderr += chunk;
+    });
+    child.once("error", (error) => {
+      spawnError = error;
+    });
     const timer = setTimeout(() => {
       timedOut = true;
       child.kill("SIGTERM");
@@ -197,8 +296,16 @@ function runCliStep({ artifactDir, step, entry, args, env, expectFailure = false
       if (killTimer) clearTimeout(killTimer);
       try {
         await mkdir(stepsDir, { recursive: true });
-        await writeFile(path.join(stepsDir, step + ".stdout.txt"), stdout, "utf8");
-        await writeFile(path.join(stepsDir, step + ".stderr.txt"), stderr, "utf8");
+        await writeFile(
+          path.join(stepsDir, step + ".stdout.txt"),
+          stdout,
+          "utf8",
+        );
+        await writeFile(
+          path.join(stepsDir, step + ".stderr.txt"),
+          stderr,
+          "utf8",
+        );
         const result = {
           step,
           command: entry.command,
@@ -207,23 +314,43 @@ function runCliStep({ artifactDir, step, entry, args, env, expectFailure = false
           exitCode,
           signal: signal ?? null,
           timedOut,
-          spawnError: spawnError ? String(spawnError.message ?? spawnError) : null,
+          spawnError: spawnError
+            ? String(spawnError.message ?? spawnError)
+            : null,
           startedAt,
           finishedAt: new Date().toISOString(),
           expectedExit: expectFailure ? "non-zero" : "zero",
         };
         await writeJson(path.join(stepsDir, step + ".json"), result);
         if (spawnError) throw spawnError;
-        if (stopSignal && !cleaningUp) throw new Error("Interrupted by " + stopSignal);
-        if (timedOut) throw new Error(step + " timed out after " + timeoutMs + " ms");
-        if (!allowAnyExit && (expectFailure ? exitCode === 0 : exitCode !== 0)) {
-          throw new Error(step + " exited " + exitCode + (expectFailure ? " but a non-zero exit was expected" : ""));
+        if (stopSignal && !cleaningUp)
+          throw new Error("Interrupted by " + stopSignal);
+        if (timedOut)
+          throw new Error(step + " timed out after " + timeoutMs + " ms");
+        if (
+          !allowAnyExit &&
+          (expectFailure ? exitCode === 0 : exitCode !== 0)
+        ) {
+          throw new Error(
+            step +
+              " exited " +
+              exitCode +
+              (expectFailure ? " but a non-zero exit was expected" : ""),
+          );
         }
         if (!expectFailure && !allowAnyExit) {
           let toolError = /^### Error\b/m.test(stdout);
-          visitObjects(parseJsonOutput(stdout), (value) => { if (value.isError === true) toolError = true; });
-          if (toolError) throw new Error(step + " returned a CLI tool error; see its stdout artifact");
-          if (step.endsWith("page-check") && !/"smokePassed"\s*:\s*true/.test(stdout.replaceAll('\\"', '"'))) {
+          visitObjects(parseJsonOutput(stdout), (value) => {
+            if (value.isError === true) toolError = true;
+          });
+          if (toolError)
+            throw new Error(
+              step + " returned a CLI tool error; see its stdout artifact",
+            );
+          if (
+            step.endsWith("page-check") &&
+            !/"smokePassed"\s*:\s*true/.test(stdout.replaceAll('\\"', '"'))
+          ) {
             throw new Error(step + " did not return the page success marker");
           }
         }
@@ -268,47 +395,105 @@ export function assertNoConsoleErrors(output, label) {
   let errors = [];
   if (parsed) {
     visitObjects(parsed, (value) => {
-      const severity = String(value.level ?? value.severity ?? value.type ?? "").toLowerCase();
-      const message = String(value.message ?? value.text ?? value.description ?? "").toLowerCase();
-      if (severity === "error" || severity === "exception" || /uncaught (exception|error)/.test(message)) {
+      const severity = String(
+        value.level ?? value.severity ?? value.type ?? "",
+      ).toLowerCase();
+      const message = String(
+        value.message ?? value.text ?? value.description ?? "",
+      ).toLowerCase();
+      if (
+        severity === "error" ||
+        severity === "exception" ||
+        /uncaught (exception|error)/.test(message)
+      ) {
         errors.push(value);
       }
     });
   }
   const lower = output.toLowerCase();
-  const errorMarkers = /net::err_[a-z_]+|uncaught (exception|error)|pageerror|console\.error/;
-  if (errorMarkers.test(lower) || /\[error\]|\berrors:\s*[1-9]|\berror\s*>/i.test(output)) errors.push({ output: output.slice(0, 1000) });
-  if (errors.length) throw new Error(label + " reported browser console/runtime errors: " + JSON.stringify(errors).slice(0, 2000));
+  const errorMarkers =
+    /net::err_[a-z_]+|uncaught (exception|error)|pageerror|console\.error/;
+  if (
+    errorMarkers.test(lower) ||
+    /\[error\]|\berrors:\s*[1-9]|\berror\s*>/i.test(output)
+  )
+    errors.push({ output: output.slice(0, 1000) });
+  if (errors.length)
+    throw new Error(
+      label +
+        " reported browser console/runtime errors: " +
+        JSON.stringify(errors).slice(0, 2000),
+    );
 }
 
-export function assertNetworkOutput(output, origin, label, apiPath = "/api/sessions") {
+export function assertNetworkOutput(
+  output,
+  origin,
+  label,
+  apiPath = "/api/sessions",
+) {
   const parsed = parseJsonOutput(output);
   const requests = [];
   if (parsed) {
     visitObjects(parsed, (value) => {
-      if (typeof value.url === "string" && (value.method || value.status != null || value.resourceType)) requests.push(value);
+      if (
+        typeof value.url === "string" &&
+        (value.method || value.status != null || value.resourceType)
+      )
+        requests.push(value);
     });
   }
   const text = typeof parsed?.result === "string" ? parsed.result : output;
-  for (const match of text.matchAll(/\[(\w+)\]\s+(https?:\/\/\S+)\s+=>\s+\[(\d{3})\]/g)) {
-    requests.push({ method: match[1], url: match[2], status: Number(match[3]) });
+  for (const match of text.matchAll(
+    /\[(\w+)\]\s+(https?:\/\/\S+)\s+=>\s+\[(\d{3})\]/g,
+  )) {
+    requests.push({
+      method: match[1],
+      url: match[2],
+      status: Number(match[3]),
+    });
   }
-  const failurePattern = /net::ERR_[A-Z_]+|"failed"\s*:\s*true|"errorText"\s*:\s*"[^"]+|request failed/i;
-  if (failurePattern.test(output) || /(?:=>\s*\[|status(?:Code)?["']?\s*:\s*)[45]\d\d\b/.test(output)) throw new Error(label + " reported a failed browser request");
-  const apiRequests = requests.filter((request) => request.url.includes(apiPath));
-  const successfulApiRequest = apiRequests.some((request) => Number(request.status ?? request.statusCode) === 200);
+  const failurePattern =
+    /net::ERR_[A-Z_]+|"failed"\s*:\s*true|"errorText"\s*:\s*"[^"]+|request failed/i;
+  if (
+    failurePattern.test(output) ||
+    /(?:=>\s*\[|status(?:Code)?["']?\s*:\s*)[45]\d\d\b/.test(output)
+  )
+    throw new Error(label + " reported a failed browser request");
+  const apiRequests = requests.filter((request) =>
+    request.url.includes(apiPath),
+  );
+  const successfulApiRequest = apiRequests.some(
+    (request) => Number(request.status ?? request.statusCode) === 200,
+  );
   if (!successfulApiRequest) {
-    throw new Error(label + " network output did not show an HTTP 200 " + apiPath + " request");
+    throw new Error(
+      label +
+        " network output did not show an HTTP 200 " +
+        apiPath +
+        " request",
+    );
   }
   const externalRequests = requests.filter((request) => {
     try {
-      return /^https?:/.test(request.url) && new URL(request.url).origin !== origin;
+      return (
+        /^https?:/.test(request.url) && new URL(request.url).origin !== origin
+      );
     } catch {
       return false;
     }
   });
-  if (externalRequests.length) throw new Error(label + " requested a non-local origin: " + JSON.stringify(externalRequests).slice(0, 1200));
-  return { apiRequestCount: apiRequests.length, successfulApiRequest: true, parsedRequestCount: requests.length };
+  if (externalRequests.length)
+    throw new Error(
+      label +
+        " requested a non-local origin: " +
+        JSON.stringify(externalRequests).slice(0, 1200),
+    );
+  return {
+    apiRequestCount: apiRequests.length,
+    successfulApiRequest: true,
+    parsedRequestCount: requests.length,
+  };
 }
 
 function browserLogScript() {
@@ -477,8 +662,28 @@ function logsPageScript() {
 
 function checksFor(harness) {
   return harness.target === "logs"
-    ? ["production static assets", "log list", "active log tab", "visible log content", "malformed and unknown rows", "API HTTP 200", "console", "network", "non-zero CLI failure"]
-    : ["list", "detail", "visible JSONL", "visible SQLite", "API HTTP 200", "browser log persisted", "console", "network", "non-zero CLI failure"];
+    ? [
+        "production static assets",
+        "log list",
+        "active log tab",
+        "visible log content",
+        "malformed and unknown rows",
+        "API HTTP 200",
+        "console",
+        "network",
+        "non-zero CLI failure",
+      ]
+    : [
+        "list",
+        "detail",
+        "visible JSONL",
+        "visible SQLite",
+        "API HTTP 200",
+        "browser log persisted",
+        "console",
+        "network",
+        "non-zero CLI failure",
+      ];
 }
 
 async function runPlaywright(harness) {
@@ -500,7 +705,10 @@ async function runPlaywright(harness) {
     network: { allowedOrigins: [harness.origin] },
     timeouts: { action: 10000, navigation: 30000 },
   });
-  const pageScript = harness.target === "logs" ? `async page => JSON.stringify(await page.evaluate(${logsPageScript()}))` : playwrightPageScript();
+  const pageScript =
+    harness.target === "logs"
+      ? `async page => JSON.stringify(await page.evaluate(${logsPageScript()}))`
+      : playwrightPageScript();
   await writeFile(scriptPath, pageScript + "\n", "utf8");
   const env = isolatedChildEnv(harness.tempRoot, {
     PLAYWRIGHT_CLI_SESSION: sessionId,
@@ -511,50 +719,63 @@ async function runPlaywright(harness) {
   const results = [];
   try {
     openAttempted = true;
-    results.push(await runCliStep({
-      artifactDir: harness.artifactDir,
-      step: "playwright-open",
-      entry: PLAYWRIGHT_ENTRY,
-      args: [sessionArg, "open", harness.url, "--config=" + configPath],
-      env,
-    }));
+    results.push(
+      await runCliStep({
+        artifactDir: harness.artifactDir,
+        step: "playwright-open",
+        entry: PLAYWRIGHT_ENTRY,
+        args: [sessionArg, "open", harness.url, "--config=" + configPath],
+        env,
+      }),
+    );
     browserOpened = true;
-    results.push(await runCliStep({
-      artifactDir: harness.artifactDir,
-      step: "playwright-page-check",
-      entry: PLAYWRIGHT_ENTRY,
-      args: [sessionArg, "run-code", "--filename=" + scriptPath],
-      env,
-    }));
-    results.push(await runCliStep({
-      artifactDir: harness.artifactDir,
-      step: "playwright-console",
-      entry: PLAYWRIGHT_ENTRY,
-      args: ["--json", sessionArg, "console", "error"],
-      env,
-    }));
-    assertNoConsoleErrors(results.at(-1).stdout + "\n" + results.at(-1).stderr, "Playwright CLI");
-    results.push(await runCliStep({
-      artifactDir: harness.artifactDir,
-      step: "playwright-requests",
-      entry: PLAYWRIGHT_ENTRY,
-      args: ["--json", sessionArg, "requests", "--static"],
-      env,
-    }));
+    results.push(
+      await runCliStep({
+        artifactDir: harness.artifactDir,
+        step: "playwright-page-check",
+        entry: PLAYWRIGHT_ENTRY,
+        args: [sessionArg, "run-code", "--filename=" + scriptPath],
+        env,
+      }),
+    );
+    results.push(
+      await runCliStep({
+        artifactDir: harness.artifactDir,
+        step: "playwright-console",
+        entry: PLAYWRIGHT_ENTRY,
+        args: ["--json", sessionArg, "console", "error"],
+        env,
+      }),
+    );
+    assertNoConsoleErrors(
+      results.at(-1).stdout + "\n" + results.at(-1).stderr,
+      "Playwright CLI",
+    );
+    results.push(
+      await runCliStep({
+        artifactDir: harness.artifactDir,
+        step: "playwright-requests",
+        entry: PLAYWRIGHT_ENTRY,
+        args: ["--json", sessionArg, "requests", "--static"],
+        env,
+      }),
+    );
     const network = assertNetworkOutput(
       results.at(-1).stdout + "\n" + results.at(-1).stderr,
       harness.origin,
       "Playwright CLI",
       harness.target === "logs" ? "/api/logs" : "/api/sessions",
     );
-    results.push(await runCliStep({
-      artifactDir: harness.artifactDir,
-      step: "playwright-expected-cli-failure",
-      entry: PLAYWRIGHT_ENTRY,
-      args: [sessionArg, INVALID_COMMAND],
-      env,
-      expectFailure: true,
-    }));
+    results.push(
+      await runCliStep({
+        artifactDir: harness.artifactDir,
+        step: "playwright-expected-cli-failure",
+        entry: PLAYWRIGHT_ENTRY,
+        args: [sessionArg, INVALID_COMMAND],
+        env,
+        expectFailure: true,
+      }),
+    );
     return {
       provider: "playwright",
       sessionId,
@@ -590,31 +811,40 @@ async function runDevtools(harness) {
   const results = [];
   try {
     startAttempted = true;
-    results.push(await runCliStep({
-      artifactDir: harness.artifactDir,
-      step: "devtools-start",
-      entry: DEVTOOLS_ENTRY,
-      args: [
-        "start",
-        "--headless",
-        "--executablePath=" + CHROME_EXECUTABLE,
-        "--workspace=" + harness.artifactDir,
-        "--userDataDir=" + profileDir,
-        "--no-usage-statistics",
-        "--no-performance-crux",
-        "--allowedUrlPattern=" + allowedPattern,
-        "--allowedUrlPattern=" + allowedPattern.replace("http:", "ws:"),
-        "--chromeArg=--disable-background-networking",
-      ],
-      env,
-    }));
-    results.push(await runCliStep({
-      artifactDir: harness.artifactDir,
-      step: "devtools-new-page",
-      entry: DEVTOOLS_ENTRY,
-      args: ["new_page", harness.url, "--timeout=30000", "--output-format=json"],
-      env,
-    }));
+    results.push(
+      await runCliStep({
+        artifactDir: harness.artifactDir,
+        step: "devtools-start",
+        entry: DEVTOOLS_ENTRY,
+        args: [
+          "start",
+          "--headless",
+          "--executablePath=" + CHROME_EXECUTABLE,
+          "--workspace=" + harness.artifactDir,
+          "--userDataDir=" + profileDir,
+          "--no-usage-statistics",
+          "--no-performance-crux",
+          "--allowedUrlPattern=" + allowedPattern,
+          "--allowedUrlPattern=" + allowedPattern.replace("http:", "ws:"),
+          "--chromeArg=--disable-background-networking",
+        ],
+        env,
+      }),
+    );
+    results.push(
+      await runCliStep({
+        artifactDir: harness.artifactDir,
+        step: "devtools-new-page",
+        entry: DEVTOOLS_ENTRY,
+        args: [
+          "new_page",
+          harness.url,
+          "--timeout=30000",
+          "--output-format=json",
+        ],
+        env,
+      }),
+    );
     const pageListing = await runCliStep({
       artifactDir: harness.artifactDir,
       step: "devtools-list-pages",
@@ -623,32 +853,57 @@ async function runDevtools(harness) {
       env,
     });
     results.push(pageListing);
-    const pageId = findPageId(pageListing.stdout + "\n" + pageListing.stderr, harness.url);
-    if (!pageId) throw new Error("Chrome DevTools CLI did not report the synthetic page ID");
-    const pageCheckPath = path.join(harness.artifactDir, "devtools-page-check.js");
-    await writeFile(pageCheckPath, (harness.target === "logs" ? logsPageScript() : devtoolsPageScript()) + "\n", "utf8");
-    results.push(await runCliStep({
-      artifactDir: harness.artifactDir,
-      step: "devtools-page-check",
-      entry: DEVTOOLS_ENTRY,
-      args: ["evaluate_script", "--sourcePath=" + pageCheckPath, "--pageId=" + pageId, "--output-format=json"],
-      env,
-    }));
-    results.push(await runCliStep({
-      artifactDir: harness.artifactDir,
-      step: "devtools-console",
-      entry: DEVTOOLS_ENTRY,
-      args: ["list_console_messages", String(pageId), "--output-format=json"],
-      env,
-    }));
+    const pageId = findPageId(
+      pageListing.stdout + "\n" + pageListing.stderr,
+      harness.url,
+    );
+    if (!pageId)
+      throw new Error(
+        "Chrome DevTools CLI did not report the synthetic page ID",
+      );
+    const pageCheckPath = path.join(
+      harness.artifactDir,
+      "devtools-page-check.js",
+    );
+    await writeFile(
+      pageCheckPath,
+      (harness.target === "logs" ? logsPageScript() : devtoolsPageScript()) +
+        "\n",
+      "utf8",
+    );
+    results.push(
+      await runCliStep({
+        artifactDir: harness.artifactDir,
+        step: "devtools-page-check",
+        entry: DEVTOOLS_ENTRY,
+        args: [
+          "evaluate_script",
+          "--sourcePath=" + pageCheckPath,
+          "--pageId=" + pageId,
+          "--output-format=json",
+        ],
+        env,
+      }),
+    );
+    results.push(
+      await runCliStep({
+        artifactDir: harness.artifactDir,
+        step: "devtools-console",
+        entry: DEVTOOLS_ENTRY,
+        args: ["list_console_messages", String(pageId), "--output-format=json"],
+        env,
+      }),
+    );
     const consoleOutput = results.at(-1).stdout + "\n" + results.at(-1).stderr;
-    results.push(await runCliStep({
-      artifactDir: harness.artifactDir,
-      step: "devtools-network",
-      entry: DEVTOOLS_ENTRY,
-      args: ["list_network_requests", String(pageId), "--output-format=json"],
-      env,
-    }));
+    results.push(
+      await runCliStep({
+        artifactDir: harness.artifactDir,
+        step: "devtools-network",
+        entry: DEVTOOLS_ENTRY,
+        args: ["list_network_requests", String(pageId), "--output-format=json"],
+        env,
+      }),
+    );
     const network = assertNetworkOutput(
       results.at(-1).stdout + "\n" + results.at(-1).stderr,
       harness.origin,
@@ -656,15 +911,23 @@ async function runDevtools(harness) {
       harness.target === "logs" ? "/api/logs" : "/api/sessions",
     );
     assertNoConsoleErrors(consoleOutput, "Chrome DevTools CLI");
-    results.push(await runCliStep({
-      artifactDir: harness.artifactDir,
-      step: "devtools-expected-cli-failure",
-      entry: DEVTOOLS_ENTRY,
-      args: [INVALID_COMMAND],
-      env,
-      expectFailure: true,
-    }));
-    return { provider: "devtools", sessionId, pageId, network, checks: checksFor(harness) };
+    results.push(
+      await runCliStep({
+        artifactDir: harness.artifactDir,
+        step: "devtools-expected-cli-failure",
+        entry: DEVTOOLS_ENTRY,
+        args: [INVALID_COMMAND],
+        env,
+        expectFailure: true,
+      }),
+    );
+    return {
+      provider: "devtools",
+      sessionId,
+      pageId,
+      network,
+      checks: checksFor(harness),
+    };
   } finally {
     if (startAttempted) {
       const stop = await runCliStep({
@@ -687,7 +950,10 @@ function findPageId(output, expectedUrl) {
     visitObjects(parsed, (value) => {
       const url = String(value.url ?? value.targetUrl ?? "");
       const candidate = value.pageId ?? value.id ?? value.page;
-      if (url.includes(expectedUrl) && (typeof candidate === "number" || /^\d+$/.test(String(candidate)))) {
+      if (
+        url.includes(expectedUrl) &&
+        (typeof candidate === "number" || /^\d+$/.test(String(candidate)))
+      ) {
         found = Number(candidate);
       }
     });
@@ -698,7 +964,11 @@ function findPageId(output, expectedUrl) {
 }
 
 async function runSmoke(provider, artifactRoot, target) {
-  const harness = await createBrowserHarness({ artifactRoot, label: target + "-" + provider, target });
+  const harness = await createBrowserHarness({
+    artifactRoot,
+    label: target + "-" + provider,
+    target,
+  });
   const startedAt = new Date().toISOString();
   const manifestPath = path.join(harness.artifactDir, "summary.json");
   let result;
@@ -712,16 +982,26 @@ async function runSmoke(provider, artifactRoot, target) {
       status: "running",
       url: harness.url,
       startedAt,
-      fixtures: target === "logs" ? "synthetic logs under a temporary directory" : "synthetic JSONL and SQLite under a temporary directory",
+      fixtures:
+        target === "logs"
+          ? "synthetic logs under a temporary directory"
+          : "synthetic JSONL and SQLite under a temporary directory",
       browserData: "temporary child HOME and isolated profile",
     });
-    result = provider === "playwright" ? await runPlaywright(harness) : await runDevtools(harness);
+    result =
+      provider === "playwright"
+        ? await runPlaywright(harness)
+        : await runDevtools(harness);
   } catch (cause) {
     error = cause instanceof Error ? cause.message : String(cause);
   } finally {
     cleanupResult = await harness.cleanup();
-    if (cleanupResult.errors?.length) error = [error, ...cleanupResult.errors].filter(Boolean).join("; ");
-    if (!cleanupResult.tempRootRemoved) error = [error, "temporary fixtures/profile directory was not removed"].filter(Boolean).join("; ");
+    if (cleanupResult.errors?.length)
+      error = [error, ...cleanupResult.errors].filter(Boolean).join("; ");
+    if (!cleanupResult.tempRootRemoved)
+      error = [error, "temporary fixtures/profile directory was not removed"]
+        .filter(Boolean)
+        .join("; ");
     await writeJson(manifestPath, {
       runId: harness.runId,
       provider,
@@ -730,7 +1010,10 @@ async function runSmoke(provider, artifactRoot, target) {
       url: harness.url,
       startedAt,
       finishedAt: new Date().toISOString(),
-      fixtures: target === "logs" ? "synthetic logs under a temporary directory" : "synthetic JSONL and SQLite under a temporary directory",
+      fixtures:
+        target === "logs"
+          ? "synthetic logs under a temporary directory"
+          : "synthetic JSONL and SQLite under a temporary directory",
       browserData: "temporary child HOME and isolated profile",
       temporaryRootRemoved: cleanupResult.tempRootRemoved,
       fixturesUnchanged: cleanupResult.fixturesUnchanged,
@@ -740,7 +1023,15 @@ async function runSmoke(provider, artifactRoot, target) {
       artifactDir: harness.artifactDir,
     });
   }
-  if (error) throw new Error(provider + " smoke failed; evidence: " + harness.artifactDir + " (" + error + ")");
+  if (error)
+    throw new Error(
+      provider +
+        " smoke failed; evidence: " +
+        harness.artifactDir +
+        " (" +
+        error +
+        ")",
+    );
   console.log(provider + " CLI smoke passed; evidence: " + harness.artifactDir);
   return { provider, target, artifactDir: harness.artifactDir, ...result };
 }
@@ -758,7 +1049,11 @@ async function waitForStopSignal() {
 }
 
 async function serveHarness(artifactRoot, target = "main") {
-  const harness = await createBrowserHarness({ artifactRoot, label: target + "-manual", target });
+  const harness = await createBrowserHarness({
+    artifactRoot,
+    label: target + "-manual",
+    target,
+  });
   const manualPath = path.join(harness.artifactDir, "manual.json");
   const playwrightSession = "issue43-manual-pw-" + randomUUID().slice(0, 8);
   const devtoolsSession = randomUUID();
@@ -773,15 +1068,23 @@ async function serveHarness(artifactRoot, target = "main") {
   });
   console.log("Isolated synthetic browser harness: " + harness.url);
   console.log("Manual session and profile details: " + manualPath);
-  console.log("Stop this command with Ctrl-C to close Vite/API and remove temporary JSONL/SQLite fixtures.");
+  console.log(
+    "Stop this command with Ctrl-C to close Vite/API and remove temporary JSONL/SQLite fixtures.",
+  );
   try {
     await waitForStopSignal();
   } finally {
     const cleanup = await harness.cleanup();
     if (cleanup.errors?.length || !cleanup.tempRootRemoved) {
-      throw new Error("Manual harness cleanup was incomplete: " + JSON.stringify(cleanup));
+      // Cleanup failure must remain the final error so temporary source retention cannot be hidden.
+      // eslint-disable-next-line no-unsafe-finally
+      throw new Error(
+        "Manual harness cleanup was incomplete: " + JSON.stringify(cleanup),
+      );
     }
-    console.log("Isolated browser harness stopped; temporary fixtures removed.");
+    console.log(
+      "Isolated browser harness stopped; temporary fixtures removed.",
+    );
   }
 }
 
@@ -800,31 +1103,54 @@ async function main() {
     return;
   }
   if (options.serve) {
-    await serveHarness(options.artifactRoot, options.target === "all" ? "main" : options.target);
+    await serveHarness(
+      options.artifactRoot,
+      options.target === "all" ? "main" : options.target,
+    );
     return;
   }
-  for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => {
-    if (stopSignal) return;
-    stopSignal = signal;
-    for (const command of activeCommands) command.kill("SIGTERM");
-  });
-  const providers = options.provider === "all" ? ["playwright", "devtools"] : [options.provider];
+  for (const signal of ["SIGINT", "SIGTERM"])
+    process.on(signal, () => {
+      if (stopSignal) return;
+      stopSignal = signal;
+      for (const command of activeCommands) command.kill("SIGTERM");
+    });
+  const providers =
+    options.provider === "all"
+      ? ["playwright", "devtools"]
+      : [options.provider];
   CHROME_EXECUTABLE = await resolveChromeExecutable();
-  if (providers.includes("playwright")) PLAYWRIGHT_ENTRY = await resolveCliCommand("PLAYWRIGHT_CLI_PATH", "playwright-cli");
-  if (providers.includes("devtools")) DEVTOOLS_ENTRY = await resolveCliCommand("CHROME_DEVTOOLS_CLI_PATH", "chrome-devtools");
+  if (providers.includes("playwright"))
+    PLAYWRIGHT_ENTRY = await resolveCliCommand(
+      "PLAYWRIGHT_CLI_PATH",
+      "playwright-cli",
+    );
+  if (providers.includes("devtools"))
+    DEVTOOLS_ENTRY = await resolveCliCommand(
+      "CHROME_DEVTOOLS_CLI_PATH",
+      "chrome-devtools",
+    );
   const results = [];
   const failures = [];
-  const targets = options.target === "all" ? ["main", "logs"] : [options.target];
-  for (const target of targets) for (const provider of providers) {
-    if (stopSignal) break;
-    try {
-      results.push(await runSmoke(provider, options.artifactRoot, target));
-    } catch (error) {
-      failures.push(error.message);
-      console.error(error.message);
+  const targets =
+    options.target === "all" ? ["main", "logs"] : [options.target];
+  for (const target of targets)
+    for (const provider of providers) {
+      if (stopSignal) break;
+      try {
+        results.push(await runSmoke(provider, options.artifactRoot, target));
+      } catch (error) {
+        failures.push(error.message);
+        console.error(error.message);
+      }
     }
-  }
-  console.log(JSON.stringify({ passed: results.length, failed: failures.length, results, failures }, null, 2));
+  console.log(
+    JSON.stringify(
+      { passed: results.length, failed: failures.length, results, failures },
+      null,
+      2,
+    ),
+  );
   if (failures.length) process.exitCode = 1;
   if (stopSignal) process.exitCode = stopSignal === "SIGINT" ? 130 : 143;
 }
