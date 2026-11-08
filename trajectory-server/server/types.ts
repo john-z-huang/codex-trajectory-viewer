@@ -19,6 +19,7 @@ export interface AgentMetadata {
 export interface Session {
   id: string;
   sessionId: string;
+  parentThreadId?: string;
   threadId?: string;
   archived: boolean;
   preview: string;

@@ -9,6 +9,7 @@ import {
 import { INVALID_COMMAND, isolatedChildEnv, runCliStep } from "../cli.js";
 import {
   BROWSER_LOG_SCRIPT,
+  SESSION_GROUP_SCRIPT,
   LOGS_PAGE_SCRIPT,
   checksFor,
 } from "../page-checks.js";
@@ -228,15 +229,22 @@ const DEVTOOLS_PAGE_SCRIPT = `async () => {
   };
 
   await waitFor(
-    () => document.querySelectorAll('.session-item').length >= 2,
+    () => document.querySelectorAll('.session-item, .session-group-toggle').length >= 2,
     'synthetic session list',
   );
-  const listTitles = [...document.querySelectorAll('.session-item strong')]
+  const listTitles = [...document.querySelectorAll('.session-item strong, .session-group-toggle strong')]
     .map(node => node.textContent.trim());
   if (!listTitles.includes(targetTitle)) {
     throw new Error('Synthetic detail target missing from session list: ' + JSON.stringify(listTitles));
   }
 
+  await (${SESSION_GROUP_SCRIPT})();
+
+  const targetGroup = [...document.querySelectorAll('.session-group-toggle')]
+    .find(node => node.querySelector('strong')?.textContent === targetTitle);
+  if (targetGroup?.getAttribute('aria-expanded') === 'false') targetGroup.click();
+  await waitFor(() => [...document.querySelectorAll('.session-item strong')]
+    .some(node => node.textContent === targetTitle), 'expanded detail target');
   const row = [...document.querySelectorAll('.session-item')]
     .find(node => node.innerText.includes(targetTitle));
   if (!row) throw new Error('Synthetic detail target button was not found');
