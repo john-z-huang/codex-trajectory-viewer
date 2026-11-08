@@ -243,6 +243,11 @@ export async function discoverSessions(
       sessions.push({
         id: encodeId(file.relativePath),
         sessionId: id,
+        // Guardian 的父级关系独立于普通子代理身份保留。
+        ...(isGuardianSession(metadata) &&
+        stringValue(metadata?.parent_thread_id)
+          ? { parentThreadId: stringValue(metadata?.parent_thread_id) }
+          : {}),
         archived: file.archived,
         preview: preview || metadataInitialMessage || "无用户消息预览",
         cwd: stringValue(metadata?.cwd) ?? "",

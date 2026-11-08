@@ -28,10 +28,12 @@ export async function createSyntheticFixtures(tempRoot) {
 }
 
 function createSessionFixtures() {
+  const parentId = randomUUID();
   return [
     {
-      id: randomUUID(),
+      id: parentId,
       title: "CLI smoke primary row",
+      rolloutCwd: "/synthetic/browser-cli/old-primary",
       cwd: "/synthetic/browser-cli/primary",
       timestamp: "2026-11-02T11:00:00.000Z",
       message: "Synthetic primary rollout row.",
@@ -42,6 +44,30 @@ function createSessionFixtures() {
       cwd: "/synthetic/browser-cli/detail-target",
       timestamp: "2026-11-02T10:55:00.000Z",
       message: JSONL_BODY,
+    },
+    {
+      id: randomUUID(),
+      title: "CLI smoke child",
+      cwd: "/synthetic/browser-cli/child-workspace",
+      timestamp: "2026-11-02T10:59:00.000Z",
+      message: "Synthetic child rollout row.",
+      source: {
+        subagent: {
+          thread_spawn: {
+            parent_thread_id: parentId,
+            agent_path: "/root/cli-worker",
+          },
+        },
+      },
+    },
+    {
+      id: randomUUID(),
+      title: "CLI smoke Guardian review",
+      cwd: "/synthetic/browser-cli/old-primary",
+      timestamp: "2026-11-02T10:58:00.000Z",
+      message: "Synthetic Guardian review.",
+      parentThreadId: parentId,
+      source: { subagent: { other: "guardian" } },
     },
   ];
 }
@@ -70,9 +96,16 @@ function sessionRolloutRecords(session) {
       type: "session_meta",
       payload: {
         id: session.id,
+        ...(session.source ? { source: session.source } : {}),
+        ...(session.parentThreadId
+          ? {
+              parent_thread_id: session.parentThreadId,
+              thread_source: "guardian_review",
+            }
+          : {}),
         name: session.title,
         title: session.title,
-        cwd: session.cwd,
+        cwd: session.rolloutCwd ?? session.cwd,
         initial_user_message: session.message,
       },
     },
@@ -94,7 +127,7 @@ async function createStateDatabase(sqliteHome, sessions) {
       session.cwd,
       "browser-smoke",
       12,
-      "synthetic",
+      session.source ? JSON.stringify(session.source) : "synthetic",
       0,
       Date.parse(session.timestamp),
     ],

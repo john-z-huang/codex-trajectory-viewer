@@ -15,6 +15,7 @@ export interface AgentIdentity {
 export interface SessionIdentity {
   id?: string;
   sessionId?: string;
+  parentThreadId?: string;
   title?: string;
   preview?: string;
   cwd?: string;
@@ -34,11 +35,12 @@ export interface SessionIdentity {
   agent_role?: unknown;
 }
 
-export type NormalizedSession<T extends SessionIdentity = SessionIdentity> = Omit<T, "agent" | "guardian" | "projectCwd"> & {
-  agent?: AgentIdentity | null;
-  guardian?: boolean;
-  projectCwd?: string;
-};
+export type NormalizedSession<T extends SessionIdentity = SessionIdentity> =
+  Omit<T, "agent" | "guardian" | "projectCwd"> & {
+    agent?: AgentIdentity | null;
+    guardian?: boolean;
+    projectCwd?: string;
+  };
 
 export interface ProjectGroup<T extends SessionIdentity = SessionIdentity> {
   key: string;
@@ -48,8 +50,14 @@ export interface ProjectGroup<T extends SessionIdentity = SessionIdentity> {
   latest: number;
 }
 
-export interface SessionTab { id: string; sessionId: string }
-export interface SessionTabsState { tabs: SessionTab[]; activeTabId: string | null }
+export interface SessionTab {
+  id: string;
+  sessionId: string;
+}
+export interface SessionTabsState {
+  tabs: SessionTab[];
+  activeTabId: string | null;
+}
 export type SessionTabsAction =
   | { type: "open"; id: string; sessionId: string }
   | { type: "activate"; id: string }

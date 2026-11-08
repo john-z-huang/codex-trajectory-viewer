@@ -175,9 +175,9 @@ test("SQLite 超长对话经窗口、历史与详情 API 完整传输，服务�
 });
 
 /**
- * 验证会话列表 API 将 Guardian 标记为独立类型且不关联父会话目录。
+ * 验证会话列表 API 将 Guardian 保留独立类型与父会话 ID，缺失 cwd 时关联父项目。
  */
-test("会话列表 API 将 Guardian 标记为独立类型且不关联父会话目录", async (t) => {
+test("会话列表 API 将 Guardian 保留独立类型与父会话 ID，缺失 cwd 时关联父项目", async (t) => {
   const home = await mkdtemp(path.join(os.tmpdir(), "codex-viewer-guardian-"));
   const sessionRoot = path.join(home, "sessions", "2026", "10", "15");
   await mkdir(sessionRoot, { recursive: true });
@@ -218,7 +218,8 @@ test("会话列表 API 将 Guardian 标记为独立类型且不关联父会话�
   assert.equal(guardian.guardian, true);
   assert.equal(guardian.agent, null);
   assert.equal(guardian.cwd, "");
-  assert.equal(Object.hasOwn(guardian, "projectCwd"), false);
+  assert.equal(guardian.parentThreadId, "parent-thread");
+  assert.equal(guardian.projectCwd, "/work/parent");
   assert.equal(Object.hasOwn(guardian, "isSubagent"), false);
 });
 

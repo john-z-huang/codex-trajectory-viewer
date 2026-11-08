@@ -10,6 +10,7 @@ import {
 } from "../cli.js";
 import {
   BROWSER_LOG_SCRIPT,
+  SESSION_GROUP_SCRIPT,
   LOGS_PAGE_SCRIPT,
   checksFor,
 } from "../page-checks.js";
@@ -20,18 +21,27 @@ const PLAYWRIGHT_PAGE_SCRIPT = `async page => {
   const jsonlBody = ${JSON.stringify(JSONL_BODY)};
 
   await page.waitForFunction(
-    () => document.querySelectorAll('.session-item').length >= 2,
+    () => document.querySelectorAll('.session-item, .session-group-toggle').length >= 2,
     null,
     { timeout: 20000 },
   );
   const listTitles = await page.evaluate(() =>
-    [...document.querySelectorAll('.session-item strong')]
+    [...document.querySelectorAll('.session-item strong, .session-group-toggle strong')]
       .map(node => node.textContent.trim()),
   );
   if (!listTitles.includes(targetTitle)) {
     throw new Error('Synthetic detail target missing from session list: ' + JSON.stringify(listTitles));
   }
 
+  await page.evaluate(${SESSION_GROUP_SCRIPT});
+
+  await page.evaluate(title => {
+    const group = [...document.querySelectorAll('.session-group-toggle')]
+      .find(node => node.querySelector('strong')?.textContent === title);
+    if (group?.getAttribute('aria-expanded') === 'false') group.click();
+  }, targetTitle);
+  await page.waitForFunction(title => [...document.querySelectorAll('.session-item strong')]
+    .some(node => node.textContent === title), targetTitle, { timeout: 20000 });
   const clicked = await page.evaluate(title => {
     const row = [...document.querySelectorAll('.session-item')]
       .find(node => node.innerText.includes(title));

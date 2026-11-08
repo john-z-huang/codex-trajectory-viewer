@@ -17,6 +17,8 @@ export function checksFor(target) {
 
   return [
     "list",
+    "empty initial workspace",
+    "manual session opening",
     "detail",
     "visible JSONL",
     "visible SQLite",
@@ -89,4 +91,98 @@ export const LOGS_PAGE_SCRIPT = `async () => {
     retainedRows: 3,
     api: { status: response.status, pageStatus: pageResponse.status },
   };
+}`;
+
+// 两条 CLI 路线复用相同的真实 DOM 聚合验收。
+export const SESSION_GROUP_SCRIPT = `async () => {
+  const waitFor = async (predicate, label) => {
+    const deadline = Date.now() + 10000;
+    while (Date.now() < deadline) {
+      if (predicate()) return;
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    throw new Error('Timed out waiting for session grouping: ' + label);
+  };
+  const list = document.querySelector('.session-list');
+  const toggle = () => list.querySelector('.session-toggle');
+  const child = () => [...list.querySelectorAll('.session-item strong')]
+    .find(node => node.textContent === 'cli-worker');
+  const guardian = () => [...list.querySelectorAll('.session-item strong')]
+    .find(node => node.textContent === 'CLI smoke Guardian review');
+  const parent = () => [...list.querySelectorAll('.session-item strong')]
+    .find(node => node.textContent === 'CLI smoke primary row');
+  if (document.querySelector('.session-tab-panel') || document.querySelector('.session-tabs [role="tab"]') ||
+      document.querySelector('.welcome h1')?.textContent !== '选择一个会话') {
+    throw new Error('Homepage automatically opened a session instead of showing the welcome state');
+  }
+  const activeTab = undefined;
+  const assertSameTab = () => {
+    if (document.querySelector('[role="tab"][aria-selected="true"]')?.id !== activeTab) {
+      throw new Error('Aggregation click opened or switched the session');
+    }
+  };
+  await waitFor(() => toggle(), 'aggregate row');
+  if (!toggle() || toggle().getAttribute('aria-expanded') !== 'false' || child()) {
+    throw new Error('Child session was not initially collapsed under its parent');
+  }
+  toggle().click();
+  await waitFor(() => child(), 'expanded child');
+  await waitFor(() => parent(), 'parent session inside aggregate');
+  assertSameTab();
+  if (toggle().querySelector('strong')?.textContent !== parent().textContent) {
+    throw new Error('Aggregation title differs from parent session title');
+  }
+  if (toggle().classList.contains('session-item')) throw new Error('Aggregate is an open-session button');
+  await waitFor(() => guardian(), 'Guardian grouped under parent');
+  const guardianRow = guardian().closest('.project-group-row');
+  if (guardianRow.style.paddingInlineStart !== '14px' || !guardianRow.textContent.includes('Guardian会话')) {
+    throw new Error('Guardian identity or parent grouping missing');
+  }
+  const row = child().closest('.project-group-row');
+  if (row.style.paddingInlineStart !== '14px') throw new Error('Child indentation missing');
+  if (!row.textContent.includes('父会话：CLI smoke primary row')) throw new Error('Parent identity missing');
+  toggle().click();
+  await waitFor(() => !child(), 'collapsed child');
+  if (parent()) throw new Error('Parent session did not collapse into aggregate');
+  assertSameTab();
+  if (guardian()) throw new Error('Guardian did not collapse with parent');
+  const input = document.querySelector('.search-box input');
+  const setQuery = value => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  setQuery('cli-worker');
+  await waitFor(() => input.value === 'cli-worker' && toggle(), 'filtered aggregate');
+  if (child() || parent() || toggle().getAttribute('aria-expanded') !== 'false') {
+    throw new Error('Search automatically expanded aggregate');
+  }
+  toggle().click();
+  await waitFor(() => child() && parent(), 'manual search result expansion');
+  assertSameTab();
+  if (![...list.querySelectorAll('.session-item strong')].some(node => node.textContent === 'CLI smoke primary row')) {
+    throw new Error('Search result lost parent context');
+  }
+  toggle().click();
+  await waitFor(() => !child() && !parent(), 'manual search result collapse');
+  setQuery('');
+  await waitFor(() => !child() && toggle()?.getAttribute('aria-expanded') === 'false', 'restored collapse state');
+  await waitFor(() => [...list.querySelectorAll('.session-group-toggle')]
+    .some(node => node.querySelector('strong')?.textContent === 'CLI smoke detail target'), 'single Root aggregate');
+  const soloGroup = [...list.querySelectorAll('.session-group-toggle')]
+    .find(node => node.querySelector('strong')?.textContent === 'CLI smoke detail target');
+  if (!soloGroup || soloGroup.getAttribute('aria-expanded') !== 'false' || !soloGroup.textContent.includes('1 个会话')) {
+    throw new Error('Single Root Agent session is not a collapsed aggregate');
+  }
+  soloGroup.click();
+  await waitFor(() => [...list.querySelectorAll('.session-item strong')]
+    .some(node => node.textContent === 'CLI smoke detail target'), 'expanded single Root session');
+  assertSameTab();
+  soloGroup.click();
+  await waitFor(() => ![...list.querySelectorAll('.session-item strong')]
+    .some(node => node.textContent === 'CLI smoke detail target'), 'collapsed single Root session');
+  assertSameTab();
+  if (performance.getEntriesByType('resource').some(entry => new URL(entry.name).pathname.startsWith('/api/sessions/'))) {
+    throw new Error('Homepage requested session content before a session was opened');
+  }
+  return { sessionGroupingPassed: true, singleRootGroupingPassed: true, emptyInitialWorkspace: true };
 }`;

@@ -390,17 +390,18 @@ export async function handleSessionApi({
     );
     for (const session of summaries) {
       const agent = session.agent;
-      const parentThreadId = agent?.parentThreadId;
+      const parentThreadId = agent?.parentThreadId ?? session.parentThreadId;
       if (!parentThreadId) continue;
-      const parent = agent.conflict
+      const parent = agent?.conflict
         ? null
         : sessionsByThreadId.get(String(parentThreadId));
       session.projectCwd = session.cwd || parent?.cwd || "";
-      session.agent = {
-        ...agent,
-        parentSessionId: parent?.id ?? null,
-        parentTitle: parent?.title || parent?.preview || null,
-      };
+      if (agent)
+        session.agent = {
+          ...agent,
+          parentSessionId: parent?.id ?? null,
+          parentTitle: parent?.title || parent?.preview || null,
+        };
     }
     sendJson(response, 200, summaries);
     return true;

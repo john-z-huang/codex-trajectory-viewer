@@ -6,18 +6,16 @@ import {
   useRef,
   useState,
 } from "react";
-import type { FocusEvent, KeyboardEvent, ReactNode } from "react";
-import { formatDate } from "../../lib/formatters.ts";
-import { groupSessionsByProject } from "../../lib/projects.ts";
-import { browserLogger, createLogId } from "../../lib/logger.ts";
+import type { FocusEvent, KeyboardEvent } from "react";
 import {
-  normalizedAgentPath,
-  sessionDisplayTitle,
-  sessionKindLabel,
-} from "../../lib/session-identity.ts";
+  buildSessionGroups,
+  projectSidebarRows,
+} from "../../lib/session-groups.ts";
+import { SessionListRow } from "./SessionListRow.tsx";
+import { browserLogger, createLogId } from "../../lib/logger.ts";
 import { useVirtualWindow } from "../../hooks/useVirtualWindow.ts";
+import { groupSessionsByProject } from "../../lib/projects.ts";
 import type { SessionListItem } from "../../types/api.ts";
-import type { ProjectGroup } from "../../types/session.ts";
 
 export interface SessionSearchProps {
   sessions: readonly SessionListItem[];
@@ -26,19 +24,6 @@ export interface SessionSearchProps {
   onRefresh(): void | Promise<void>;
   loading: boolean;
 }
-type SidebarRow =
-  | {
-      kind: "project";
-      key: string;
-      group: ProjectGroup<SessionListItem>;
-      session?: never;
-    }
-  | {
-      kind: "session";
-      key: string;
-      group: ProjectGroup<SessionListItem>;
-      session: SessionListItem;
-    };
 interface SidebarFocus {
   key: string | undefined;
   index: number;
@@ -48,24 +33,6 @@ const SIDEBAR_OVERSCAN_PX = 420;
 const SIDEBAR_MAX_MOUNTED_ROWS = 100;
 const SIDEBAR_ESTIMATED_ROW_HEIGHT = 82;
 
-function flattenProjectGroups(
-  projectGroups: readonly ProjectGroup<SessionListItem>[],
-): SidebarRow[] {
-  const rows: SidebarRow[] = [];
-  for (const group of projectGroups) {
-    rows.push({ kind: "project", key: `project:${group.key}`, group });
-    for (const session of group.sessions) {
-      rows.push({
-        kind: "session",
-        key: `session:${session.id}`,
-        group,
-        session,
-      });
-    }
-  }
-  return rows;
-}
-
 export function SessionSearch({
   sessions,
   activeSessionId,
@@ -74,10 +41,20 @@ export function SessionSearch({
   loading,
 }: SessionSearchProps) {
   const [search, setSearch] = useState("");
-  const projectGroups = useMemo(
-    () => groupSessionsByProject(sessions, search),
-    [sessions, search],
-  );
+  const projectGroups = useMemo(() => buildSessionGroups(sessions), [sessions]);
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
+  function toggleGroup(key: string) {
+    pendingFocusKey.current =
+      rows.find((row) => row.kind === "aggregate" && row.node.key === key)
+        ?.key ?? null;
+    setFocusVersion((current) => current + 1);
+    setExpanded((current) => {
+      const next = new Set(current);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }
   const previousSearchRef = useRef(search);
   const listRef = useRef<HTMLDivElement | null>(null);
   const rowRefCallbacks = useRef(
@@ -87,8 +64,8 @@ export function SessionSearch({
   const lastFocusedRef = useRef<SidebarFocus | null>(null);
   const [focusVersion, setFocusVersion] = useState(0);
   const rows = useMemo(
-    () => flattenProjectGroups(projectGroups),
-    [projectGroups],
+    () => projectSidebarRows(projectGroups, { search, expanded }),
+    [projectGroups, search, expanded],
   );
   const rowKeys = useMemo(() => rows.map((row) => row.key), [rows]);
   const getScrollElement = useCallback(() => listRef.current, []);
@@ -135,10 +112,10 @@ export function SessionSearch({
   useEffect(() => {
     if (previousSearchRef.current === search) return undefined;
     previousSearchRef.current = search;
-    const resultCount = projectGroups.reduce(
-      (count, group) => count + group.sessions.length,
-      0,
-    );
+    const resultCount = groupSessionsByProject(
+      projectGroups.flatMap((group) => group.sessions),
+      search,
+    ).reduce((count, group) => count + group.sessions.length, 0);
     const operationId = createLogId();
     const timer = globalThis.setTimeout(() => {
       browserLogger.log(
@@ -162,9 +139,11 @@ export function SessionSearch({
     if (pendingKey) {
       pendingFocusKey.current = null;
       const button = [
-        ...(list?.querySelectorAll<HTMLButtonElement>(".session-item") ?? []),
+        ...(list?.querySelectorAll<HTMLButtonElement>(
+          ".session-item, .session-toggle:not(:disabled)",
+        ) ?? []),
       ].find((candidate) => candidate.dataset.sidebarKey === pendingKey);
-      button?.focus();
+      button?.focus({ preventScroll: true });
       return;
     }
 
@@ -181,10 +160,12 @@ export function SessionSearch({
     )
       return;
     const nextButton = [
-      ...list.querySelectorAll<HTMLButtonElement>(".session-item"),
+      ...list.querySelectorAll<HTMLButtonElement>(
+        ".session-item, .session-toggle:not(:disabled)",
+      ),
     ][0];
     if (nextButton) {
-      nextButton.focus();
+      nextButton.focus({ preventScroll: true });
       lastFocusedRef.current = {
         key: nextButton.dataset.sidebarKey,
         index: Number(nextButton.dataset.sidebarIndex),
@@ -202,7 +183,7 @@ export function SessionSearch({
   function nextSessionRow(startIndex: number, direction: number): number {
     let index = startIndex;
     while (index >= 0 && index < rows.length) {
-      if (rows[index].kind === "session") return index;
+      if (rows[index].kind !== "project") return index;
       index += direction;
     }
     return -1;
@@ -216,7 +197,7 @@ export function SessionSearch({
     if (!direction && !isHome && !isEnd) return;
 
     const button = (event.target as Element).closest<HTMLButtonElement>(
-      ".session-item",
+      ".session-item, .session-toggle",
     );
     let targetIndex: number;
     if (isHome) targetIndex = nextSessionRow(0, 1);
@@ -246,7 +227,7 @@ export function SessionSearch({
 
   function handleFocus(event: FocusEvent<HTMLDivElement>) {
     const button = (event.target as Element).closest<HTMLButtonElement>(
-      ".session-item",
+      ".session-item, .session-toggle",
     );
     if (!button) return;
     lastFocusedRef.current = {
@@ -277,7 +258,9 @@ export function SessionSearch({
         <span>⌕</span>
         <input
           value={search}
-          onChange={(event) => setSearch(event.target.value)}
+          onChange={(event) => {
+            setSearch(event.target.value);
+          }}
           placeholder="搜索项目或会话"
         />
       </label>
@@ -327,75 +310,17 @@ export function SessionSearch({
             );
           }
 
-          const { session } = row;
           return (
-            <div
-              className={`project-group-row project-group-session ${row.group.sessions.at(-1)?.id === session.id ? "project-group-last-session" : ""}`}
+            <SessionListRow
               key={row.key}
-              data-virtual-key={row.key}
-              data-virtual-index={index}
-              role="listitem"
-              aria-setsize={rows.length}
-              aria-posinset={index + 1}
-              ref={getRowRef(row.key)}
-            >
-              <button
-                data-sidebar-key={row.key}
-                data-sidebar-index={index}
-                className={`session-item ${activeSessionId === session.id ? "active" : ""}`}
-                onClick={() => onOpenSession(session.id)}
-                aria-current={
-                  activeSessionId === session.id ? "page" : undefined
-                }
-                aria-label={`打开会话：${sessionDisplayTitle(session)}${session.guardian ? "，Guardian会话" : session.agent ? `，子代理会话，父会话：${session.agent.parentTitle || session.agent.parentThreadId || "未知"}` : ""}`}
-              >
-                <span
-                  className={`session-icon ${session.archived ? "archived" : ""}`}
-                  aria-label={session.archived ? "已归档" : "活动会话"}
-                >
-                  {session.archived ? "◷" : "◉"}
-                </span>
-                <span className="session-copy">
-                  <strong>{sessionDisplayTitle(session)}</strong>
-                  {(session.agent || session.guardian) && (
-                    <span
-                      className={`session-agent-badge ${session.agent?.conflict ? "conflict" : ""}`}
-                    >
-                      {sessionKindLabel(session)}
-                    </span>
-                  )}
-                  <small>
-                    {session.agent?.conflict
-                      ? "父会话关联冲突"
-                      : session.guardian
-                        ? "Guardian会话"
-                        : session.agent
-                          ? `父会话：${session.agent.parentTitle || session.agent.parentThreadId || "未知"}`
-                          : "主会话"}
-                  </small>
-                  <small>
-                    {
-                      (normalizedAgentPath(session) ||
-                        session.model ||
-                        "模型未知") as ReactNode
-                    }
-                    {session.agent?.role ? ` · ${session.agent.role}` : ""}
-                    {session.tokens_used != null
-                      ? ` · ${session.tokens_used} tokens`
-                      : ""}
-                  </small>
-                  <small>
-                    {
-                      formatDate(
-                        session.updatedAt ?? session.timestamp,
-                      ) as ReactNode
-                    }{" "}
-                    · {session.archived ? "已归档" : "活动"}
-                    {session.source ? ` · ${session.source}` : ""}
-                  </small>
-                </span>
-              </button>
-            </div>
+              row={row}
+              index={index}
+              size={rows.length}
+              activeSessionId={activeSessionId}
+              onOpenSession={onOpenSession}
+              onToggle={toggleGroup}
+              rowRef={getRowRef(row.key)}
+            />
           );
         })}
         <div
@@ -404,7 +329,7 @@ export function SessionSearch({
           aria-hidden="true"
           style={{ height: virtualWindow.range.offsetBottom }}
         />
-        {!projectGroups.length && (
+        {!rows.length && (
           <p className="empty-list">
             {search ? "没有匹配的项目或会话" : "未发现会话记录"}
           </p>
