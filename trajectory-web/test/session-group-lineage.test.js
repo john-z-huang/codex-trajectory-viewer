@@ -6,7 +6,7 @@ import {
   projectSidebarRows,
 } from "../src/lib/session-groups.ts";
 
-function session(id, cwd, parentThreadId, guardian = false) {
+function session(id, { cwd, parentThreadId, guardian = false }) {
   return {
     id: `file-${id}`,
     sessionId: id,
@@ -31,11 +31,18 @@ function records(groups, expanded) {
 
 test("普通子代理与 Guardian 的混合多级链统一归入 Root 项目，保留自身 cwd", () => {
   const inputs = normalizeSessionAgents([
-    session("root", "/work/root"),
-    session("child", "/work/child", "root"),
-    session("grandchild", "/work/grandchild", "child"),
-    session("review", "/work/review", "grandchild", true),
-    session("review-child", "/work/review-child", "review"),
+    session("root", { cwd: "/work/root" }),
+    session("child", { cwd: "/work/child", parentThreadId: "root" }),
+    session("grandchild", { cwd: "/work/grandchild", parentThreadId: "child" }),
+    session("review", {
+      cwd: "/work/review",
+      parentThreadId: "grandchild",
+      guardian: true,
+    }),
+    session("review-child", {
+      cwd: "/work/review-child",
+      parentThreadId: "review",
+    }),
   ]);
   const before = JSON.stringify(inputs);
   const groups = buildSessionGroups(inputs);
@@ -67,10 +74,10 @@ test("普通子代理与 Guardian 的混合多级链统一归入 Root 项目，�
 
 test("同名项目按各自 Root 的完整路径区分，不按子代理 cwd 或标题串组", () => {
   const groups = buildSessionGroups([
-    session("root-a", "/work/a/app"),
-    session("root-b", "/work/b/app"),
-    session("child-a", "/work/shared/app", "root-a"),
-    session("child-b", "/work/shared/app", "root-b"),
+    session("root-a", { cwd: "/work/a/app" }),
+    session("root-b", { cwd: "/work/b/app" }),
+    session("child-a", { cwd: "/work/shared/app", parentThreadId: "root-a" }),
+    session("child-b", { cwd: "/work/shared/app", parentThreadId: "root-b" }),
   ]);
   assert.deepEqual(groups.map((group) => group.cwd).sort(), [
     "/work/a/app",
@@ -86,9 +93,9 @@ test("同名项目按各自 Root 的完整路径区分，不按子代理 cwd 或
 
 test("父记录缺失时，不同 cwd 的同父代理及其后代聚合到项目未知", () => {
   const inputs = [
-    session("first", "/work/first", "missing"),
-    session("second", "/work/second", "missing"),
-    session("nested", "/work/nested", "first"),
+    session("first", { cwd: "/work/first", parentThreadId: "missing" }),
+    session("second", { cwd: "/work/second", parentThreadId: "missing" }),
+    session("nested", { cwd: "/work/nested", parentThreadId: "first" }),
   ];
   const groups = buildSessionGroups(inputs);
   assert.equal(groups.length, 1);
@@ -104,29 +111,44 @@ test("父记录缺失时，不同 cwd 的同父代理及其后代聚合到项目
   );
 });
 
-test("重复父 ID 和关联冲突不强行继承项目，跨 cwd 循环不导致死循环或丢记录", () => {
-  const ambiguous = session("ambiguous", "/work/ambiguous", "duplicate");
+test("重复父 ID 不强行继承项目，也不沿用过期的项目投影", () => {
+  const ambiguous = session("ambiguous", {
+    cwd: "/work/ambiguous",
+    parentThreadId: "duplicate",
+  });
   ambiguous.projectCwd = "/stale/derived-project";
-  const conflict = session("conflict", "/work/conflict", "duplicate");
-  conflict.projectCwd = "/stale/derived-project";
-  conflict.agent.conflict = true;
   const groups = buildSessionGroups([
-    session("duplicate", "/work/one"),
-    { ...session("duplicate", "/work/two"), id: "second-file" },
+    session("duplicate", { cwd: "/work/one" }),
+    { ...session("duplicate", { cwd: "/work/two" }), id: "second-file" },
     ambiguous,
-    conflict,
   ]);
   assert.equal(
     groups.find((group) => group.cwd === "/work/ambiguous").roots[0].warning,
     "父会话 ID 重复，无法确定关联",
   );
+});
+
+test("关联冲突保留自身项目，不继承声明中的父项目", () => {
+  const conflict = session("conflict", {
+    cwd: "/work/conflict",
+    parentThreadId: "root",
+  });
+  conflict.projectCwd = "/stale/derived-project";
+  conflict.agent.conflict = true;
+  const groups = buildSessionGroups([
+    session("root", { cwd: "/work/root" }),
+    conflict,
+  ]);
   assert.equal(
     groups.find((group) => group.cwd === "/work/conflict").roots[0].warning,
     "父会话关联冲突",
   );
+});
+
+test("跨 cwd 的普通代理与 Guardian 循环关系不丢记录", () => {
   const cycle = buildSessionGroups([
-    session("a", "/work/a", "b"),
-    session("b", "/work/b", "a", true),
+    session("a", { cwd: "/work/a", parentThreadId: "b" }),
+    session("b", { cwd: "/work/b", parentThreadId: "a", guardian: true }),
   ]);
   const cycleRecords = records(cycle, ["session:file-a", "session:file-b"]);
   assert.deepEqual(cycleRecords.map((row) => row.session.id).sort(), [
@@ -137,11 +159,10 @@ test("重复父 ID 和关联冲突不强行继承项目，跨 cwd 循环不导�
 
 test("逆序输入的深层普通代理链按父 ID 统一归组", () => {
   const inputs = Array.from({ length: 3000 }, (_, index) =>
-    session(
-      String(index),
-      `/work/${index}`,
-      index ? String(index - 1) : undefined,
-    ),
+    session(String(index), {
+      cwd: `/work/${index}`,
+      parentThreadId: index ? String(index - 1) : undefined,
+    }),
   ).reverse();
   const groups = buildSessionGroups(inputs);
   assert.equal(groups.length, 1);

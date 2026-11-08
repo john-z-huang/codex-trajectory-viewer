@@ -115,9 +115,8 @@ export const SESSION_GROUP_SCRIPT = `async () => {
       document.querySelector('.welcome h1')?.textContent !== '选择一个会话') {
     throw new Error('Homepage automatically opened a session instead of showing the welcome state');
   }
-  const activeTab = undefined;
-  const assertSameTab = () => {
-    if (document.querySelector('[role="tab"][aria-selected="true"]')?.id !== activeTab) {
+  const assertNoOpenSession = () => {
+    if (document.querySelector('.session-tabs [role="tab"]')) {
       throw new Error('Aggregation click opened or switched the session');
     }
   };
@@ -128,7 +127,7 @@ export const SESSION_GROUP_SCRIPT = `async () => {
   toggle().click();
   await waitFor(() => child(), 'expanded child');
   await waitFor(() => parent(), 'parent session inside aggregate');
-  assertSameTab();
+  assertNoOpenSession();
   if (toggle().querySelector('strong')?.textContent !== parent().textContent) {
     throw new Error('Aggregation title differs from parent session title');
   }
@@ -144,7 +143,7 @@ export const SESSION_GROUP_SCRIPT = `async () => {
   toggle().click();
   await waitFor(() => !child(), 'collapsed child');
   if (parent()) throw new Error('Parent session did not collapse into aggregate');
-  assertSameTab();
+  assertNoOpenSession();
   if (guardian()) throw new Error('Guardian did not collapse with parent');
   const input = document.querySelector('.search-box input');
   const setQuery = value => {
@@ -158,7 +157,7 @@ export const SESSION_GROUP_SCRIPT = `async () => {
   }
   toggle().click();
   await waitFor(() => child() && parent(), 'manual search result expansion');
-  assertSameTab();
+  assertNoOpenSession();
   if (![...list.querySelectorAll('.session-item strong')].some(node => node.textContent === 'CLI smoke primary row')) {
     throw new Error('Search result lost parent context');
   }
@@ -176,11 +175,11 @@ export const SESSION_GROUP_SCRIPT = `async () => {
   soloGroup.click();
   await waitFor(() => [...list.querySelectorAll('.session-item strong')]
     .some(node => node.textContent === 'CLI smoke detail target'), 'expanded single Root session');
-  assertSameTab();
+  assertNoOpenSession();
   soloGroup.click();
   await waitFor(() => ![...list.querySelectorAll('.session-item strong')]
     .some(node => node.textContent === 'CLI smoke detail target'), 'collapsed single Root session');
-  assertSameTab();
+  assertNoOpenSession();
   if (performance.getEntriesByType('resource').some(entry => new URL(entry.name).pathname.startsWith('/api/sessions/'))) {
     throw new Error('Homepage requested session content before a session was opened');
   }

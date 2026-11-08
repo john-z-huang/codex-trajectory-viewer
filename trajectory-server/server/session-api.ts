@@ -396,12 +396,12 @@ export async function handleSessionApi({
         ? null
         : sessionsByThreadId.get(String(parentThreadId));
       session.projectCwd = session.cwd || parent?.cwd || "";
-      if (agent)
-        session.agent = {
-          ...agent,
-          parentSessionId: parent?.id ?? null,
-          parentTitle: parent?.title || parent?.preview || null,
-        };
+      if (!agent) continue;
+      session.agent = {
+        ...agent,
+        parentSessionId: parent?.id ?? null,
+        parentTitle: parent?.title || parent?.preview || null,
+      };
     }
     sendJson(response, 200, summaries);
     return true;

@@ -1,4 +1,4 @@
-import type { ReactNode, RefCallback } from "react";
+import type { RefCallback } from "react";
 import { formatDate } from "../../lib/formatters.ts";
 import {
   normalizedAgentPath,
@@ -6,10 +6,10 @@ import {
   sessionKindLabel,
 } from "../../lib/session-identity.ts";
 import type { SessionListItem } from "../../types/api.ts";
-import type { SessionNode, SidebarRow } from "../../lib/session-groups.ts";
+import type { AggregateRow, SessionRow } from "../../lib/session-groups.ts";
 
 interface SessionListRowProps {
-  row: Exclude<SidebarRow, { kind: "project" }>;
+  row: SessionRow | AggregateRow;
   index: number;
   size: number;
   activeSessionId?: string;
@@ -32,15 +32,26 @@ export function SessionListRow(props: SessionListRowProps) {
       ref={rowRef}
     >
       {row.kind === "aggregate" ? (
-        <SessionGroupToggle {...props} />
+        <SessionGroupToggle row={row} index={index} onToggle={props.onToggle} />
       ) : (
-        <SessionRecordButton {...props} />
+        <SessionRecordButton
+          row={row}
+          index={index}
+          activeSessionId={props.activeSessionId}
+          onOpenSession={props.onOpenSession}
+        />
       )}
     </div>
   );
 }
 
-function SessionGroupToggle({ row, index, onToggle }: SessionListRowProps) {
+interface SessionGroupToggleProps {
+  row: AggregateRow;
+  index: number;
+  onToggle(key: string): void;
+}
+
+function SessionGroupToggle({ row, index, onToggle }: SessionGroupToggleProps) {
   const { node } = row;
   const title = node.session ? sessionDisplayTitle(node.session) : node.title;
   return (
@@ -62,28 +73,47 @@ function SessionGroupToggle({ row, index, onToggle }: SessionListRowProps) {
   );
 }
 
+interface SessionRecordButtonProps {
+  row: SessionRow;
+  index: number;
+  activeSessionId?: string;
+  onOpenSession(id: string): void;
+}
+
+function sessionDescription(
+  session: SessionListItem,
+  warning?: string,
+): string {
+  if (warning) return warning;
+  if (session.guardian) return "Guardian会话";
+  if (!session.agent) return "主会话";
+  return `父会话：${session.agent.parentTitle || session.agent.parentThreadId || "未知"}`;
+}
+
+function openSessionLabel(session: SessionListItem): string {
+  const label = `打开会话：${sessionDisplayTitle(session)}`;
+  if (session.guardian) return `${label}，Guardian会话`;
+  if (session.agent)
+    return `${label}，子代理会话，${sessionDescription(session)}`;
+  return label;
+}
+
 function SessionRecordButton({
   row,
   index,
   activeSessionId,
   onOpenSession,
-}: SessionListRowProps) {
-  const { node, session } = row;
-  if (!session)
-    return (
-      <span className="session-missing-parent">
-        {node.title}
-        <small>{node.count} 个子会话</small>
-      </span>
-    );
+}: SessionRecordButtonProps) {
+  const { session } = row;
+  const active = activeSessionId === session.id;
   return (
     <button
       data-sidebar-key={row.key}
       data-sidebar-index={index}
-      className={`session-item ${activeSessionId === session.id ? "active" : ""}`}
+      className={`session-item ${active ? "active" : ""}`}
       onClick={() => onOpenSession(session.id)}
-      aria-current={activeSessionId === session.id ? "page" : undefined}
-      aria-label={`打开会话：${sessionDisplayTitle(session)}${session.guardian ? "，Guardian会话" : session.agent ? `，子代理会话，父会话：${session.agent.parentTitle || session.agent.parentThreadId || "未知"}` : ""}`}
+      aria-current={active ? "page" : undefined}
+      aria-label={openSessionLabel(session)}
     >
       <span
         className={`session-icon ${session.archived ? "archived" : ""}`}
@@ -91,17 +121,17 @@ function SessionRecordButton({
       >
         {session.archived ? "◷" : "◉"}
       </span>
-      <SessionCopy node={row.node} session={session} />
+      <SessionCopy session={session} warning={row.node.warning} />
     </button>
   );
 }
 
 function SessionCopy({
-  node,
   session,
+  warning,
 }: {
-  node: SessionNode;
   session: SessionListItem;
+  warning?: string;
 }) {
   return (
     <span className="session-copy">
@@ -113,36 +143,37 @@ function SessionCopy({
           {sessionKindLabel(session)}
         </span>
       )}
-      <small>
-        {node.warning
-          ? node.warning
-          : session.guardian
-            ? "Guardian会话"
-            : session.agent
-              ? `父会话：${session.agent.parentTitle || session.agent.parentThreadId || "未知"}`
-              : "主会话"}
-      </small>
+      <small>{sessionDescription(session, warning)}</small>
       <SessionMetadata session={session} />
     </span>
   );
 }
 
+function sessionModel(session: SessionListItem): string | number {
+  const agentPath = normalizedAgentPath(session);
+  if (agentPath) return agentPath;
+  if (typeof session.model === "string" || typeof session.model === "number")
+    return session.model || "模型未知";
+  return "模型未知";
+}
+
+function sessionDate(session: SessionListItem): string | number {
+  const value = session.updatedAt ?? session.timestamp;
+  if (typeof value === "string" || typeof value === "number")
+    return formatDate(value);
+  return "时间未知";
+}
+
 function SessionMetadata({ session }: { session: SessionListItem }) {
   return (
     <>
-      {" "}
       <small>
-        {
-          (normalizedAgentPath(session) ||
-            session.model ||
-            "模型未知") as ReactNode
-        }
+        {sessionModel(session)}
         {session.agent?.role ? ` · ${session.agent.role}` : ""}
         {session.tokens_used != null ? ` · ${session.tokens_used} tokens` : ""}
       </small>
       <small>
-        {formatDate(session.updatedAt ?? session.timestamp) as ReactNode} ·{" "}
-        {session.archived ? "已归档" : "活动"}
+        {sessionDate(session)} · {session.archived ? "已归档" : "活动"}
         {session.source ? ` · ${session.source}` : ""}
       </small>
     </>

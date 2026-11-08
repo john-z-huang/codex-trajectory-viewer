@@ -72,12 +72,16 @@ test("SessionSearch 搜索项目与会话、打开选中项、刷新并在 sessi
         "/projects/alpha",
         "2026-10-29T00:00:02Z",
       ),
-      makeSession(
-        "beta-session",
-        "Beta conversation",
-        "/projects/beta",
-        "2026-10-29T00:00:01Z",
-      ),
+      {
+        ...makeSession(
+          "beta-session",
+          "Beta conversation",
+          "/projects/beta",
+          "2026-10-29T00:00:01Z",
+        ),
+        model: { unknown: true },
+        updatedAt: { invalid: true },
+      },
     ];
     let currentSessions = sessions;
     let loading = false;
@@ -117,6 +121,18 @@ test("SessionSearch 搜索项目与会话、打开选中项、刷新并在 sessi
         (node) => node.textContent,
       ),
       ["beta"],
+    );
+
+    await act(async () =>
+      sessionList.querySelector(".session-group-toggle").click(),
+    );
+    assert.match(
+      sessionList.querySelector(".session-item").textContent,
+      /模型未知/,
+    );
+    assert.match(
+      sessionList.querySelector(".session-item").textContent,
+      /时间未知/,
     );
 
     await act(async () => setInputValue(searchInput, "does-not-exist", window));

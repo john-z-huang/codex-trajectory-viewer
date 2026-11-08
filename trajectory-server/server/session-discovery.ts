@@ -167,6 +167,21 @@ export function mergeThreadSummary(
   } as SessionSummary;
 }
 
+function sessionIdentityMetadata(
+  metadata: JsonRecord | null,
+): Pick<Session, "_agent" | "_guardian" | "parentThreadId"> {
+  const guardian = isGuardianSession(metadata);
+  const parentThreadId = guardian
+    ? stringValue(metadata?.parent_thread_id)
+    : undefined;
+  return {
+    _agent: subagentMetadataFromSession(metadata),
+    _guardian: guardian,
+    // Guardian 的父级关系独立于普通子代理身份保留。
+    ...(parentThreadId ? { parentThreadId } : {}),
+  };
+}
+
 /**
  * 发现活动和归档会话并关联可识别身份元数据。
  */
@@ -243,11 +258,7 @@ export async function discoverSessions(
       sessions.push({
         id: encodeId(file.relativePath),
         sessionId: id,
-        // Guardian 的父级关系独立于普通子代理身份保留。
-        ...(isGuardianSession(metadata) &&
-        stringValue(metadata?.parent_thread_id)
-          ? { parentThreadId: stringValue(metadata?.parent_thread_id) }
-          : {}),
+        ...sessionIdentityMetadata(metadata),
         archived: file.archived,
         preview: preview || metadataInitialMessage || "无用户消息预览",
         cwd: stringValue(metadata?.cwd) ?? "",
@@ -255,8 +266,6 @@ export async function discoverSessions(
         filename: basename,
         _path: resolved,
         _relativePath: file.relativePath,
-        _agent: subagentMetadataFromSession(metadata),
-        _guardian: isGuardianSession(metadata),
         _metadataName: stringValue(metadata?.name),
         _metadataTitle: stringValue(metadata?.title),
         _initialUserMessage: metadataInitialMessage,
