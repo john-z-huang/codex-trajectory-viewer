@@ -1,0 +1,221 @@
+import { useCallback, useRef, useState } from "react";
+import type { FocusEvent, KeyboardEvent, MouseEvent } from "react";
+import { browserLogger, createLogId } from "../../../lib/logger.ts";
+import type {
+  NavigateLine,
+  PendingNavigation,
+  NavigationTargetOptions,
+} from "../model.ts";
+import type { TimelineViewport } from "../useTimelineViewport.ts";
+import type {
+  NavigationContext,
+  NavigationInput,
+  NavigationState,
+} from "./model.ts";
+import { useNavigationEffects } from "./useNavigationEffects.ts";
+
+function useNavigationState(input: NavigationInput): NavigationState {
+  const activeRef = useRef(input.props.active !== false);
+  const scopeRef = useRef(input.model.revision);
+  const focusedEntryRef = useRef<{ lineNumber: number; index: number } | null>(
+    null,
+  );
+  const pendingFocusRef = useRef<{ lineNumber: number } | null>(null);
+  const pendingNavigationRef = useRef<PendingNavigation | null>(null);
+  const [focusRequest, setFocusRequest] = useState(0);
+  activeRef.current = input.props.active !== false;
+  return {
+    activeRef,
+    scopeRef,
+    focusedEntryRef,
+    pendingFocusRef,
+    pendingNavigationRef,
+    focusRequest,
+    setFocusRequest,
+  };
+}
+
+function logNavigation(
+  context: NavigationContext,
+  request: PendingNavigation & { action?: string },
+  outcome: string,
+): void {
+  if (!request.action) return;
+  browserLogger.log(
+    "browser_navigation",
+    {
+      action: request.action,
+      data_source: context.props.source === "sqlite" ? "history" : "jsonl",
+      line: request.lineNumber,
+      page: Math.floor((request.lineNumber - 1) / context.model.pageSize) + 1,
+      count: context.model.totalLines,
+      outcome,
+      operation_id: request.operationId,
+    },
+    { operation_id: request.operationId, tab_id: context.props.tabId },
+  );
+}
+
+function dispatchNavigation(
+  context: NavigationContext,
+  request: PendingNavigation,
+  index: number,
+): void {
+  const { state, viewport, props } = context;
+  if (!state.activeRef.current) {
+    state.pendingNavigationRef.current = request;
+    if (request.moveFocus)
+      state.pendingFocusRef.current = { lineNumber: request.lineNumber };
+    return;
+  }
+  if (index >= 0) {
+    if (request.moveFocus) {
+      state.pendingFocusRef.current = { lineNumber: request.lineNumber };
+      state.setFocusRequest((current) => current + 1);
+    }
+    viewport.virtualWindow.scrollToIndex(index, request.align);
+    return;
+  }
+  state.pendingNavigationRef.current = { ...request, pageRequested: true };
+  if (props.onNavigateLine)
+    void props.onNavigateLine(request.lineNumber, {
+      operationId: request.operationId,
+    });
+}
+
+function navigate(
+  context: NavigationContext,
+  line: number,
+  options: NavigationTargetOptions = {},
+): void {
+  const { model, props, state } = context;
+  if (!Number.isSafeInteger(line) || line < 1 || line > model.totalLines)
+    return;
+  const request = navigationRequest(line, options);
+  const index = model.entries.findIndex((entry) => entry.lineNumber === line);
+  if (index < 0 && props.entries.some((entry) => entry.lineNumber === line)) {
+    logNavigation(context, request, "failure");
+    state.pendingNavigationRef.current = null;
+    state.pendingFocusRef.current = null;
+    context.setFindStatus(
+      `第 ${line} ${model.unit}已被类型筛选隐藏，请调整显示类型。`,
+    );
+    return;
+  }
+  logNavigation(context, request, index < 0 ? "dispatched" : "success");
+  dispatchNavigation(context, request, index);
+}
+
+function navigationRequest(line: number, options: NavigationTargetOptions) {
+  const operationId =
+    options.operationId ?? (options.action ? createLogId() : undefined);
+  return {
+    lineNumber: line,
+    align: options.align ?? "start",
+    moveFocus: options.moveFocus ?? false,
+    action: options.action,
+    operationId,
+    pageRequested: false,
+  };
+}
+
+function keyboardNavigate(
+  context: NavigationContext,
+  event: KeyboardEvent<HTMLDivElement>,
+): void {
+  if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+  const target = event.target as HTMLElement;
+  if (target.closest("input, textarea, select, a, [contenteditable='true']"))
+    return;
+  const card = target.closest<HTMLElement>(".event-card");
+  if (!card) return;
+  event.preventDefault();
+  const line = Number(card.dataset.lineNumber);
+  const direction = event.key === "ArrowDown" ? 1 : -1;
+  const nextLine = keyboardTarget(context, card, direction);
+  if (nextLine !== line)
+    navigate(context, nextLine, {
+      align: "center",
+      moveFocus: true,
+      action: "jump",
+    });
+}
+
+function keyboardTarget(
+  context: NavigationContext,
+  card: HTMLElement,
+  direction: number,
+): number {
+  const line = Number(card.dataset.lineNumber);
+  const index = context.model.entries.findIndex(
+    (entry) => entry.lineNumber === line,
+  );
+  const next = context.model.entries[index + direction];
+  const boundary =
+    direction > 0
+      ? context.props.entries.at(-1)?.lineNumber
+      : context.props.entries[0]?.lineNumber;
+  const nextLine =
+    next?.lineNumber ??
+    Math.max(
+      1,
+      Math.min(context.model.totalLines, (boundary ?? line) + direction),
+    );
+  return nextLine;
+}
+
+function rememberFocus(
+  context: NavigationContext,
+  event: FocusEvent<HTMLDivElement>,
+): void {
+  const card = (event.target as HTMLElement).closest<HTMLElement>(
+    ".event-card",
+  );
+  if (card)
+    context.state.focusedEntryRef.current = {
+      lineNumber: Number(card.dataset.lineNumber),
+      index: Number(card.dataset.entryIndex),
+    };
+}
+
+export function useTimelineNavigation(
+  input: NavigationInput,
+  viewport: TimelineViewport,
+) {
+  const state = useNavigationState(input);
+  const context = { ...input, state, viewport };
+  useNavigationEffects(context);
+  const navigateLine = useCallback<NavigateLine>(
+    (line, options) => navigate(context, line, options),
+    [
+      input.props.active,
+      input.model.entries,
+      input.props.entries,
+      input.props.onNavigateLine,
+      input.model.pageSize,
+      input.props.source,
+      input.props.tabId,
+      input.model.totalLines,
+      viewport.virtualWindow.scrollToIndex,
+      input.model.unit,
+    ],
+  );
+  const scrollToEntry = useCallback(
+    (_event: MouseEvent<HTMLButtonElement>, edge: "first" | "last") =>
+      navigateLine(edge === "first" ? 1 : input.model.totalLines, {
+        align: edge === "first" ? "start" : "end",
+        moveFocus: true,
+        action: "jump",
+      }),
+    [navigateLine, input.model.totalLines],
+  );
+  return {
+    navigateLine,
+    scrollToEntry,
+    onTimelineKeyDown: (event: KeyboardEvent<HTMLDivElement>) =>
+      keyboardNavigate(context, event),
+    onTimelineFocus: (event: FocusEvent<HTMLDivElement>) =>
+      rememberFocus(context, event),
+  };
+}
+export type TimelineNavigation = ReturnType<typeof useTimelineNavigation>;

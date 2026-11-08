@@ -52,6 +52,9 @@ export default defineConfig([
       "trajectory-server/server/rollout-reader/**/*.ts",
       "log-server/server/log-reader.ts",
       "log-server/server/log-reader/**/*.ts",
+      "trajectory-web/src/components/Timeline.tsx",
+      "trajectory-web/src/components/TimelineEventCard.tsx",
+      "trajectory-web/src/components/timeline/**/*.{ts,tsx}",
     ],
     rules: {
       "max-lines": [
@@ -78,6 +81,14 @@ export default defineConfig([
   {
     // readLogPage/openLogDownload 保留既有四参数签名。
     files: ["log-server/server/log-reader.ts"],
+    rules: { "max-params": ["error", 4] },
+  },
+  {
+    // 保留 TimelineEventCard 的 onToggleCollapse 四参数公开回调契约。
+    files: [
+      "trajectory-web/src/components/timeline/model.ts",
+      "trajectory-web/src/components/timeline/useTimelineReading.ts",
+    ],
     rules: { "max-params": ["error", 4] },
   },
 ]);
