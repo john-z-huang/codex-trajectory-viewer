@@ -12,6 +12,7 @@ import {
   SupplementRevisionError,
 } from "./revision.js";
 import { countRows, readPage, searchRows } from "./table-query.js";
+import { attachTurnMessages } from "./turn-messages.js";
 
 function missingTable(table: string): DatabaseTableResult {
   return {
@@ -83,5 +84,6 @@ export function readTables(
     if (!schema.columns.length) continue;
     readRelatedTable({ database, table, schema, state }, result);
   }
+  if (!state.search) attachTurnMessages(database, result, state);
   return result;
 }

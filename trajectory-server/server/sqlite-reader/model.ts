@@ -34,6 +34,10 @@ export interface DatabaseTableResult {
   table: string;
   available: boolean;
   rows: JsonRecord[];
+  turnMessages?: {
+    firstUserItem: JsonRecord | null;
+    finalAgentItem: JsonRecord | null;
+  }[];
   reason?: string;
   pagination?: {
     page: number;

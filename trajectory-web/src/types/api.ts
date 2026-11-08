@@ -1,7 +1,14 @@
-import type { AgentIdentity, NormalizedSession, SessionIdentity } from "./session.ts";
+import type {
+  AgentIdentity,
+  NormalizedSession,
+  SessionIdentity,
+} from "./session.ts";
 
 /** Public JSON fields, independent of the server's discovery/filesystem model. */
-export interface AgentMetadataDto extends AgentIdentity { nickname: string | null; role: string | null }
+export interface AgentMetadataDto extends AgentIdentity {
+  nickname: string | null;
+  role: string | null;
+}
 
 export interface SessionSummaryDto extends SessionIdentity {
   id: string;
@@ -35,11 +42,23 @@ export interface RolloutMetadataDto {
   warnings?: string[];
   summaryWarning?: string | null;
 }
-export interface WindowRolloutMetadataDto extends RolloutMetadataDto { warnings: string[] }
-export interface PageRolloutMetadataDto extends RolloutMetadataDto { summaryWarning: string | null }
+export interface WindowRolloutMetadataDto extends RolloutMetadataDto {
+  warnings: string[];
+}
+export interface PageRolloutMetadataDto extends RolloutMetadataDto {
+  summaryWarning: string | null;
+}
 
-export interface RolloutLineDto { lineNumber: number; byteLength: number; raw?: string; oversized: boolean }
-export interface RolloutPageDto { rollout: PageRolloutMetadataDto; lines: RolloutLineDto[] }
+export interface RolloutLineDto {
+  lineNumber: number;
+  byteLength: number;
+  raw?: string;
+  oversized: boolean;
+}
+export interface RolloutPageDto {
+  rollout: PageRolloutMetadataDto;
+  lines: RolloutLineDto[];
+}
 export interface RolloutRawChunkDto {
   revision: string;
   lineNumber: number;
@@ -49,13 +68,29 @@ export interface RolloutRawChunkDto {
   done: boolean;
   raw: string;
 }
-export interface RolloutSearchDto { revision: string; lineNumber: number | null }
-export interface HistorySearchDto { rowIndex: number | null; page: number | null; totalRows: number }
-export interface SqlitePaginationDto { page: number; pageSize: number; totalRows: number; hasMore: boolean }
+export interface RolloutSearchDto {
+  revision: string;
+  lineNumber: number | null;
+}
+export interface HistorySearchDto {
+  rowIndex: number | null;
+  page: number | null;
+  totalRows: number;
+}
+export interface SqlitePaginationDto {
+  page: number;
+  pageSize: number;
+  totalRows: number;
+  hasMore: boolean;
+}
 export interface SqliteTableDto {
   table: string;
   available: boolean;
   rows: Record<string, unknown>[];
+  turnMessages?: {
+    firstUserItem: Record<string, unknown> | null;
+    finalAgentItem: Record<string, unknown> | null;
+  }[];
   reason?: string;
   pagination?: SqlitePaginationDto;
 }
@@ -68,8 +103,19 @@ export interface SqliteSourceDto {
   status?: unknown;
 }
 export type SubagentDto =
-  | (SessionSummaryDto & { threadId: string; activityStatus: string | null; available: true; reason: null })
-  | { threadId: string; agent: AgentMetadataDto | null; activityStatus: string | null; available: false; reason: string | null };
+  | (SessionSummaryDto & {
+      threadId: string;
+      activityStatus: string | null;
+      available: true;
+      reason: null;
+    })
+  | {
+      threadId: string;
+      agent: AgentMetadataDto | null;
+      activityStatus: string | null;
+      available: false;
+      reason: string | null;
+    };
 
 export interface SessionMetadataDto extends SessionSummaryDto {
   supplement: SqliteSourceDto[];
@@ -81,18 +127,37 @@ export interface SessionWindowDto extends SessionMetadataDto {
   rollout: WindowRolloutMetadataDto;
   lines: RolloutLineDto[];
 }
-export interface SessionDetailDto extends SessionMetadataDto { contents: string }
-export interface SessionHistoryDto { supplement: SqliteSourceDto[]; historyOnly?: true }
-export interface ApiErrorDto { error?: string; message?: string; code?: string }
+export interface SessionDetailDto extends SessionMetadataDto {
+  contents: string;
+}
+export interface SessionHistoryDto {
+  supplement: SqliteSourceDto[];
+  historyOnly?: true;
+}
+export interface ApiErrorDto {
+  error?: string;
+  message?: string;
+  code?: string;
+}
 
 export type SessionViewParams =
   | { view: "window"; line?: number }
   | { view: "page"; revision: string; line: number }
-  | { view: "raw"; revision: string | number | undefined; line: number; offset?: number }
+  | {
+      view: "raw";
+      revision: string | number | undefined;
+      line: number;
+      offset?: number;
+    }
   | { view: "download"; revision: string | number | undefined; line: number }
   | { view: "search"; revision: string; q: string; afterLine?: number }
   | { view: "history"; historyPage?: number; supplementRevision?: string }
-  | { view: "history-search"; q: string; afterIndex?: number; supplementRevision: string };
+  | {
+      view: "history-search";
+      q: string;
+      afterIndex?: number;
+      supplementRevision: string;
+    };
 
 export interface SessionViewResponses {
   window: SessionWindowDto;

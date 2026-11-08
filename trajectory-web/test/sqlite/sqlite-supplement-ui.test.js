@@ -53,6 +53,18 @@ test("SQLite 说明及轮次独立于共享历史时间线，说明完整且原�
     });
     const stateRows = Array.from({ length: 60 }, (_, index) => ({
       id: `thread-${index}`,
+      rollout_path: "synthetic/rollout.jsonl",
+      source: "cli",
+      model_provider: "synthetic-provider",
+      cwd: "/synthetic/project",
+      title: "合成标题",
+      tokens_used: 0,
+      git_branch: "main",
+      git_origin_url: null,
+      cli_version: "synthetic-version",
+      model: "synthetic-model",
+      reasoning_effort: "high",
+      history_mode: "enabled",
       extra: longText,
       ...(index < 3
         ? {
@@ -105,6 +117,17 @@ test("SQLite 说明及轮次独立于共享历史时间线，说明完整且原�
           {
             table: "thread_turns",
             rows: [{ turn_id: "synthetic-turn", extra: longText }],
+            turnMessages: [
+              {
+                firstUserItem: itemRows[0],
+                finalAgentItem: {
+                  item_json: JSON.stringify({
+                    type: "agentMessage",
+                    text: "**最终回复**",
+                  }),
+                },
+              },
+            ],
           },
           {
             table: "thread_items",
@@ -147,22 +170,63 @@ test("SQLite 说明及轮次独立于共享历史时间线，说明完整且原�
       ["state_5.sqlite", "goals_1.sqlite", "轮次记录"],
     );
     assert.equal(info.querySelectorAll(".sqlite-session-info-row").length, 62);
-    assert.match(info.textContent, /synthetic-turn/);
+    assert.equal(info.textContent.includes("synthetic-turn"), false);
+    assert.match(
+      info.querySelector(".sqlite-turn-messages").textContent,
+      /用户正文.*最终回复/s,
+    );
+    assert.equal(info.querySelector(".sqlite-turn-messages img"), null);
+    const finalMessage = info.querySelector(".sqlite-turn-final-message");
+    assert.equal(finalMessage.getAttribute("role"), "region");
+    assert.equal(finalMessage.getAttribute("aria-label"), "最终助手消息");
+    assert.equal(finalMessage.tabIndex, 0);
+    assert.equal(info.querySelectorAll(".sqlite-turn-final-message").length, 1);
+    assert.equal(
+      info
+        .querySelector(".sqlite-turn-messages")
+        .textContent.includes("说明末尾"),
+      false,
+    );
     assert.equal(history.textContent.includes("synthetic-turn"), false);
     const policyValues = [...info.querySelectorAll("dt")]
       .filter((node) => node.textContent === "sandbox_policy")
       .map((node) => node.nextElementSibling.textContent);
-    assert.equal(policyValues[0], "workspace-write（详细配置已省略）");
-    assert.match(policyValues[1], /^旧格式 😀+…（已省略）$/u);
-    assert.equal(policyValues[2], "null");
-    assert.equal(policyValues[3], sandbox);
+    assert.deepEqual(policyValues, [sandbox]);
+    const stateInfo = info.querySelector(".sqlite-source");
+    assert.deepEqual(
+      [
+        ...stateInfo
+          .querySelector(".sqlite-session-info-row")
+          .querySelectorAll("dt"),
+      ].map((node) => node.textContent),
+      [
+        "id",
+        "rollout_path",
+        "source",
+        "model_provider",
+        "cwd",
+        "title",
+        "tokens_used",
+        "git_branch",
+        "git_origin_url",
+        "cli_version",
+        "model",
+        "reasoning_effort",
+        "history_mode",
+      ],
+    );
+    assert.equal(stateInfo.textContent.includes("说明末尾"), false);
+    assert.equal(stateInfo.querySelectorAll("dt").length, 60 * 13);
     assert.ok(
       [...info.querySelectorAll("dd")].some(
         (node) => node.textContent === longText,
       ),
     );
     assert.equal(info.querySelector("button, input, .event-card"), null);
-    assert.equal(info.querySelector("details[open], pre"), null);
+    assert.equal(
+      info.querySelector("details[open], .sqlite-session-info-raw pre"),
+      null,
+    );
     for (const [index, row] of [
       [0, stateRows[0]],
       [60, goal],
