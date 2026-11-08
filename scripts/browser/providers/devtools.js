@@ -268,9 +268,10 @@ const DEVTOOLS_PAGE_SCRIPT = `async () => {
   const jsonl = {
     visible: Boolean(jsonlPanel && !jsonlPanel.hidden),
     hasBody: Boolean(jsonlPanel?.textContent.includes(jsonlBody)),
+      hasBaseInstructions: Boolean(jsonlPanel?.textContent.includes("合成基础指令正文") && jsonlPanel?.textContent.includes("合成基础指令末尾")),
     panelId: jsonlPanel?.id,
   };
-  if (!jsonl.visible || !jsonl.hasBody) {
+  if (!jsonl.visible || !jsonl.hasBody || !jsonl.hasBaseInstructions) {
     throw new Error('JSONL body was not rendered in the visible JSONL panel');
   }
 
