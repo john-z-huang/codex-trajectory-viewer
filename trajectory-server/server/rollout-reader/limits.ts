@@ -1,0 +1,33 @@
+export const ROLLOUT_PAGE_SIZE = 32;
+
+export const ROLLOUT_MAX_LINE_BYTES = 64 * 1024;
+
+export const ROLLOUT_MAX_RAW_CHUNK_BYTES = 16 * 1024;
+
+export const ROLLOUT_INDEX_CACHE_MAX_FILES = 16;
+
+export const ROLLOUT_INDEX_CACHE_MAX_LOGICAL_BYTES = 8 * 1024 * 1024;
+
+export const READ_CHUNK_BYTES = 64 * 1024;
+
+export const INITIAL_CHECKPOINT_STRIDE = 128;
+
+export const MAX_CHECKPOINTS_PER_FILE = 4_096;
+
+export const MAX_CACHED_LINE_SPANS = 4_096;
+
+export const MAX_ACTIVITY_COUNT = 2_048;
+
+export const MAX_ACTIVITY_LOGICAL_BYTES = 1024 * 1024;
+
+export const CHECKPOINT_LOGICAL_BYTES = 24;
+
+export const LINE_SPAN_LOGICAL_BYTES = 32;
+
+export const ACTIVITY_OBJECT_LOGICAL_BYTES = 64;
+
+export const MAX_BUILD_CONCURRENCY = 2;
+
+export const MAX_BUILD_WAITERS = 16;
+
+export const MAX_FILE_SIZE = BigInt(Number.MAX_SAFE_INTEGER);

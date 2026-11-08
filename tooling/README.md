@@ -22,4 +22,8 @@
 
 `eslint.config.js` 使用 flat config、JavaScript recommended 与 TypeScript recommended 规则，区分浏览器源码和 Node 环境，并限制绕过类型检查的注释。ESLint 不替代各包独立 TypeScript 配置。`prettier.config.js` 定义统一格式；没有把历史格式差异作为运行行为测试。
 
+已整理的 `trajectory-server/server/logger.ts`、`rollout-reader.ts`、`log-server/server/log-reader.ts` 及各自的同名功能目录另启用 TS/JS 规范的规模规则：文件最多 300 行、函数最多 50 行（均排除空行和纯注释），圈复杂度最多 10、控制流与回调嵌套最多 3 层、参数通常最多 3 个、函数语句最多 15 条，并禁止嵌套三元表达式。认知复杂度仍需人工核对状态变化、资源所有权及跨文件跳转；这些自动指标不代表全仓历史代码已达标。
+
+为保持公开接口，rollout 入口的 `readPage`、`readRawChunk`、`search`、`streamLine` 保留原有 4～5 个位置参数；日志读取入口的 `readLogPage` 和 `openLogDownload` 保留 4 个位置参数。只有这两个兼容入口使用相应参数上限，内部新模块仍以 3 个为上限。rollout 原测试按物理行读取、索引预算、版本快照、HTTP 分为四个文件，原有长 HTTP 集成场景保留完整断言，以便继续核对多个读取入口的同源版本和只读行为。
+
 检查不符合规则或执行失败时返回非零；`lint:fix` 后仍需处理无法自动修复的问题。`check` 只聚合静态规则和默认范围格式检查，不包含 `typecheck`、业务测试、浏览器验收或生产构建，相关验收仍按根 README 执行。

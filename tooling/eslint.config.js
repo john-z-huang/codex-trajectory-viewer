@@ -43,4 +43,41 @@ export default defineConfig([
       ],
     },
   },
+  {
+    // 按已治理的业务模块启用规模约束，存量模块继续渐进整理。
+    files: [
+      "trajectory-server/server/logger.ts",
+      "trajectory-server/server/logger/**/*.ts",
+      "trajectory-server/server/rollout-reader.ts",
+      "trajectory-server/server/rollout-reader/**/*.ts",
+      "log-server/server/log-reader.ts",
+      "log-server/server/log-reader/**/*.ts",
+    ],
+    rules: {
+      "max-lines": [
+        "error",
+        { max: 300, skipBlankLines: true, skipComments: true },
+      ],
+      "max-lines-per-function": [
+        "error",
+        { max: 50, skipBlankLines: true, skipComments: true },
+      ],
+      complexity: ["error", 10],
+      "max-depth": ["error", 3],
+      "max-params": ["error", 3],
+      "max-statements": ["error", 15],
+      "max-nested-callbacks": ["error", 3],
+      "no-nested-ternary": "error",
+    },
+  },
+  {
+    // 四个旧公共方法保留位置参数契约；内部模块仍使用三参数上限。
+    files: ["trajectory-server/server/rollout-reader.ts"],
+    rules: { "max-params": ["error", 5] },
+  },
+  {
+    // readLogPage/openLogDownload 保留既有四参数签名。
+    files: ["log-server/server/log-reader.ts"],
+    rules: { "max-params": ["error", 4] },
+  },
 ]);

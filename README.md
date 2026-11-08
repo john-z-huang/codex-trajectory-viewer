@@ -226,6 +226,10 @@ trajectory-server/
   server/                      会话/SQLite API、只读快照、静态托管与日志
     analysis/                  MCP 数据入口及会话、rollout、SQLite、分类子能力
     analysis/sqlite-view.ts    HTTP 参数到 SQLite 公共能力的协调适配
+    logger.ts                  日志公共接口及文件接收器组合
+    logger/                    事件白名单、脱敏、浏览器接纳、队列与文件轮转
+    rollout-reader.ts          JSONL 读取公共接口，保留既有位置参数
+    rollout-reader/            物理行、索引预算、快照校验、搜索与原文读取
   test/                        服务端合成测试
   tsconfig.server.json         NodeNext 服务端独立配置
   server-dist/                 Node ESM 编译产物（忽略）
@@ -242,6 +246,8 @@ trajectory-mcp/
   dist/                        Node ESM 编译产物（忽略）
 tooling/                       独立 ESLint/Prettier 依赖、锁文件与配置
 log-server/                    独立只读日志 API
+  server/log-reader.ts         日志读取公共接口与快照协调
+  server/log-reader/           安全发现、文件身份、签名版本和有界行扫描
 log-web/                       独立日志 Web、生产静态宿主与固定代理
 integration-tests/             跨包代理、下载和子代理身份回归
 scripts/                       双 CLI、开发协调器及类型/隔离验证
