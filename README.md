@@ -235,6 +235,8 @@ trajectory-server/
     logger/                    事件白名单、脱敏、浏览器接纳、队列与文件轮转
     rollout-reader.ts          JSONL 读取公共接口，保留既有位置参数
     rollout-reader/            物理行、索引预算、快照校验、搜索与原文读取
+    sqlite-reader.ts           SQLite 补充读取兼容入口，保留既有位置参数
+    sqlite-reader/             表结构与会话关联、事务内分页/搜索、版本及摘要
   test/                        服务端合成测试
   tsconfig.server.json         NodeNext 服务端独立配置
   server-dist/                 Node ESM 编译产物（忽略）

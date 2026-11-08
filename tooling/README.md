@@ -28,4 +28,6 @@
 
 前端 `Timeline.tsx`、`TimelineEventCard.tsx` 和 `components/timeline/` 适用同一组规模规则。时间线组合层依赖阅读状态、虚拟窗口、导航焦点、正文分段、复制和原文读取能力；`navigation/` 和 `raw/` 分别维护自己的异步生命周期。两个原入口保留组件及原有类型导出。仅 `model.ts` 和 `useTimelineReading.ts` 为既有 `onToggleCollapse(line, collapsed, body, eventId)` 回调保留四参数契约，其余函数仍以三参数为上限。类型、正文游标和 DOM 属性沿用既有投影边界，CSS 与请求调度入口不变。
 
+`trajectory-server/server/sqlite-reader.ts` 与 `sqlite-reader/` 同样适用规模规则。兼容入口的四个函数保留原有 5～8 个位置参数，内部模块仍以三参数为上限。表结构适配、会话关联、分页/搜索和逐行指纹由同一个私有只读连接与事务协调；版本签名密钥仅由一个模块持有，快照捕获与清理继续使用既有 `withSQLiteSnapshot`。
+
 检查不符合规则或执行失败时返回非零；`lint:fix` 后仍需处理无法自动修复的问题。`check` 只聚合静态规则和默认范围格式检查，不包含 `typecheck`、业务测试、浏览器验收或生产构建，相关验收仍按根 README 执行。

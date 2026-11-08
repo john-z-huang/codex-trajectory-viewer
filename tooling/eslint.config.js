@@ -50,6 +50,8 @@ export default defineConfig([
       "trajectory-server/server/logger/**/*.ts",
       "trajectory-server/server/rollout-reader.ts",
       "trajectory-server/server/rollout-reader/**/*.ts",
+      "trajectory-server/server/sqlite-reader.ts",
+      "trajectory-server/server/sqlite-reader/**/*.ts",
       "log-server/server/log-reader.ts",
       "log-server/server/log-reader/**/*.ts",
       "trajectory-web/src/components/Timeline.tsx",
@@ -77,6 +79,11 @@ export default defineConfig([
     // 四个旧公共方法保留位置参数契约；内部模块仍使用三参数上限。
     files: ["trajectory-server/server/rollout-reader.ts"],
     rules: { "max-params": ["error", 5] },
+  },
+  {
+    // 四个 SQLite 兼容入口保留原有位置参数；内部读取使用请求对象。
+    files: ["trajectory-server/server/sqlite-reader.ts"],
+    rules: { "max-params": ["error", 8] },
   },
   {
     // readLogPage/openLogDownload 保留既有四参数签名。
