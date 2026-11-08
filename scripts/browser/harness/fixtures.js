@@ -142,11 +142,11 @@ async function createStateDatabase(sqliteHome, sessions) {
 async function createHistoryDatabase(sqliteHome, session) {
   await createDatabase(
     path.join(sqliteHome, "thread_history_1.sqlite"),
-    "CREATE TABLE thread_turns (thread_id TEXT, turn_id TEXT, rollout_ordinal INTEGER, summary TEXT);" +
-      "CREATE TABLE thread_items (thread_id TEXT, turn_id TEXT, rollout_ordinal INTEGER, item_type TEXT, item_json TEXT, content TEXT);",
+    "CREATE TABLE thread_turns (thread_id TEXT, turn_id TEXT, rollout_ordinal INTEGER, summary TEXT, first_user_item_id TEXT, final_agent_item_id TEXT);" +
+      "CREATE TABLE thread_items (thread_id TEXT, turn_id TEXT, rollout_ordinal INTEGER, item_type TEXT, item_json TEXT, content TEXT, item_id TEXT);",
     [
       {
-        sql: "INSERT INTO thread_turns (thread_id, turn_id, rollout_ordinal, summary) VALUES (?, ?, ?, ?)",
+        sql: "INSERT INTO thread_turns (thread_id, turn_id, rollout_ordinal, summary, first_user_item_id, final_agent_item_id) VALUES (?, ?, ?, ?, 'user-1', 'agent-1')",
         values: [
           session.id,
           "synthetic-turn-1",
@@ -155,14 +155,30 @@ async function createHistoryDatabase(sqliteHome, session) {
         ],
       },
       {
-        sql: "INSERT INTO thread_items (thread_id, turn_id, rollout_ordinal, item_type, item_json, content) VALUES (?, ?, ?, ?, ?, ?)",
+        sql: "INSERT INTO thread_items (thread_id, turn_id, rollout_ordinal, item_type, item_json, content, item_id) VALUES (?, ?, ?, ?, ?, ?, 'agent-1')",
         values: [
           session.id,
           "synthetic-turn-1",
           1,
           "assistant_message",
-          JSON.stringify({ type: "assistant_message", text: SQLITE_BODY }),
+          JSON.stringify({
+            type: "agentMessage",
+            text:
+              "最终消息正文\n\n" +
+              "长回复段落。\n\n".repeat(100) +
+              "最终消息末尾",
+          }),
           SQLITE_BODY,
+        ],
+      },
+      {
+        sql: "INSERT INTO thread_items (thread_id, turn_id, rollout_ordinal, item_id, item_json) VALUES (?, 'synthetic-turn-1', 0, 'user-1', ?)",
+        values: [
+          session.id,
+          JSON.stringify({
+            type: "userMessage",
+            content: [{ type: "text", text: "首条消息正文" }],
+          }),
         ],
       },
     ],

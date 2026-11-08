@@ -298,14 +298,23 @@ const DEVTOOLS_PAGE_SCRIPT = `async () => {
 
   const panel = document.querySelector('.session-tab-panel:not([hidden])');
   const visibleSqlite = panel.querySelector('.session-source-panel:not([hidden])');
-  const sqlite = {
+  const threadFields = [...(visibleSqlite?.querySelector('.sqlite-source .sqlite-session-info-row')?.querySelectorAll('dt') ?? [])].map(node => node.textContent);
+    const selectedThreadFields = JSON.stringify(threadFields) === JSON.stringify(['id', 'source', 'cwd', 'title', 'tokens_used', 'model']);
+    const finalMessage = visibleSqlite?.querySelector('.sqlite-turn-final-message');
+    const boundedFinalMessage = Boolean(finalMessage && finalMessage.clientHeight > 0 && finalMessage.clientHeight <= 320 && finalMessage.scrollHeight > finalMessage.clientHeight && getComputedStyle(finalMessage).overflowY === 'auto' && finalMessage.textContent.includes('最终消息末尾'));
+    if (finalMessage) finalMessage.scrollTop = 100;
+    const scrollsFinalMessage = Boolean(finalMessage && finalMessage.scrollTop > 0);
+    const sqlite = {
+    boundedFinalMessage, scrollsFinalMessage, selectedThreadFields,
     visible: Boolean(visibleSqlite && !visibleSqlite.hidden),
     jsonlHidden: panel.querySelector('.session-source-tab[aria-controls$="-panel-jsonl"]')?.getAttribute('aria-selected') === 'false',
     hasSection: Boolean(visibleSqlite.querySelector('.sqlite-section')),
     hasSource: visibleSqlite.textContent.includes('state_5.sqlite'),
-    hasHeading: visibleSqlite.textContent.includes('会话说明与轮次记录'),
+    hasHeading: visibleSqlite?.textContent.includes('会话说明与轮次记录') ?? false,
+      hasTurnMessages: visibleSqlite?.querySelector('.sqlite-turn-messages')?.textContent.includes('首条消息正文') && visibleSqlite?.querySelector('.sqlite-turn-messages')?.textContent.includes('最终消息正文'),
+      hidesRawTurn: !visibleSqlite?.querySelector('.sqlite-turn-messages')?.textContent.includes('Synthetic browser smoke turn'),
   };
-  if (!sqlite.visible || !sqlite.jsonlHidden || !sqlite.hasSection || !sqlite.hasSource || !sqlite.hasHeading) {
+  if (!sqlite.visible || !sqlite.jsonlHidden || !sqlite.hasSection || !sqlite.hasSource || !sqlite.hasHeading || !sqlite.hasTurnMessages || !sqlite.hidesRawTurn || !sqlite.boundedFinalMessage || !sqlite.scrollsFinalMessage || !sqlite.selectedThreadFields) {
     throw new Error('SQLite source tab did not render as the visible panel: ' + JSON.stringify(sqlite));
   }
 
