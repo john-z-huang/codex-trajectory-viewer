@@ -45,7 +45,7 @@ test("SessionSearch 搜索项目与会话、打开选中项、刷新并在 sessi
       appType: "custom",
       logLevel: "error",
     });
-    const { SessionSearch } = await vite.ssrLoadModule("/src/components/SessionSearch.tsx");
+    const { SessionSearch } = await vite.ssrLoadModule("/src/components/sidebar/index.ts");
     const host = window.document.createElement("div");
     window.document.body.append(host);
     root = createRoot(host);

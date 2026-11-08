@@ -28,7 +28,7 @@ test("两来源按各自类型筛选，保持独立选择、物理分页、稳�
       configFile: new URL("../vite.config.js", import.meta.url).pathname,
       server: { middlewareMode: true, hmr: false }, appType: "custom", logLevel: "error",
     });
-    const { SessionDetail } = await vite.ssrLoadModule("/src/components/SessionDetail.tsx");
+    const { SessionDetail } = await vite.ssrLoadModule("/src/components/session-detail/index.ts");
     const host = window.document.createElement("section");
     host.className = "session-tab-panel";
     Object.defineProperty(host, "clientHeight", { configurable: true, value: 20000 });

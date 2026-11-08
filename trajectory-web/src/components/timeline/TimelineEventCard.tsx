@@ -2,7 +2,7 @@ import { memo } from "react";
 import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { formatDate } from "../../lib/formatters.ts";
-import { ConversationControls } from "../ConversationControls.tsx";
+import { ConversationControls } from "../conversation/index.ts";
 import { EventContent } from "./EventContent.tsx";
 import { RawContent } from "./raw/RawContent.tsx";
 import { useCardCopy } from "./useCardCopy.ts";

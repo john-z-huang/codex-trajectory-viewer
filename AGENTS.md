@@ -26,14 +26,27 @@ trajectory-web/src/
   main.tsx                     浏览器入口与根组件挂载
   components/
     SessionViewer.tsx          会话数据、刷新、标签状态与页面组合
-    SessionSidebar.tsx         侧栏外壳、品牌和本机读取提示
-    SessionSearch.tsx          会话搜索状态、项目分组、虚拟列表和键盘导航
-    SessionWorkspace.tsx       工作区、会话标签和持续挂载的标签面板
-    SessionPanel.tsx            单个标签的详情加载状态与详情视图连接
-    SessionDetail.tsx           会话元数据、子代理、时间线和 SQLite 补充区
-    Timeline.tsx                Rollout 时间线展示
-    SqliteSupplement.tsx        SQLite 来源状态、表格和历史分页控件
     MarkdownContent.tsx         Markdown 安全渲染
+    sidebar/                   侧栏外壳、会话搜索、项目分组、虚拟列表和键盘导航
+      SessionSidebar.tsx
+      SessionSearch.tsx
+    workspace/                 工作区、会话标签、持续挂载面板与详情加载连接
+      SessionWorkspace.tsx
+      SessionPanel.tsx
+    session-detail/            会话元数据、子代理与 JSONL/SQLite 来源切换
+      SessionDetail.tsx
+      SessionSourceTabs.tsx
+    sqlite/                    SQLite 来源状态、会话说明和历史展示
+      SqliteSupplement.tsx
+      SqliteSessionInfo.tsx
+    conversation/              对话操作控件与类型筛选
+      ConversationControls.tsx
+      ConversationTypeFilter.tsx
+    timeline/                  时间线、对象卡片、阅读状态、正文和原文能力
+      Timeline.tsx
+      TimelineEventCard.tsx
+      navigation/              查找、分页、键盘导航及焦点恢复
+      raw/                     原文片段、下载预检和 SQLite 本地原文
   hooks/
     useSessionDetail.ts         会话详情读取与 SQLite 历史分页状态
   lib/
@@ -67,7 +80,7 @@ integration-tests/test/        跨包回归（独立测试 package）
 scripts/test/                  根编排脚本回归，非业务测试
 ```
 
-- 新增或修改 UI 时优先放入对应组件；跨组件的详情/分页状态放在 hook，纯数据处理放在 `trajectory-web/src/lib/`。
+- 新增或修改 UI 时优先放入 `components/` 中对应功能目录；跨功能引用通过该目录的 `index.ts`，目录内部直接引用实现文件，避免通过自身入口形成循环依赖。根目录保留页面组合和通用 Markdown 渲染。跨组件的详情/分页状态放在 hook，纯数据处理放在 `trajectory-web/src/lib/`。
 - `trajectory-server/server/index.ts` 负责依赖组合和本地服务启动；路由数据处理、rollout 发现与静态文件服务分别维护在独立模块中。保持 `createAppServer`、`discoverSessions` 的现有导出。
 - CSS 从 `trajectory-web/src/style.css` 统一导入。拆分或调整导入时须保留既有选择器、声明与级联结果。
 

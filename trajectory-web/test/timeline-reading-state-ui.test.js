@@ -104,7 +104,7 @@ test("时间线按物理行恢复分页阅读状态，修订时只清原文偏�
       appType: "custom",
       logLevel: "error",
     });
-    const { Timeline } = await vite.ssrLoadModule("/src/components/Timeline.tsx");
+    const { Timeline } = await vite.ssrLoadModule("/src/components/timeline/index.ts");
     const host = window.document.createElement("div");
     host.innerHTML = '<section class="session-tab-panel" id="primary"></section><section class="session-tab-panel" id="secondary"></section>';
     window.document.body.append(host);

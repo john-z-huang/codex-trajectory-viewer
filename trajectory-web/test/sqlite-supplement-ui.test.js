@@ -16,7 +16,7 @@ test("SQLite 说明及轮次独立于共享历史时间线，说明完整且原�
   let root;
   try {
     vite = await createServer({ configFile: new URL("../vite.config.js", import.meta.url).pathname, server: { middlewareMode: true, hmr: false }, appType: "custom", logLevel: "error" });
-    const { SqliteSupplement } = await vite.ssrLoadModule("/src/components/SqliteSupplement.tsx");
+    const { SqliteSupplement } = await vite.ssrLoadModule("/src/components/sqlite/index.ts");
     const host = window.document.createElement("section");
     host.className = "session-tab-panel";
     Object.defineProperty(host, "clientHeight", { value: 20000 });

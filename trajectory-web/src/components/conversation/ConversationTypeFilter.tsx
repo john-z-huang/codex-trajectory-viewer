@@ -1,6 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState } from "react";
-import { filterLeaves } from "../lib/conversation-types.ts";
-import type { ConversationTypeOption } from "../types/session.ts";
+import { filterLeaves } from "../../lib/conversation-types.ts";
+import type { ConversationTypeOption } from "../../types/session.ts";
 
 export interface ConversationTypeFilterProps {
   options: readonly ConversationTypeOption[];

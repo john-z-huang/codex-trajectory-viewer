@@ -1,9 +1,9 @@
 import { useCallback, useMemo, useState } from "react";
 import { SqliteSessionInfo } from "./SqliteSessionInfo.tsx";
-import { Timeline } from "./Timeline.tsx";
-import { projectSqliteTimelineRow, SQLITE_ITEM_TYPES } from "../lib/sqlite-history.ts";
-import type { HistorySearchDto, SqliteSourceDto, SqliteTableDto } from "../types/api.ts";
-import type { RequestContext } from "../hooks/useSessionDetail.ts";
+import { Timeline } from "../timeline/index.ts";
+import { projectSqliteTimelineRow, SQLITE_ITEM_TYPES } from "../../lib/sqlite-history.ts";
+import type { HistorySearchDto, SqliteSourceDto, SqliteTableDto } from "../../types/api.ts";
+import type { RequestContext } from "../../hooks/useSessionDetail.ts";
 
 export interface SqliteSupplementProps {
   sources?: readonly SqliteSourceDto[] | null;

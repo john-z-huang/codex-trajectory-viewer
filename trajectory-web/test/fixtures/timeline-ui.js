@@ -52,7 +52,7 @@ export async function timelineFixture(t) {
     logLevel: "error",
   });
   const { Timeline } = await resources.vite.ssrLoadModule(
-    "/src/components/Timeline.tsx",
+    "/src/components/timeline/index.ts",
   );
   const panel = window.document.createElement("section");
   panel.className = "session-tab-panel";

@@ -7,17 +7,17 @@ import {
   useState,
 } from "react";
 import type { FocusEvent, KeyboardEvent, ReactNode } from "react";
-import { formatDate } from "../lib/formatters.ts";
-import { groupSessionsByProject } from "../lib/projects.ts";
-import { browserLogger, createLogId } from "../lib/logger.ts";
+import { formatDate } from "../../lib/formatters.ts";
+import { groupSessionsByProject } from "../../lib/projects.ts";
+import { browserLogger, createLogId } from "../../lib/logger.ts";
 import {
   normalizedAgentPath,
   sessionDisplayTitle,
   sessionKindLabel,
-} from "../lib/session-identity.ts";
-import { useVirtualWindow } from "../hooks/useVirtualWindow.ts";
-import type { SessionListItem } from "../types/api.ts";
-import type { ProjectGroup } from "../types/session.ts";
+} from "../../lib/session-identity.ts";
+import { useVirtualWindow } from "../../hooks/useVirtualWindow.ts";
+import type { SessionListItem } from "../../types/api.ts";
+import type { ProjectGroup } from "../../types/session.ts";
 
 export interface SessionSearchProps {
   sessions: readonly SessionListItem[];

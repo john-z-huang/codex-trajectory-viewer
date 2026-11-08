@@ -59,7 +59,7 @@ test("SQLite 共享搜索跨页及回绕，过滤提示、隐藏延后、刷新�
   let vite;
   try {
     vite = await createServer({ configFile: new URL("../vite.config.js", import.meta.url).pathname, server: { middlewareMode: true, hmr: false }, appType: "custom", logLevel: "error" });
-    const { SessionPanel } = await vite.ssrLoadModule("/src/components/SessionPanel.tsx");
+    const { SessionPanel } = await vite.ssrLoadModule("/src/components/workspace/index.ts");
     const host = window.document.createElement("section"); host.className = "session-tab-panel";
     Object.defineProperty(host, "clientHeight", { value: 20000 });
     host.getBoundingClientRect = () => ({ top: 0, bottom: 20000, height: 20000 }); host.scrollTo = () => {};

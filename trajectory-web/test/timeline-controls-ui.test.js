@@ -102,7 +102,7 @@ test("JSONL 对象卡片独立收起、定位首末对象，并只在可见活�
       appType: "custom",
       logLevel: "error",
     });
-    const { Timeline } = await vite.ssrLoadModule("/src/components/Timeline.tsx");
+    const { Timeline } = await vite.ssrLoadModule("/src/components/timeline/index.ts");
     const host = window.document.createElement("div");
     host.innerHTML = '<section class="session-tab-panel"></section>';
     window.document.body.append(host);

@@ -26,7 +26,7 @@
 
 为保持公开接口，rollout 入口的 `readPage`、`readRawChunk`、`search`、`streamLine` 保留原有 4～5 个位置参数；日志读取入口的 `readLogPage` 和 `openLogDownload` 保留 4 个位置参数。只有这两个兼容入口使用相应参数上限，内部新模块仍以 3 个为上限。rollout 原测试按物理行读取、索引预算、版本快照、HTTP 分为四个文件，原有长 HTTP 集成场景保留完整断言，以便继续核对多个读取入口的同源版本和只读行为。
 
-前端 `Timeline.tsx`、`TimelineEventCard.tsx` 和 `components/timeline/` 适用同一组规模规则。时间线组合层依赖阅读状态、虚拟窗口、导航焦点、正文分段、复制和原文读取能力；`navigation/` 和 `raw/` 分别维护自己的异步生命周期。两个原入口保留组件及原有类型导出。仅 `model.ts` 和 `useTimelineReading.ts` 为既有 `onToggleCollapse(line, collapsed, body, eventId)` 回调保留四参数契约，其余函数仍以三参数为上限。类型、正文游标和 DOM 属性沿用既有投影边界，CSS 与请求调度入口不变。
+前端 `components/timeline/` 适用同一组规模规则，`index.ts` 集中导出 `Timeline`、`TimelineEventCard` 及原有公开类型。时间线组合层依赖阅读状态、虚拟窗口、导航焦点、正文分段、复制和原文读取能力；`navigation/` 和 `raw/` 分别维护自己的异步生命周期。仅 `model.ts` 和 `useTimelineReading.ts` 为既有 `onToggleCollapse(line, collapsed, body, eventId)` 回调保留四参数契约，其余函数仍以三参数为上限。类型、正文游标和 DOM 属性沿用既有投影边界，CSS 与请求调度入口不变。
 
 `trajectory-server/server/sqlite-reader.ts` 与 `sqlite-reader/` 同样适用规模规则。兼容入口的四个函数保留原有 5～8 个位置参数，内部模块仍以三参数为上限。表结构适配、会话关联、分页/搜索和逐行指纹由同一个私有只读连接与事务协调；版本签名密钥仅由一个模块持有，快照捕获与清理继续使用既有 `withSQLiteSnapshot`。
 

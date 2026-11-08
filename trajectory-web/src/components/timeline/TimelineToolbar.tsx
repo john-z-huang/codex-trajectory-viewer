@@ -1,5 +1,5 @@
 import { useId } from "react";
-import { ConversationTypeFilter } from "../ConversationTypeFilter.tsx";
+import { ConversationTypeFilter } from "../conversation/index.ts";
 import type { TimelineToolbarProps } from "./model.ts";
 
 function ToolbarHeading({ props }: { props: TimelineToolbarProps }) {

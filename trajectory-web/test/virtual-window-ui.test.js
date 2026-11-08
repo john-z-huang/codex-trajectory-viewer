@@ -176,8 +176,8 @@ test("timeline and sidebar virtual windows bound rows, retain reading state, sea
       logLevel: "error",
     });
     const [{ Timeline }, { SessionSidebar }] = await Promise.all([
-      vite.ssrLoadModule("/src/components/Timeline.tsx"),
-      vite.ssrLoadModule("/src/components/SessionSidebar.tsx"),
+      vite.ssrLoadModule("/src/components/timeline/index.ts"),
+      vite.ssrLoadModule("/src/components/sidebar/index.ts"),
     ]);
     largeRoot = createRoot(panelLarge);
     smallRoot = createRoot(panelSmall);

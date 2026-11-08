@@ -94,7 +94,7 @@ test("后台 raw/copy 保持低优先级，标签激活后提升排队任务；r
       appType: "custom",
       logLevel: "error",
     });
-    const { Timeline } = await vite.ssrLoadModule("/src/components/Timeline.tsx");
+    const { Timeline } = await vite.ssrLoadModule("/src/components/timeline/index.ts");
     const host = window.document.createElement("div");
     for (const id of ["blocker-1", "blocker-2", "raw-a", "raw-b", "copy-c"]) {
       const panel = window.document.createElement("section");

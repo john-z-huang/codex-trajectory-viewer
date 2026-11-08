@@ -45,7 +45,7 @@ test("上下时间线工具栏共享分页状态和导航，底部按钮可翻�
       appType: "custom",
       logLevel: "error",
     });
-    const { Timeline } = await vite.ssrLoadModule("/src/components/Timeline.tsx");
+    const { Timeline } = await vite.ssrLoadModule("/src/components/timeline/index.ts");
     const panel = window.document.createElement("section");
     panel.className = "session-tab-panel";
     window.document.body.append(panel);

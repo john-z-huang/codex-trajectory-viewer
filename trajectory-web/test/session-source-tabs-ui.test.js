@@ -32,7 +32,7 @@ test("会话来源 Tab 默认展示 JSONL、状态独立并保留隐藏面板内
       appType: "custom",
       logLevel: "error",
     });
-    const { SessionSourceTabs } = await vite.ssrLoadModule("/src/components/SessionSourceTabs.tsx");
+    const { SessionSourceTabs } = await vite.ssrLoadModule("/src/components/session-detail/index.ts");
     const host = window.document.createElement("div");
     const scrollPanel = window.document.createElement("div");
     scrollPanel.className = "session-tab-panel";

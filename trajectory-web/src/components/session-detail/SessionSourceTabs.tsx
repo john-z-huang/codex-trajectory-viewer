@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
-import { browserLogger, createLogId } from "../lib/logger.ts";
+import { browserLogger, createLogId } from "../../lib/logger.ts";
 
 type SessionSource = "jsonl" | "sqlite";
 type SourceContent = ReactNode | ((active: boolean) => ReactNode);

@@ -218,11 +218,18 @@ MCP 使用独立的只读 `GET /api/mcp/sessions` 和 `GET /api/mcp/sessions/:se
 package.json                   仅安装、构建、启动与验证编排
 trajectory-web/
   src/                         轨迹 React/TSX、Hooks、纯逻辑、DTO 和 CSS
-    components/Timeline.tsx    时间线兼容入口，保留 TimelineProps
-    components/TimelineEventCard.tsx 对象卡片兼容入口及既有类型导出
-    components/timeline/      按阅读状态、虚拟窗口、导航焦点、正文和复制分责
-      navigation/             查找、分页、键盘导航及焦点恢复
-      raw/                    原文片段、下载预检和 SQLite 本地原文
+    components/               页面组合、通用 Markdown 及按功能分组的组件
+      SessionViewer.tsx       会话数据、刷新、标签状态与页面组合
+      MarkdownContent.tsx     通用安全 Markdown 渲染
+      sidebar/                侧栏外壳、会话搜索、项目分组与键盘导航
+      workspace/              会话标签、持续挂载面板与详情加载连接
+      session-detail/         会话元数据、子代理及 JSONL/SQLite 来源切换
+      sqlite/                 SQLite 会话说明、来源状态与历史展示
+      conversation/           对话卡片控件与类型筛选
+      timeline/               时间线、卡片、阅读状态、虚拟窗口、正文和复制
+        index.ts              Timeline、TimelineEventCard 及既有公开类型
+        navigation/           查找、分页、键盘导航及焦点恢复
+        raw/                  原文片段、下载预检和 SQLite 本地原文
   test/                        Web 单元与界面合成测试
   vite.config.js               Vite 开发与严格同源 API 代理
   tsconfig.client.json         客户端独立类型配置

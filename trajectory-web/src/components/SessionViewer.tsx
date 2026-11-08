@@ -5,8 +5,8 @@ import { normalizeSessionAgents } from "../lib/session-identity.ts";
 import { browserLogger, createLogId } from "../lib/logger.ts";
 import { property } from "../lib/json-fields.ts";
 import { serverDuration } from "../lib/session-view-requests.ts";
-import { SessionSidebar } from "./SessionSidebar.tsx";
-import { SessionWorkspace } from "./SessionWorkspace.tsx";
+import { SessionSidebar } from "./sidebar/index.ts";
+import { SessionWorkspace } from "./workspace/index.ts";
 import type { SessionRequestOutcome } from "../hooks/useSessionDetail.ts";
 import type { SessionListItem, SessionSummaryDto } from "../types/api.ts";
 

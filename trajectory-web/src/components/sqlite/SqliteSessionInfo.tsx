@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { property } from "../lib/json-fields.ts";
-import type { SqliteTableDto } from "../types/api.ts";
+import { property } from "../../lib/json-fields.ts";
+import type { SqliteTableDto } from "../../types/api.ts";
 
 export interface SqliteSessionInfoProps {
   database: string;

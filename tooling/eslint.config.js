@@ -54,8 +54,6 @@ export default defineConfig([
       "trajectory-server/server/sqlite-reader/**/*.ts",
       "log-server/server/log-reader.ts",
       "log-server/server/log-reader/**/*.ts",
-      "trajectory-web/src/components/Timeline.tsx",
-      "trajectory-web/src/components/TimelineEventCard.tsx",
       "trajectory-web/src/components/timeline/**/*.{ts,tsx}",
     ],
     rules: {

@@ -1,6 +1,6 @@
-import { useSessionDetail } from "../hooks/useSessionDetail.ts";
-import type { UseSessionDetailOptions } from "../hooks/useSessionDetail.ts";
-import { SessionDetail } from "./SessionDetail.tsx";
+import { useSessionDetail } from "../../hooks/useSessionDetail.ts";
+import type { UseSessionDetailOptions } from "../../hooks/useSessionDetail.ts";
+import { SessionDetail } from "../session-detail/index.ts";
 
 export interface SessionPanelProps {
   sessionId: string;

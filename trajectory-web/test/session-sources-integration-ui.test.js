@@ -127,7 +127,7 @@ test("SessionPanel 切换 JSONL / SQLite 保留两侧状态，history 翻页不�
       appType: "custom",
       logLevel: "error",
     });
-    const { SessionPanel } = await vite.ssrLoadModule("/src/components/SessionPanel.tsx");
+    const { SessionPanel } = await vite.ssrLoadModule("/src/components/workspace/index.ts");
     const host = window.document.createElement("section");
     host.className = "session-tab-panel";
     Object.defineProperty(host, "clientHeight", { configurable: true, value: 600 });

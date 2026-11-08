@@ -11,7 +11,7 @@ import type {
 import type { RolloutMetadataDto } from "../../types/api.ts";
 import type { ConversationTypeOption } from "../../types/session.ts";
 import type { ScheduledRequest } from "../../lib/detail-request-scheduler.ts";
-import type { ConversationTypeFilter } from "../ConversationTypeFilter.tsx";
+import type { ConversationTypeFilter } from "../conversation/index.ts";
 
 export type RevisionStaleHandler = (
   line: number,

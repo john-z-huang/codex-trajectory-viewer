@@ -27,7 +27,7 @@ test("SQLite 实际复用 JSONL 卡片的分段、完整复制取消、原文、
   const events = [];
   try {
     vite = await createServer({ configFile: new URL("../vite.config.js", import.meta.url).pathname, server: { middlewareMode: true, hmr: false }, appType: "custom", logLevel: "error" });
-    const { SqliteSupplement } = await vite.ssrLoadModule("/src/components/SqliteSupplement.tsx");
+    const { SqliteSupplement } = await vite.ssrLoadModule("/src/components/sqlite/index.ts");
     const { browserLogger } = await vite.ssrLoadModule("/src/lib/logger.ts");
     const previousLog = browserLogger.log;
     browserLogger.log = (event, fields, context) => { events.push({ event, ...fields, ...context }); return false; };

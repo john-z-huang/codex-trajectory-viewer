@@ -1,10 +1,10 @@
 import type { Dispatch, MouseEvent, ReactNode } from "react";
-import { sessionDisplayTitle } from "../lib/session-identity.ts";
+import { sessionDisplayTitle } from "../../lib/session-identity.ts";
 import { SessionPanel } from "./SessionPanel.tsx";
 import type { SessionPanelProps } from "./SessionPanel.tsx";
-import { browserLogger, createLogId } from "../lib/logger.ts";
-import type { SessionListItem } from "../types/api.ts";
-import type { SessionTab, SessionTabsAction, SessionTabsState } from "../types/session.ts";
+import { browserLogger, createLogId } from "../../lib/logger.ts";
+import type { SessionListItem } from "../../types/api.ts";
+import type { SessionTab, SessionTabsAction, SessionTabsState } from "../../types/session.ts";
 
 export interface SessionWorkspaceProps {
   sessions: readonly SessionListItem[];

@@ -1,11 +1,11 @@
 import type { ReactNode } from "react";
-import { agentStatusLabel, formatDate } from "../lib/formatters.ts";
-import { sessionDisplayTitle } from "../lib/session-identity.ts";
+import { agentStatusLabel, formatDate } from "../../lib/formatters.ts";
+import { sessionDisplayTitle } from "../../lib/session-identity.ts";
 import { SessionSourceTabs } from "./SessionSourceTabs.tsx";
-import { SqliteSupplement, type SqliteSupplementProps } from "./SqliteSupplement.tsx";
-import { Timeline, type TimelineProps } from "./Timeline.tsx";
-import type { SessionMetadataDto } from "../types/api.ts";
-import type { TimelineDisplayFields } from "../types/timeline.ts";
+import { SqliteSupplement, type SqliteSupplementProps } from "../sqlite/index.ts";
+import { Timeline, type TimelineProps } from "../timeline/index.ts";
+import type { SessionMetadataDto } from "../../types/api.ts";
+import type { TimelineDisplayFields } from "../../types/timeline.ts";
 
 export interface SessionDetailProps extends
   Pick<TimelineProps, "tabId" | "rollout" | "currentLine" | "pageLoading" | "searchLoading" | "active" | "onNavigateLine" | "onSearch" | "onRevisionStale">,
