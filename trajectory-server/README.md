@@ -31,7 +31,22 @@ Server 默认只监听 `127.0.0.1:4317`，可通过 `PORT` 指定端口。端口
 
 查看器自己的诊断日志使用 `CTV_LOG_ROOT`；未设置时位于 `~/.local/state/codex-trajectory-viewer/logs`。日志目录不得与 Codex 源目录重叠。写锁使用永久的私有协调文件和 SQLite 内存日志模式，进程异常退出后由操作系统释放锁，不按 PID 或过期时间删除锁。旧 `.codex-trajectory-viewer.lock` 原样保留；升级后应重启全部旧版写入进程，再共用日志目录。
 
-本包自动测试只使用临时合成 JSONL、SQLite 和日志，不读取真实用户记录。`test/compiled-loading.test.js` 将编译后的 Server 与共享包复制到独立临时运行目录，确认不需要前端、TypeScript 源码、loader 或 React 即可读取 API。另有不进入默认测试/CI 的 [MCP 手工真实数据验收](../integration-tests/README.md#显式手工-mcp-真实数据验收)，仅在显式授权和目标配置下自建隔离 Server，源数据写入禁令不变。
+本包自动测试只使用临时合成 JSONL、SQLite 和日志，不读取真实用户记录。`test/runtime/compiled-loading.test.js` 将编译后的 Server 与共享包复制到独立临时运行目录，确认不需要前端、TypeScript 源码、loader 或 React 即可读取 API。另有不进入默认测试/CI 的 [MCP 手工真实数据验收](../integration-tests/README.md#显式手工-mcp-真实数据验收)，仅在显式授权和目标配置下自建隔离 Server，源数据写入禁令不变。
+
+## 测试目录
+
+`npm test` 编译 Server 后，通过带引号的 `test/**/*.test.js` 递归发现用例；仅执行 `.test.js` 文件，不把 fixtures 当作测试入口。新增用例应放入对应功能目录，模块专用的合成数据及辅助函数放在该目录的 `fixtures/`。
+
+| 目录                | 覆盖范围                                                            |
+| ------------------- | ------------------------------------------------------------------- |
+| `test/sessions/`    | 会话发现、标题、子代理关联、详情、下载与路由校验                    |
+| `test/rollout/`     | JSONL 读取、索引、扫描、版本及 HTTP 分页边界                        |
+| `test/sqlite/`      | 元数据与历史投影、schema 降级、只读快照及容量边界                   |
+| `test/logger/`      | 日志写入、保留策略、队列、并发与安全边界                            |
+| `test/log-lock/`    | 写锁、跨进程互斥与文件安全                                          |
+| `test/logging-api/` | 日志接收、查询、下载、健康状态与字段校验                            |
+| `test/runtime/`     | 编译产物独立运行、启动与 MCP 宿主                                   |
+| `test/analysis/`    | MCP 只读查询；继续按 sessions、rollout、conversation 和 SQLite 细分 |
 
 真实回归默认读取 live 来源；可选 `--snapshot-sqlite` 仅为测试逐库捕获固定三库到私有临时只读来源，JSONL 仍直接读取原始来源，产品 API 行为不变。捕获成功后整轮复用，缺库 `SKIP`、其他捕获错误 `FAIL` 且不运行 suite；捕获与回归的写权限目录隔离，副本结束清理。报告用 `sourceMode: "frozen_sqlite"` 和逐库捕获状态明确标注，不能作为跨库/JSONL 原子快照或 live 并发测试结果，见 [固定输入说明](../integration-tests/README.md#可选固定-sqlite-输入)。
 
