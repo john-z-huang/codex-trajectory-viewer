@@ -13,7 +13,7 @@ export interface SessionPanelProps {
   onOpenSession(sessionId: string): void;
 }
 
-export function SessionPanel({
+function usePanelState({
   sessionId,
   panelId = sessionId,
   refreshVersion,
@@ -21,70 +21,68 @@ export function SessionPanel({
   active = false,
   onRequestStart,
   onRequestSettled,
-  onOpenSession,
 }: SessionPanelProps) {
-  const {
-    detail,
-    rollout,
-    entries,
-    currentLine,
-    loading,
-    pageLoading,
-    searchLoading,
-    error,
-    historyLoading,
-    historySearchLoading,
-    loadLine,
-    searchNext,
-    loadHistoryPage,
-    searchHistory,
-    recoverStaleRevision,
-    retry,
-  } = useSessionDetail(sessionId, refreshVersion, {
+  const state = useSessionDetail(sessionId, refreshVersion, {
     panelId,
     active,
     operationId,
     onRequestStart,
     onRequestSettled,
   });
-
-  if (!detail) {
-    if (error) {
-      return (
-        <div className="tab-state">
-          <div className="error-banner" role="alert">
-            {error}<button type="button" onClick={retry}>刷新</button>
-          </div>
+  return { state, panelId, active };
+}
+function InitialPanelState({
+  state,
+}: {
+  state: ReturnType<typeof useSessionDetail>;
+}) {
+  if (state.error)
+    return (
+      <div className="tab-state">
+        <div className="error-banner" role="alert">
+          {state.error}
+          <button type="button" onClick={state.retry}>
+            刷新
+          </button>
         </div>
-      );
-    }
-    return <div className="tab-state" role="status">{loading ? "正在读取会话…" : "会话内容不可用"}</div>;
-  }
-
+      </div>
+    );
+  return (
+    <div className="tab-state" role="status">
+      {state.loading ? "正在读取会话…" : "会话内容不可用"}
+    </div>
+  );
+}
+export function SessionPanel(props: SessionPanelProps) {
+  const { state, panelId, active } = usePanelState(props);
+  if (!state.detail) return <InitialPanelState state={state} />;
   return (
     <>
-      {error && (
+      {state.error && (
         <div className="error-banner" role="alert">
-          {error}<button type="button" onClick={retry}>重试</button>
+          {state.error}
+          <button type="button" onClick={state.retry}>
+            重试
+          </button>
         </div>
       )}
       <SessionDetail
-        detail={detail}
+        detail={state.detail}
         tabId={panelId}
-        timeline={entries}
-        rollout={rollout}
-        currentLine={currentLine}
-        pageLoading={pageLoading}
-        searchLoading={searchLoading}
+        timeline={state.entries}
+        rollout={state.rollout}
+        currentLine={state.currentLine}
+        pageLoading={state.pageLoading}
+        searchLoading={state.searchLoading}
         active={active}
-        historyLoading={historyLoading}
-        historySearchLoading={historySearchLoading}
-        onNavigateLine={loadLine}
-        onSearch={searchNext}
-        onRevisionStale={recoverStaleRevision}
-        onLoadHistoryPage={loadHistoryPage}
-        onSearchHistory={searchHistory}
-        onOpenSession={onOpenSession}
+        historyLoading={state.historyLoading}
+        historySearchLoading={state.historySearchLoading}
+        onNavigateLine={state.loadLine}
+        onSearch={state.searchNext}
+        onRevisionStale={state.recoverStaleRevision}
+        onLoadHistoryPage={state.loadHistoryPage}
+        onSearchHistory={state.searchHistory}
+        onOpenSession={props.onOpenSession}
       />
     </>
   );

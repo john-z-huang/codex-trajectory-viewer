@@ -44,23 +44,14 @@ export default defineConfig([
     },
   },
   {
-    // 按已治理的业务模块启用规模约束，存量模块继续渐进整理。
+    // 生产源码统一执行规模与复杂度约束；下方仅保留已确认的公开签名例外。
     files: [
-      "trajectory-server/server/index.ts",
-      "trajectory-server/server/http/**/*.ts",
-      "trajectory-server/server/session-api.ts",
-      "trajectory-server/server/session-api/**/*.ts",
-      "trajectory-server/server/logger.ts",
-      "trajectory-server/server/logger/**/*.ts",
-      "trajectory-server/server/rollout-reader.ts",
-      "trajectory-server/server/rollout-reader/**/*.ts",
-      "trajectory-server/server/sqlite-reader.ts",
-      "trajectory-server/server/sqlite-reader/**/*.ts",
-      "log-server/server/log-reader.ts",
-      "log-server/server/log-reader/**/*.ts",
-      "trajectory-web/src/components/timeline/**/*.{ts,tsx}",
-      "trajectory-web/src/lib/logger.ts",
-      "trajectory-web/src/lib/logger/**/*.ts",
+      "trajectory-server/server/**/*.ts",
+      "trajectory-web/src/**/*.{ts,tsx}",
+      "log-server/server/**/*.ts",
+      "log-web/src/**/*.{ts,tsx}",
+      "trajectory-mcp/src/**/*.ts",
+      "shared/*.ts",
     ],
     rules: {
       "max-lines": [
@@ -77,7 +68,25 @@ export default defineConfig([
       "max-statements": ["error", 15],
       "max-nested-callbacks": ["error", 3],
       "no-nested-ternary": "error",
+      "no-self-compare": "error",
     },
+  },
+  {
+    // 保留详情完成回调的既有四参数公开契约，内部操作使用请求对象。
+    files: [
+      "trajectory-web/src/hooks/session-detail/model.ts",
+      "trajectory-web/src/components/session-refresh/callbacks.ts",
+    ],
+    rules: { "max-params": ["error", 4] },
+  },
+  {
+    // MCP 客户端及错误构造函数保留既有调用签名，避免破坏跨包公开契约。
+    files: ["trajectory-mcp/src/trajectory/api-client.ts"],
+    rules: { "max-params": ["error", 8] },
+  },
+  {
+    files: ["trajectory-mcp/src/shared/errors.ts"],
+    rules: { "max-params": ["error", 4] },
   },
   {
     // 四个旧公共方法保留位置参数契约；内部模块仍使用三参数上限。

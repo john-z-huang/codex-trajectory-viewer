@@ -141,11 +141,27 @@ async function prepareNodeWatchTarget(workspace) {
 }
 
 async function assertServerUsesSharedPackage(serverRoot) {
-  const discovery = await readFile(
-    path.join(serverRoot, "server-dist/session-discovery.js"),
-    "utf8",
+  const distribution = path.join(serverRoot, "server-dist");
+  const pending = [path.join(distribution, "session-discovery.js")];
+  const visited = new Set();
+  // 沿编译后的静态依赖检查包入口，允许发现逻辑在内部模块间调整。
+  while (pending.length) {
+    const file = pending.pop();
+    if (visited.has(file)) continue;
+    visited.add(file);
+    const source = await readFile(file, "utf8");
+    if (/from ["']@codex-trajectory\/rollout-preview["']/.test(source)) return;
+    for (const match of source.matchAll(
+      /\b(?:from\s*|import\s*)["'](\.[^"']+\.js)["']/g,
+    )) {
+      const dependency = path.resolve(path.dirname(file), match[1]);
+      if (dependency.startsWith(distribution + path.sep))
+        pending.push(dependency);
+    }
+  }
+  assert.fail(
+    "Compiled session discovery must import the compiled shared package",
   );
-  assert.match(discovery, /from ["']@codex-trajectory\/rollout-preview["']/);
 }
 
 async function createWatchEntry(workspace, serverRoot) {
