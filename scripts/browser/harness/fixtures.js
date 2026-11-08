@@ -96,6 +96,10 @@ function sessionRolloutRecords(session) {
       type: "session_meta",
       payload: {
         id: session.id,
+        base_instructions: {
+          text: "合成基础指令正文\n\n合成基础指令末尾",
+          provenance: { model: "synthetic-base-provenance" },
+        },
         ...(session.source ? { source: session.source } : {}),
         ...(session.parentThreadId
           ? {

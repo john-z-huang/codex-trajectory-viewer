@@ -178,6 +178,20 @@ function eventMessageView(payload: unknown, type: unknown): RecordView {
   return { kind: "event", title, text: readableFields(payload) };
 }
 
+function sessionMetadataView(payload: unknown): RecordView {
+  const initialMessage = textFrom(property(payload, "initial_user_message"));
+  const instructions = property(property(payload, "base_instructions"), "text");
+  const text = [
+    initialMessage,
+    typeof instructions === "string" && instructions.length > 0
+      ? `基础指令（base_instructions）\n${instructions}`
+      : "",
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+  return { kind: "metadata", title: "会话元数据", text };
+}
+
 export function classify(record: unknown): RecordView {
   if (!isRecord(record)) return primitiveView(record);
   const type = record.type ?? "unknown";
@@ -185,11 +199,7 @@ export function classify(record: unknown): RecordView {
   switch (type) {
     case "session_meta":
     case "session_meta_entry":
-      return {
-        kind: "metadata",
-        title: "会话元数据",
-        text: textFrom(property(payload, "initial_user_message")),
-      };
+      return sessionMetadataView(payload);
     case "response_item":
       return responseItemView(payload);
     case "event_msg":

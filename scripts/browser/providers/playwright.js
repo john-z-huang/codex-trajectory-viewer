@@ -70,10 +70,11 @@ const PLAYWRIGHT_PAGE_SCRIPT = `async page => {
     return {
       visible: Boolean(panel && !panel.hidden),
       hasBody: Boolean(panel?.textContent.includes(body)),
+      hasBaseInstructions: Boolean(panel?.textContent.includes("合成基础指令正文") && panel?.textContent.includes("合成基础指令末尾")),
       panelId: panel?.id,
     };
   }, jsonlBody);
-  if (!jsonl.visible || !jsonl.hasBody) {
+  if (!jsonl.visible || !jsonl.hasBody || !jsonl.hasBaseInstructions) {
     throw new Error('JSONL body was not rendered in the visible JSONL panel');
   }
 
