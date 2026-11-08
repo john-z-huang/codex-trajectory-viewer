@@ -46,6 +46,10 @@ export default defineConfig([
   {
     // 按已治理的业务模块启用规模约束，存量模块继续渐进整理。
     files: [
+      "trajectory-server/server/index.ts",
+      "trajectory-server/server/http/**/*.ts",
+      "trajectory-server/server/session-api.ts",
+      "trajectory-server/server/session-api/**/*.ts",
       "trajectory-server/server/logger.ts",
       "trajectory-server/server/logger/**/*.ts",
       "trajectory-server/server/rollout-reader.ts",
@@ -55,6 +59,8 @@ export default defineConfig([
       "log-server/server/log-reader.ts",
       "log-server/server/log-reader/**/*.ts",
       "trajectory-web/src/components/timeline/**/*.{ts,tsx}",
+      "trajectory-web/src/lib/logger.ts",
+      "trajectory-web/src/lib/logger/**/*.ts",
     ],
     rules: {
       "max-lines": [
