@@ -13,6 +13,8 @@ export const TREE_PAGE_SCRIPT = `async () => {
   const tool = await waitFor(() => [...source.querySelectorAll('[data-tree-kind="tool"] button')].find(node => node.textContent.includes('synthetic_lookup') && node.textContent.includes('SQLite')), 'merged tool');
   tool.click();
   await waitFor(() => source.querySelector('.task-tree-inspector .unified-event[data-source="sqlite"]') && source.querySelector('.task-tree-inspector .unified-event[data-source="jsonl"]'), 'both source evidence');
+  if (!source.querySelector('.task-tree-inspector').textContent.includes('项目完成')) throw new Error('Completed item evidence not merged with tool');
+  if ([...source.querySelectorAll('[data-tree-kind="context"] > button')].some(node => node.textContent.includes('项目完成'))) throw new Error('Completed item remains a separate tree node');
   const child = source.querySelector('[data-tree-thread="synthetic-agent-thread"] > details');
   if (!child || !child.closest('[data-turn-id="synthetic-turn-1"]')) throw new Error('Child task not attached to its turn');
   if (!child.closest('[data-tree-kind="activity"]')) throw new Error('Child task not attached to its delegation activity');

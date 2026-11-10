@@ -2,6 +2,7 @@ import { property } from "../../lib/json-fields.ts";
 import type { UnifiedTreeEvent } from "../unified-timeline/index.ts";
 import type { TaskNode } from "./types.ts";
 import { evidenceGroups, toolNode } from "./tools.ts";
+import { isCompletionEvent } from "./completion-links.ts";
 
 export function eventText(event: UnifiedTreeEvent): string {
   const entry = event.entry;
@@ -29,7 +30,16 @@ const TITLES = {
 } as const;
 
 function messageNode(events: UnifiedTreeEvent[], id: string): TaskNode {
-  const event = events.find((event) => event.source === "jsonl") ?? events[0];
+  const content = events.filter(
+    (event) => eventKind(event) !== "context" && !isCompletionEvent(event),
+  );
+  const event =
+    content.find((event) => event.source === "jsonl") ??
+    content[0] ??
+    events.find(
+      (event) => event.source === "jsonl" && !isCompletionEvent(event),
+    ) ??
+    events[0];
   const kind = eventKind(event);
   return {
     id: `${id}-${events[0].id}`,
