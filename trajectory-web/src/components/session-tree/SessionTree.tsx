@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useState } from "react";
 import type { SessionMetadataDto } from "../../types/api.ts";
 import type { TimelineProps } from "../timeline/index.ts";
-import { UnifiedEvent } from "../unified-timeline/index.ts";
+import { EvidenceEvent } from "../session-evidence/index.ts";
 import { SourceBadges } from "./TreeNodes.tsx";
 import { TreeSession } from "./TreeSession.tsx";
 import type { TreeSelection } from "./types.ts";
@@ -39,7 +39,7 @@ function EvidencePanel({
     <aside className="task-tree-inspector" aria-label="节点证据">
       <EvidenceHeading selection={selection} />
       {events.map((event) => (
-        <UnifiedEvent
+        <EvidenceEvent
           key={event.id}
           event={{
             ...event,

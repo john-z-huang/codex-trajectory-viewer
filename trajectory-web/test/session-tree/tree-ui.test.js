@@ -217,7 +217,7 @@ test("会话树按需读取双来源，展开递归子任务，折叠恢复不�
   await act(async () => request.click());
   assert.ok(
     view.host.querySelector(
-      '.task-tree-inspector .unified-event[data-source="sqlite"]',
+      '.task-tree-inspector .evidence-event[data-source="sqlite"]',
     ),
   );
   await act(async () => {

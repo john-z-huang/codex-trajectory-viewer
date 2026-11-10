@@ -1,13 +1,13 @@
 import type { SessionMetadataDto, SubagentDto } from "../../types/api.ts";
 import type { TimelineProps } from "../timeline/index.ts";
-import type { UnifiedTreeEvent } from "../unified-timeline/index.ts";
+import type { SessionEvidenceEvent } from "../session-evidence/index.ts";
 
 export interface TaskNode {
   id: string;
   kind: "request" | "reasoning" | "tool" | "activity" | "answer" | "context";
   title: string;
   preview: string;
-  events: UnifiedTreeEvent[];
+  events: SessionEvidenceEvent[];
 }
 export interface TaskTurn {
   id: string;
@@ -24,7 +24,7 @@ export interface ChildTask {
   label: string;
   turnKey: string | null;
   nodeId: string | null;
-  events: UnifiedTreeEvent[];
+  events: SessionEvidenceEvent[];
   scope: ChildRunScope;
 }
 export interface ChildRunScope {

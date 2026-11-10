@@ -1,4 +1,4 @@
-import type { EventEvidence, UnifiedEvent, UnifiedGroup } from "./types.ts";
+import type { EventEvidence, EvidenceEvent, EvidenceGroup } from "./types.ts";
 
 function indexBy(events: EventEvidence[], field: "callId" | "itemId") {
   const index = new Map<string, EventEvidence[]>();
@@ -34,7 +34,7 @@ function toolRelations(events: EventEvidence[], warnings: string[]) {
     }
   }
 }
-function compatibleTurns(left: UnifiedEvent, right: UnifiedEvent): boolean {
+function compatibleTurns(left: EvidenceEvent, right: EvidenceEvent): boolean {
   return !left.turnId || !right.turnId || left.turnId === right.turnId;
 }
 function callCandidates(
@@ -71,7 +71,7 @@ export function relateEvents(events: EventEvidence[], warnings: string[]) {
   toolRelations(events, warnings);
   itemRelations(events, warnings);
 }
-function chronological(events: UnifiedEvent[]) {
+function chronological(events: EvidenceEvent[]) {
   // 无有效时间的记录留在其原始位置；只排序有明确时间的槽位。
   const dated = events
     .filter((event) => event.timestamp !== null)
@@ -84,9 +84,9 @@ function chronological(events: UnifiedEvent[]) {
     event.timestamp === null ? event : dated[next++],
   );
 }
-export function orderGroup(group: UnifiedGroup): void {
+export function orderGroup(group: EvidenceGroup): void {
   const byId = new Map(group.events.map((event) => [event.id, event]));
-  const ordered: UnifiedEvent[] = [];
+  const ordered: EvidenceEvent[] = [];
   const visited = new Set<string>();
   for (const event of chronological(group.events)) {
     for (const relation of event.relations) {

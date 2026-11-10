@@ -3,7 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { unifiedRolloutRecords } from "./unified-fixtures.js";
+import { treeEvidenceRecords } from "./tree-evidence-fixtures.js";
 import { subagentHistoryRows } from "./subagent-fixtures.js";
 import { treeSessionFixtures, treeHistoryRows } from "./tree-fixtures.js";
 
@@ -136,7 +136,7 @@ function sessionRolloutRecords(session) {
           : {}),
       },
     },
-    ...unifiedRolloutRecords(session),
+    ...treeEvidenceRecords(session),
     ...(session.treeRecords ?? []),
   ];
 }

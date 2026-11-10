@@ -12,11 +12,11 @@ test("整合事件保留来源、关联锚点及安全 Markdown，原始 JSON �
     logLevel: "error",
   });
   try {
-    const { UnifiedEvent } = await vite.ssrLoadModule(
-      "/src/components/unified-timeline/UnifiedEvent.tsx",
+    const { EvidenceEvent } = await vite.ssrLoadModule(
+      "/src/components/session-evidence/EvidenceEvent.tsx",
     );
     const html = renderToStaticMarkup(
-      React.createElement(UnifiedEvent, {
+      React.createElement(EvidenceEvent, {
         scope: "session-one",
         sessionId: "synthetic-session",
         revision: "revision-one",

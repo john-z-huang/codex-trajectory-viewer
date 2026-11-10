@@ -5,10 +5,10 @@ import type {
   BodyCursor,
   TimelineDisplayFields,
 } from "../../types/timeline.ts";
-import type { UnifiedEvent as UnifiedEventModel } from "./types.ts";
+import type { EvidenceEvent as EvidenceEventModel } from "./types.ts";
 
-interface UnifiedEventProps {
-  event: UnifiedEventModel;
+interface EvidenceEventProps {
+  event: EvidenceEventModel;
   scope: string;
   sessionId: string;
   revision?: string | number;
@@ -21,7 +21,7 @@ function EventOriginal({
   props,
 }: {
   entry: TimelineDisplayFields;
-  props: UnifiedEventProps;
+  props: EvidenceEventProps;
 }) {
   const [open, setOpen] = useState(false);
   const [offsets, setOffsets] = useState([0]);
@@ -55,7 +55,7 @@ function EventBody({
   props,
 }: {
   entry: TimelineDisplayFields;
-  props: UnifiedEventProps;
+  props: EvidenceEventProps;
 }) {
   const [cursor, setCursor] = useState<BodyCursor>({
     pageIndex: 0,
@@ -63,7 +63,7 @@ function EventBody({
     fragmentIndex: 0,
   });
   return (
-    <div className="unified-event-body">
+    <div className="evidence-event-body">
       {entry.warning && <p className="warning">{entry.warning}</p>}
       {!!entry.fields?.length && (
         <dl className="sqlite-history-fields">
@@ -87,10 +87,10 @@ function EventBody({
   );
 }
 
-function EventHeading({ event }: Pick<UnifiedEventProps, "event">) {
+function EventHeading({ event }: Pick<EvidenceEventProps, "event">) {
   return (
     <summary>
-      <span className={`unified-source ${event.source}`}>
+      <span className={`evidence-source ${event.source}`}>
         {event.source === "jsonl" ? "JSONL" : "SQLite"}
       </span>
       <strong>{String(event.entry.title)}</strong>
@@ -104,7 +104,7 @@ function EventHeading({ event }: Pick<UnifiedEventProps, "event">) {
   );
 }
 
-export function UnifiedEvent(props: UnifiedEventProps) {
+export function EvidenceEvent(props: EvidenceEventProps) {
   const { event, scope } = props;
   const entry =
     event.source === "jsonl"
@@ -120,7 +120,7 @@ export function UnifiedEvent(props: UnifiedEventProps) {
   return (
     <article
       id={`${scope}-${event.id}`}
-      className="unified-event"
+      className="evidence-event"
       data-source={event.source}
       tabIndex={-1}
     >
@@ -129,10 +129,10 @@ export function UnifiedEvent(props: UnifiedEventProps) {
         <EventBody entry={entry} props={props} />
       </details>
       {!!event.relations.length && (
-        <nav aria-label="事件关联" className="unified-relations">
+        <nav aria-label="事件关联" className="evidence-relations">
           {event.relations.map((relation) => (
             <a
-              className="unified-relation"
+              className="evidence-relation"
               key={`${relation.targetId}-${relation.label}`}
               href={`#${scope}-${relation.targetId}`}
             >

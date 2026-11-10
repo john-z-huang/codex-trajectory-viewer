@@ -14,7 +14,6 @@ import {
   checksFor,
 } from "../page-checks.js";
 import { JSONL_BODY, TARGET_SESSION_TITLE } from "../harness.js";
-import { UNIFIED_PAGE_SCRIPT } from "../unified-checks.js";
 import { SUBAGENT_PAGE_SCRIPT } from "../subagent-checks.js";
 import { TREE_PAGE_SCRIPT } from "../tree-checks.js";
 
@@ -99,7 +98,7 @@ async function inspectPage(session) {
   await openPage(session);
   const pageId = await identifyPage(session);
   await evaluatePage(session, pageId);
-  await captureUnifiedPage(session, pageId);
+  await captureTreePage(session, pageId);
   const consoleOutput = await readConsole(session, pageId);
   const network = await readNetwork(session, pageId);
   assertNoConsoleErrors(consoleOutput, "Chrome DevTools CLI");
@@ -107,17 +106,17 @@ async function inspectPage(session) {
   return { pageId, network };
 }
 
-async function captureUnifiedPage(session, pageId) {
+async function captureTreePage(session, pageId) {
   if (session.target !== "main") return;
   await runCliStep({
     state: session.state,
     artifactDir: session.artifactDir,
-    step: "devtools-unified-screenshot",
+    step: "devtools-tree-screenshot",
     entry: session.devtoolsEntry,
     args: [
       "take_screenshot",
       String(pageId),
-      "--filePath=" + path.join(session.artifactDir, "unified-timeline.png"),
+      "--filePath=" + path.join(session.artifactDir, "session-tree.png"),
     ],
     env: session.env,
   });
@@ -340,8 +339,7 @@ const DEVTOOLS_PAGE_SCRIPT = `async () => {
   }
 
   const subagents = await (${SUBAGENT_PAGE_SCRIPT})();
-  const unified = await (${UNIFIED_PAGE_SCRIPT})();
   const tree = await (${TREE_PAGE_SCRIPT})();
   const browserLogs = await (${BROWSER_LOG_SCRIPT})();
-  return { smokePassed: true, listTitles, detailTitle: targetTitle, jsonl, sqlite, subagents, unified, tree, api, browserLogs };
+  return { smokePassed: true, listTitles, detailTitle: targetTitle, jsonl, sqlite, subagents, tree, api, browserLogs };
 }`;

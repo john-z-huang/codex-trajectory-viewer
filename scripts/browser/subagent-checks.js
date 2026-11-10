@@ -23,21 +23,18 @@ const ACTIVITY_READABILITY_SCRIPT = `(source, card) => {
 }`;
 
 const ACTIVITY_CARD_SCRIPT = `async (source, target) => {
-  const selector = source?.querySelector('.unified-timeline')
-    ? '.unified-event[data-source="sqlite"]' : '.event-card';
+  const selector = ".event-card";
   const deadline = Date.now() + 15000;
   while (Date.now() < deadline) {
     const card = [...source.querySelectorAll(selector)].find(node =>
       node.querySelector('.subagent-activity[data-activity-kind="' + target.kind + '"]') &&
       (!target.id || node.querySelector('.subagent-activity-id')?.textContent.includes(target.id)));
     if (card) return card;
-    if (selector === '.event-card') {
-      const input = source.querySelector('input[aria-label="跳转到记录序号"]');
-      if (!input) throw new Error('SQLite record navigation was not found');
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, String(target.line));
-      input.dispatchEvent(new Event('input', { bubbles: true }));
-      input.form.requestSubmit();
-    }
+    const input = source.querySelector('input[aria-label="跳转到记录序号"]');
+    if (!input) throw new Error('SQLite record navigation was not found');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, String(target.line));
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.form.requestSubmit();
     await new Promise(resolve => setTimeout(resolve, 100));
   }
   throw new Error('SQLite subagent activity card was not rendered for ' + target.kind);
@@ -45,11 +42,9 @@ const ACTIVITY_CARD_SCRIPT = `async (source, target) => {
 
 export const SUBAGENT_PAGE_SCRIPT = `async () => {
   const source = document.querySelector('.session-tab-panel:not([hidden]) .session-source-panel:not([hidden])');
-  if (!source?.querySelector('.unified-timeline')) {
-    const end = source?.querySelector('button[aria-label="跳转到会话末尾"]');
-    if (!end) throw new Error('SQLite timeline end navigation was not found');
-    end.click();
-  }
+  const end = source?.querySelector('button[aria-label="跳转到会话末尾"]');
+  if (!end) throw new Error('SQLite timeline end navigation was not found');
+  end.click();
   if (source?.textContent.includes('未知类型：subAgentActivity')) {
     throw new Error('SQLite subAgentActivity was rendered as an unknown type');
   }

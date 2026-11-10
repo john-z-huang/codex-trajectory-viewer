@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { parseRolloutText } from "../../src/lib/rollout.ts";
-import { buildUnifiedTimeline } from "../../src/components/unified-timeline/model.ts";
+import { buildSessionEvidence } from "../../src/components/session-evidence/model.ts";
 import { buildTaskTree } from "../../src/components/session-tree/model.ts";
 
 const event = (type, fields = {}) => ({
@@ -19,7 +19,7 @@ function nodes(records, rows = []) {
       .join("\n"),
   );
   return buildTaskTree(
-    buildUnifiedTimeline({
+    buildSessionEvidence({
       entries,
       sources: [
         {
@@ -174,7 +174,7 @@ test("重复hook run.id不合并，SQLite跨轮次子代理completed也不错误
     }),
   }));
   const tree = buildTaskTree(
-    buildUnifiedTimeline({
+    buildSessionEvidence({
       entries,
       sources: [
         {

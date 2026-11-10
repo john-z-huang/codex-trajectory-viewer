@@ -15,7 +15,6 @@ import {
   checksFor,
 } from "../page-checks.js";
 import { JSONL_BODY, TARGET_SESSION_TITLE } from "../harness.js";
-import { UNIFIED_PAGE_SCRIPT } from "../unified-checks.js";
 import { SUBAGENT_PAGE_SCRIPT } from "../subagent-checks.js";
 import { TREE_PAGE_SCRIPT } from "../tree-checks.js";
 
@@ -137,7 +136,6 @@ const PLAYWRIGHT_PAGE_SCRIPT = `async page => {
 
   const subagents = await page.evaluate(${SUBAGENT_PAGE_SCRIPT});
   await page.screenshot({ path: 'sqlite-subagent.png' });
-  const unified = await page.evaluate(${UNIFIED_PAGE_SCRIPT});
   const tree = await page.evaluate(${TREE_PAGE_SCRIPT});
   await page.screenshot({ path: 'session-tree.png' });
   const browserLogs = await page.evaluate(${BROWSER_LOG_SCRIPT});
@@ -148,7 +146,6 @@ const PLAYWRIGHT_PAGE_SCRIPT = `async page => {
     jsonl,
     sqlite,
     subagents,
-    unified,
     tree,
     api,
     browserLogs,
@@ -249,24 +246,24 @@ async function openPage(session) {
 
 async function inspectPage(session) {
   await runPageCheck(session);
-  await captureUnifiedPage(session);
+  await captureTreePage(session);
   await checkConsole(session);
   const network = await checkNetwork(session);
   await checkExpectedCliFailure(session);
   return { network };
 }
 
-async function captureUnifiedPage(session) {
+async function captureTreePage(session) {
   if (session.target !== "main") return;
   await runCliStep({
     state: session.state,
     artifactDir: session.artifactDir,
-    step: "playwright-unified-screenshot",
+    step: "playwright-tree-screenshot",
     entry: session.playwrightEntry,
     args: [
       session.sessionArg,
       "screenshot",
-      "--filename=" + path.join(session.artifactDir, "unified-timeline.png"),
+      "--filename=" + path.join(session.artifactDir, "session-tree.png"),
     ],
     env: session.env,
   });

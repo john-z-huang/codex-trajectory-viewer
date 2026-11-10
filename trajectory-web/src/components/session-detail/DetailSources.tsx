@@ -2,20 +2,16 @@ import { SessionSourceTabs } from "./SessionSourceTabs.tsx";
 import { Timeline } from "../timeline/index.ts";
 import { SqliteSupplement } from "../sqlite/index.ts";
 import type { SessionDetailProps } from "./detail-model.ts";
-import { UnifiedTimeline } from "../unified-timeline/index.ts";
 import { SessionTree } from "../session-tree/index.ts";
-function IntegratedSource({
+function TreeSource({
   props,
   active,
-  tree = false,
 }: {
   props: SessionDetailProps;
   active: boolean;
-  tree?: boolean;
 }) {
-  const View = tree ? SessionTree : UnifiedTimeline;
   return (
-    <View
+    <SessionTree
       key={JSON.stringify([
         props.detail.id,
         props.rollout?.revision,
@@ -34,11 +30,8 @@ export function DetailSources(props: SessionDetailProps) {
     <SessionSourceTabs
       active={active}
       tabId={tabId}
-      unified={(sourceActive) => (
-        <IntegratedSource props={props} active={sourceActive} />
-      )}
       tree={(sourceActive) => (
-        <IntegratedSource props={props} active={sourceActive} tree />
+        <TreeSource props={props} active={sourceActive} />
       )}
       jsonl={(sourceActive) => (
         <Timeline

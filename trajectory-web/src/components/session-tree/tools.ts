@@ -1,8 +1,8 @@
-import type { UnifiedTreeEvent } from "../unified-timeline/index.ts";
+import type { SessionEvidenceEvent } from "../session-evidence/index.ts";
 import type { TaskNode } from "./types.ts";
 import { completionLinks, isCompletionEvent } from "./completion-links.ts";
 
-function toolEdges(events: UnifiedTreeEvent[]) {
+function toolEdges(events: SessionEvidenceEvent[]) {
   const edges = new Map(events.map((event) => [event.id, new Set<string>()]));
   for (const event of events) {
     for (const relation of event.relations) {
@@ -22,14 +22,14 @@ function toolEdges(events: UnifiedTreeEvent[]) {
 }
 
 interface ToolContext {
-  byId: Map<string, UnifiedTreeEvent>;
+  byId: Map<string, SessionEvidenceEvent>;
   edges: Map<string, Set<string>>;
   order: Map<string, number>;
   visited: Set<string>;
 }
 function toolComponent(seed: string, context: ToolContext) {
   const pending = [seed];
-  const events: UnifiedTreeEvent[] = [];
+  const events: SessionEvidenceEvent[] = [];
   while (pending.length) {
     const id = pending.pop()!;
     if (context.visited.has(id)) continue;
@@ -42,7 +42,7 @@ function toolComponent(seed: string, context: ToolContext) {
   );
 }
 
-export function toolNode(events: UnifiedTreeEvent[], id: string): TaskNode {
+export function toolNode(events: SessionEvidenceEvent[], id: string): TaskNode {
   const call = events.find((event) => event.entry.kind === "tool-call");
   const result = events.find((event) => event.entry.kind === "tool-result");
   const preview =
@@ -58,8 +58,8 @@ export function toolNode(events: UnifiedTreeEvent[], id: string): TaskNode {
 
 /** 关联边只组合明确的调用结果和跨来源同一条目，保留连通分支中的每条证据。 */
 export function evidenceGroups(
-  events: UnifiedTreeEvent[],
-): UnifiedTreeEvent[][] {
+  events: SessionEvidenceEvent[],
+): SessionEvidenceEvent[][] {
   const context = {
     byId: new Map(events.map((event) => [event.id, event])),
     edges: toolEdges(events),

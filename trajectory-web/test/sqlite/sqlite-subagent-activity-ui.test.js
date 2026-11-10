@@ -106,8 +106,8 @@ async function setup() {
   const { SqliteSupplement } = await vite.ssrLoadModule(
     "/src/components/sqlite/index.ts",
   );
-  const { UnifiedTimeline } = await vite.ssrLoadModule(
-    "/src/components/unified-timeline/index.ts",
+  const { SessionTree } = await vite.ssrLoadModule(
+    "/src/components/session-tree/index.ts",
   );
   const host = window.document.createElement("section");
   host.className = "session-tab-panel";
@@ -119,7 +119,7 @@ async function setup() {
   return {
     host,
     SqliteSupplement,
-    UnifiedTimeline,
+    SessionTree,
     render: async (Component, props) =>
       act(async () => {
         root.render(React.createElement(Component, props));
@@ -227,32 +227,37 @@ test("SQLite 子代理活动使用专属纯文本正文，独立类型筛选隐�
   }
 });
 
-test("整合时间线将子代理活动保留为对应轮次的 SQLite 记录，原文按需展开", async () => {
+test("会话树保留各类 SQLite 子代理活动，证据原文按需展开", async () => {
   const ui = await setup();
   try {
-    await ui.render(ui.UnifiedTimeline, {
+    await ui.render(ui.SessionTree, {
       detail: {
         id: "synthetic-session",
+        sessionId: "synthetic-thread",
         supplementRevision: "sqlite-one",
         supplement: fixture(),
       },
       rollout: { revision: "jsonl-one", totalLines: 1 },
       active: true,
     });
-    const turn = ui.host.querySelector(
-      '.unified-turn[data-turn-id="synthetic-turn"]',
-    );
+    const turn = ui.host.querySelector('[data-turn-id="synthetic-turn"]');
     assert.ok(turn);
-    const cards = [
-      ...turn.querySelectorAll('.unified-event[data-source="sqlite"]'),
-    ].filter(
-      (card) =>
-        card.querySelector("summary strong").textContent === "子代理活动",
-    );
-    assert.equal(cards.length, 4);
-    cards.forEach(assertActivityContent);
+    const buttons = [
+      ...turn.querySelectorAll('[data-tree-kind="activity"] > button'),
+    ];
+    assert.equal(buttons.length, 4);
+    for (const [index, button] of buttons.entries()) {
+      await ui.click(button);
+      assertActivityContent(
+        ui.host.querySelector(".task-tree-inspector .evidence-event"),
+        index,
+      );
+    }
+    await ui.click(turn.querySelector('[data-tree-kind="request"] > button'));
     const user = [
-      ...turn.querySelectorAll('.unified-event[data-source="sqlite"]'),
+      ...ui.host.querySelectorAll(
+        '.task-tree-inspector .evidence-event[data-source="sqlite"]',
+      ),
     ].find(
       (card) => card.querySelector("summary strong").textContent === "用户消息",
     );
@@ -260,7 +265,9 @@ test("整合时间线将子代理活动保留为对应轮次的 SQLite 记录，
       user.querySelector(".sqlite-history-fields").textContent,
       /item_id.*row-user/s,
     );
-    const summary = [...cards[0].querySelectorAll("summary")].find(
+    await ui.click(buttons[0]);
+    const card = ui.host.querySelector(".task-tree-inspector .evidence-event");
+    const summary = [...card.querySelectorAll("summary")].find(
       (node) => node.textContent === "原始 JSON",
     );
     await ui.click(summary);

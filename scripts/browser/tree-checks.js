@@ -1,5 +1,7 @@
 export const TREE_PAGE_SCRIPT = `async () => {
   const panel = document.querySelector('.session-tab-panel:not([hidden])');
+  const tabs = [...panel.querySelectorAll('.session-source-tab')];
+  if (tabs.length !== 3 || tabs.some(node => node.textContent.includes('整合时间线'))) throw new Error('Unexpected source tabs after removing integrated timeline');
   const tab = panel.querySelector('.session-source-tab[aria-controls$="-panel-tree"]');
   if (!tab) throw new Error('Session tree tab missing');
   tab.click();
@@ -12,14 +14,14 @@ export const TREE_PAGE_SCRIPT = `async () => {
   await waitFor(() => source.querySelector('[data-turn-id="synthetic-turn-2"]'), 'two turns');
   const tool = await waitFor(() => [...source.querySelectorAll('[data-tree-kind="tool"] button')].find(node => node.textContent.includes('synthetic_lookup') && node.textContent.includes('SQLite')), 'merged tool');
   tool.click();
-  await waitFor(() => source.querySelector('.task-tree-inspector .unified-event[data-source="sqlite"]') && source.querySelector('.task-tree-inspector .unified-event[data-source="jsonl"]'), 'both source evidence');
+  await waitFor(() => source.querySelector('.task-tree-inspector .evidence-event[data-source="sqlite"]') && source.querySelector('.task-tree-inspector .evidence-event[data-source="jsonl"]'), 'both source evidence');
   if (!source.querySelector('.task-tree-inspector').textContent.includes('项目完成')) throw new Error('Completed item evidence not merged with tool');
   if ([...source.querySelectorAll('[data-tree-kind="context"] > button')].some(node => node.textContent.includes('项目完成'))) throw new Error('Completed item remains a separate tree node');
   const hook = [...source.querySelectorAll('.task-tree-node > button')].find(node => node.textContent.includes('hook_started'));
   if (!hook || [...source.querySelectorAll('.task-tree-node > button')].some(node => node.textContent.includes('hook_completed'))) throw new Error('Hook completed record was not merged');
   hook.click();
   await waitFor(() => source.querySelector('.task-tree-inspector').textContent.includes('hook_completed'), 'merged hook evidence');
-  if (source.querySelectorAll('.task-tree-inspector .unified-event').length !== 2) throw new Error('Hook evidence count incorrect');
+  if (source.querySelectorAll('.task-tree-inspector .evidence-event').length !== 2) throw new Error('Hook evidence count incorrect');
   tool.click();
   const child = source.querySelector('[data-tree-thread="synthetic-agent-thread"] > details');
   if (!child || !child.closest('[data-turn-id="synthetic-turn-1"]')) throw new Error('Child task not attached to its turn');
@@ -50,5 +52,5 @@ export const TREE_PAGE_SCRIPT = `async () => {
   await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   const layout = source.querySelector('.session-tree-layout').getBoundingClientRect();
   if (layout.top - panel.getBoundingClientRect().top > 400) throw new Error('Task structure is pushed below the useful first screen');
-  return { tree: true, turnOrder: true, childAndGrandchild: true, delegationAnchor: true, perDelegationScope: true, selectionPath: true, mergedEvidence: true, noOverflow: true };
+  return { tree: true, threeSourceTabs: true, turnOrder: true, childAndGrandchild: true, delegationAnchor: true, perDelegationScope: true, selectionPath: true, mergedEvidence: true, noOverflow: true };
 }`;

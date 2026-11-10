@@ -2,9 +2,9 @@ import { property } from "../../lib/json-fields.ts";
 import { sessionDisplayTitle } from "../../lib/session-identity.ts";
 import type { SubagentDto } from "../../types/api.ts";
 import type {
-  UnifiedGroup,
-  UnifiedTreeEvent,
-} from "../unified-timeline/index.ts";
+  EvidenceGroup,
+  SessionEvidenceEvent,
+} from "../session-evidence/index.ts";
 import type { ChildTask, TaskTurn } from "./types.ts";
 
 function activityLink(threadId: string): SubagentDto {
@@ -17,8 +17,8 @@ function activityLink(threadId: string): SubagentDto {
   };
 }
 
-function orderedActivities(events: UnifiedTreeEvent[]) {
-  const ordinal = (event: UnifiedTreeEvent) =>
+function orderedActivities(events: SessionEvidenceEvent[]) {
+  const ordinal = (event: SessionEvidenceEvent) =>
     property(event.entry.rawValue, "rollout_ordinal");
   if (
     events.every(
@@ -41,7 +41,10 @@ function orderedActivities(events: UnifiedTreeEvent[]) {
   return events;
 }
 
-function commandTime(event: UnifiedTreeEvent, events: UnifiedTreeEvent[]) {
+function commandTime(
+  event: SessionEvidenceEvent,
+  events: SessionEvidenceEvent[],
+) {
   const callId = event.entry.subagentActivity?.id;
   const call = events.find(
     (candidate) =>
@@ -53,10 +56,10 @@ function commandTime(event: UnifiedTreeEvent, events: UnifiedTreeEvent[]) {
 }
 
 function createRun(
-  event: UnifiedTreeEvent,
+  event: SessionEvidenceEvent,
   input: {
     link: SubagentDto;
-    groups: readonly UnifiedGroup[];
+    groups: readonly EvidenceGroup[];
     turns: TaskTurn[];
   },
 ): ChildTask {
@@ -78,8 +81,8 @@ function createRun(
 }
 
 function initialScope(
-  event: UnifiedTreeEvent,
-  group: UnifiedGroup | undefined,
+  event: SessionEvidenceEvent,
+  group: EvidenceGroup | undefined,
 ) {
   return {
     parentTurnId: group?.turnId ?? event.turnId,
@@ -93,7 +96,7 @@ function initialScope(
 }
 
 function startRun(
-  event: UnifiedTreeEvent,
+  event: SessionEvidenceEvent,
   current: ChildTask | null,
   input: Parameters<typeof createRun>[1],
 ) {
@@ -110,7 +113,7 @@ function startRun(
 }
 
 /** Core 的完成活动 ID 为 subagent-completed-{child turn id}。 */
-function finishRun(run: ChildTask, event: UnifiedTreeEvent) {
+function finishRun(run: ChildTask, event: SessionEvidenceEvent) {
   const activity = event.entry.subagentActivity!;
   if (!run.events.includes(event)) run.events.push(event);
   run.scope.until = event.timestamp;
@@ -123,7 +126,7 @@ function finishRun(run: ChildTask, event: UnifiedTreeEvent) {
 }
 
 function threadRuns(
-  events: UnifiedTreeEvent[],
+  events: SessionEvidenceEvent[],
   input: Parameters<typeof createRun>[1],
 ) {
   const runs: ChildTask[] = [];
@@ -172,7 +175,7 @@ function unassignedRun(link: SubagentDto): ChildTask {
 
 /** 每次启动或交互分别挂载，后续任务不会再汇入首次启动的分支。 */
 export function buildChildRuns(
-  groups: readonly UnifiedGroup[],
+  groups: readonly EvidenceGroup[],
   links: readonly SubagentDto[],
   turns: TaskTurn[],
 ): ChildTask[] {

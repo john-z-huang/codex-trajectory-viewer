@@ -4,31 +4,31 @@ import type {
   TimelineDisplayFields,
 } from "../../types/timeline.ts";
 
-export interface UnifiedRelation {
+export interface EvidenceRelation {
   targetId: string;
   label: string;
 }
-export interface UnifiedEvent {
+export interface EvidenceEvent {
   id: string;
   source: "jsonl" | "sqlite";
   timestamp: string | null;
   entry: TimelineDisplayFields;
   turnId: string | null;
-  relations: UnifiedRelation[];
+  relations: EvidenceRelation[];
 }
-export interface UnifiedGroup {
+export interface EvidenceGroup {
   id: string;
   title: string;
   turnId: string | null;
-  events: UnifiedEvent[];
+  events: EvidenceEvent[];
 }
-export interface UnifiedInput {
+export interface EvidenceInput {
   entries: readonly LegacyRolloutEntry[];
   sources: readonly SqliteSourceDto[];
   rolloutComplete: boolean;
   historyComplete: boolean;
 }
-export interface EventEvidence extends UnifiedEvent {
+export interface EventEvidence extends EvidenceEvent {
   type: string;
   callId: string | null;
   itemId: string | null;

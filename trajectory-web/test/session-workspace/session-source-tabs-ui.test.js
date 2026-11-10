@@ -68,15 +68,6 @@ test("会话来源 Tab 默认展示 JSONL、状态独立并保留隐藏面板内
             `${label} JSONL`,
           ),
         sqlite: React.createElement(Counter, { label: `${label} SQLite` }),
-        unified: (unifiedActive) =>
-          React.createElement(
-            "output",
-            {
-              "data-source": `${label}-unified`,
-              "data-active": String(unifiedActive),
-            },
-            `${label} 整合时间线`,
-          ),
         tree: (treeActive) =>
           React.createElement(
             "output",
@@ -103,9 +94,16 @@ test("会话来源 Tab 默认展示 JSONL、状态独立并保留隐藏面板内
     const tablists = host.querySelectorAll('[role="tablist"]');
     assert.equal(tablists.length, 2);
     const tabs = [...host.querySelectorAll('[role="tab"]')];
+    assert.deepEqual(
+      [...tablists[0].querySelectorAll('[role="tab"]')].map(
+        (tab) => tab.textContent,
+      ),
+      ["JSONL 轨迹", "SQLite 历史", "会话树"],
+    );
+    assert.equal(host.querySelector('[id$="-panel-unified"]'), null);
     assert.equal(
       new Set(tabs.map((tab) => tab.id)).size,
-      8,
+      6,
       "useId keeps source tab ids unique across session panels",
     );
     assert.equal(tabs[0].getAttribute("aria-selected"), "true");
@@ -186,8 +184,8 @@ test("会话来源 Tab 默认展示 JSONL、状态独立并保留隐藏面板内
         new window.KeyboardEvent("keydown", { key: "End", bubbles: true }),
       ),
     );
-    assert.equal(tabs[3].getAttribute("aria-selected"), "true");
-    assert.equal(window.document.activeElement, tabs[3]);
+    assert.equal(tabs[2].getAttribute("aria-selected"), "true");
+    assert.equal(window.document.activeElement, tabs[2]);
     assert.equal(
       host
         .querySelector('[data-source="first-tree"]')
@@ -195,7 +193,7 @@ test("会话来源 Tab 默认展示 JSONL、状态独立并保留隐藏面板内
       "true",
     );
     await act(async () =>
-      tabs[3].dispatchEvent(
+      tabs[2].dispatchEvent(
         new window.KeyboardEvent("keydown", { key: "Home", bubbles: true }),
       ),
     );

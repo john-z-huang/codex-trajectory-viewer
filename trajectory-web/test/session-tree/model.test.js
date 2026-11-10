@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { parseRolloutText } from "../../src/lib/rollout.ts";
-import { buildUnifiedTimeline } from "../../src/components/unified-timeline/model.ts";
+import { buildSessionEvidence } from "../../src/components/session-evidence/model.ts";
 import { buildTaskTree } from "../../src/components/session-tree/model.ts";
 
 function project(records, rows = [], subagents = []) {
@@ -23,7 +23,7 @@ function project(records, rows = [], subagents = []) {
     rolloutComplete: true,
     historyComplete: true,
   };
-  return buildTaskTree(buildUnifiedTimeline(input).groups, subagents);
+  return buildTaskTree(buildSessionEvidence(input).groups, subagents);
 }
 const record = (type, payload) => ({
   type,

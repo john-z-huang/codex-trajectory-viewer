@@ -5,7 +5,7 @@ import {
   projectSqliteTimelineRow,
 } from "../../src/lib/sqlite-history.ts";
 import { parseRolloutText } from "../../src/lib/rollout.ts";
-import { buildUnifiedTimeline } from "../../src/components/unified-timeline/model.ts";
+import { buildSessionEvidence } from "../../src/components/session-evidence/model.ts";
 
 function activityRow(payload = {}, row = {}) {
   return {
@@ -163,13 +163,13 @@ test("subAgentActivity 的 item_json 损坏时显示警告且保留原始行", (
   assert.equal(entry.rawValue.item_json, "{broken-subagent");
 });
 
-test("整合时间线按 turn_id 归入同轮并复用 SQLite 子代理活动投影", () => {
+test("会话证据按 turn_id 归入同轮并复用 SQLite 子代理活动投影", () => {
   const row = activityRow({
     kind: "completed",
     model: undefined,
     reasoningEffort: undefined,
   });
-  const result = buildUnifiedTimeline({
+  const result = buildSessionEvidence({
     entries: parseRolloutText(
       JSON.stringify({
         type: "turn_context",
