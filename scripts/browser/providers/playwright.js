@@ -17,6 +17,7 @@ import {
 import { JSONL_BODY, TARGET_SESSION_TITLE } from "../harness.js";
 import { UNIFIED_PAGE_SCRIPT } from "../unified-checks.js";
 import { SUBAGENT_PAGE_SCRIPT } from "../subagent-checks.js";
+import { TREE_PAGE_SCRIPT } from "../tree-checks.js";
 
 const PLAYWRIGHT_PAGE_SCRIPT = `async page => {
   const targetTitle = ${JSON.stringify(TARGET_SESSION_TITLE)};
@@ -137,6 +138,8 @@ const PLAYWRIGHT_PAGE_SCRIPT = `async page => {
   const subagents = await page.evaluate(${SUBAGENT_PAGE_SCRIPT});
   await page.screenshot({ path: 'sqlite-subagent.png' });
   const unified = await page.evaluate(${UNIFIED_PAGE_SCRIPT});
+  const tree = await page.evaluate(${TREE_PAGE_SCRIPT});
+  await page.screenshot({ path: 'session-tree.png' });
   const browserLogs = await page.evaluate(${BROWSER_LOG_SCRIPT});
   return JSON.stringify({
     smokePassed: true,
@@ -146,6 +149,7 @@ const PLAYWRIGHT_PAGE_SCRIPT = `async page => {
     sqlite,
     subagents,
     unified,
+    tree,
     api,
     browserLogs,
   });

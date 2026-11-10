@@ -7,7 +7,10 @@ export function subagentHistoryRows(sessionId) {
       "synthetic-subagent-" + kind,
       JSON.stringify({
         type: "subAgentActivity",
-        id: "synthetic-subagent-" + kind,
+        id:
+          kind === "completed"
+            ? "subagent-completed-child-turn"
+            : "synthetic-subagent-started",
         kind,
         agentThreadId: "synthetic-agent-thread",
         agentPath: "/root/synthetic-browser-worker",

@@ -22,6 +22,7 @@ export function unifiedRolloutRecords(session) {
       type: "response_item",
       payload: {
         type: "function_call_output",
+        id: "synthetic-tool-output",
         call_id: "synthetic-call-1",
         output: "Synthetic causal result",
       },

@@ -70,8 +70,9 @@ export function SessionSourceTabs({
   jsonl,
   sqlite,
   unified,
+  tree,
 }: SessionSourceTabsProps) {
-  const state = useSourceTabs(tabId, unified !== undefined);
+  const state = useSourceTabs(tabId, unified !== undefined, tree !== undefined);
   return (
     <div className="session-source-tabs">
       <SourceTabList state={state} />
@@ -96,6 +97,15 @@ export function SessionSourceTabs({
           selected={state.selectedSource}
           active={active}
           content={unified}
+        />
+      )}
+      {tree !== undefined && (
+        <SourcePanel
+          id={state.id}
+          source="tree"
+          selected={state.selectedSource}
+          active={active}
+          content={tree}
         />
       )}
     </div>

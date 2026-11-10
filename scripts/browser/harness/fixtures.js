@@ -5,6 +5,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { unifiedRolloutRecords } from "./unified-fixtures.js";
 import { subagentHistoryRows } from "./subagent-fixtures.js";
+import { treeSessionFixtures, treeHistoryRows } from "./tree-fixtures.js";
 
 export const TARGET_SESSION_TITLE = "CLI smoke detail target";
 export const JSONL_BODY =
@@ -31,6 +32,7 @@ export async function createSyntheticFixtures(tempRoot) {
 
 function createSessionFixtures() {
   const parentId = randomUUID();
+  const targetId = randomUUID();
   return [
     {
       id: parentId,
@@ -41,7 +43,7 @@ function createSessionFixtures() {
       message: "Synthetic primary rollout row.",
     },
     {
-      id: randomUUID(),
+      id: targetId,
       title: TARGET_SESSION_TITLE,
       cwd: "/synthetic/browser-cli/detail-target",
       timestamp: "2026-11-02T10:55:00.000Z",
@@ -70,6 +72,14 @@ function createSessionFixtures() {
       message: "Synthetic Guardian review.",
       parentThreadId: parentId,
       source: { subagent: { other: "guardian" } },
+    },
+    ...treeSessionFixtures(targetId),
+    {
+      id: randomUUID(),
+      title: "CLI smoke standalone row",
+      cwd: "/synthetic/browser-cli/standalone",
+      timestamp: "2026-11-02T10:54:00.000Z",
+      message: "Synthetic standalone root task.",
     },
   ];
 }
@@ -127,6 +137,7 @@ function sessionRolloutRecords(session) {
       },
     },
     ...unifiedRolloutRecords(session),
+    ...(session.treeRecords ?? []),
   ];
 }
 
@@ -195,6 +206,7 @@ async function createHistoryDatabase(sqliteHome, session) {
         ],
       },
       ...subagentHistoryRows(session.id),
+      ...treeHistoryRows(session.id),
     ],
   );
 }

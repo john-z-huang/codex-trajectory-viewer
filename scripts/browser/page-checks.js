@@ -27,6 +27,8 @@ export function checksFor(target) {
     "unified turn and causal order",
     "unified relation navigation",
     "unified subagent activity protocol fields",
+    "session task tree and nested subagents",
+    "tree nodes with JSONL and SQLite evidence",
     "API HTTP 200",
     "browser log persisted",
     "console",
@@ -171,19 +173,19 @@ export const SESSION_GROUP_SCRIPT = `async () => {
   setQuery('');
   await waitFor(() => !child() && toggle()?.getAttribute('aria-expanded') === 'false', 'restored collapse state');
   await waitFor(() => [...list.querySelectorAll('.session-group-toggle')]
-    .some(node => node.querySelector('strong')?.textContent === 'CLI smoke detail target'), 'single Root aggregate');
+    .some(node => node.querySelector('strong')?.textContent === 'CLI smoke standalone row'), 'single Root aggregate');
   const soloGroup = [...list.querySelectorAll('.session-group-toggle')]
-    .find(node => node.querySelector('strong')?.textContent === 'CLI smoke detail target');
+    .find(node => node.querySelector('strong')?.textContent === 'CLI smoke standalone row');
   if (!soloGroup || soloGroup.getAttribute('aria-expanded') !== 'false' || !soloGroup.textContent.includes('1 个会话')) {
     throw new Error('Single Root Agent session is not a collapsed aggregate');
   }
   soloGroup.click();
   await waitFor(() => [...list.querySelectorAll('.session-item strong')]
-    .some(node => node.textContent === 'CLI smoke detail target'), 'expanded single Root session');
+    .some(node => node.textContent === 'CLI smoke standalone row'), 'expanded single Root session');
   assertNoOpenSession();
   soloGroup.click();
   await waitFor(() => ![...list.querySelectorAll('.session-item strong')]
-    .some(node => node.textContent === 'CLI smoke detail target'), 'collapsed single Root session');
+    .some(node => node.textContent === 'CLI smoke standalone row'), 'collapsed single Root session');
   assertNoOpenSession();
   if (performance.getEntriesByType('resource').some(entry => new URL(entry.name).pathname.startsWith('/api/sessions/'))) {
     throw new Error('Homepage requested session content before a session was opened');

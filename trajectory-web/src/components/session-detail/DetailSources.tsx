@@ -3,6 +3,31 @@ import { Timeline } from "../timeline/index.ts";
 import { SqliteSupplement } from "../sqlite/index.ts";
 import type { SessionDetailProps } from "./detail-model.ts";
 import { UnifiedTimeline } from "../unified-timeline/index.ts";
+import { SessionTree } from "../session-tree/index.ts";
+function IntegratedSource({
+  props,
+  active,
+  tree = false,
+}: {
+  props: SessionDetailProps;
+  active: boolean;
+  tree?: boolean;
+}) {
+  const View = tree ? SessionTree : UnifiedTimeline;
+  return (
+    <View
+      key={JSON.stringify([
+        props.detail.id,
+        props.rollout?.revision,
+        props.detail.supplementRevision,
+      ])}
+      detail={props.detail}
+      rollout={props.rollout}
+      active={active}
+      tabId={props.tabId}
+    />
+  );
+}
 export function DetailSources(props: SessionDetailProps) {
   const { detail, tabId, active = true } = props;
   return (
@@ -10,17 +35,10 @@ export function DetailSources(props: SessionDetailProps) {
       active={active}
       tabId={tabId}
       unified={(sourceActive) => (
-        <UnifiedTimeline
-          key={JSON.stringify([
-            detail.id,
-            props.rollout?.revision,
-            detail.supplementRevision,
-          ])}
-          detail={detail}
-          rollout={props.rollout}
-          active={sourceActive}
-          tabId={tabId}
-        />
+        <IntegratedSource props={props} active={sourceActive} />
+      )}
+      tree={(sourceActive) => (
+        <IntegratedSource props={props} active={sourceActive} tree />
       )}
       jsonl={(sourceActive) => (
         <Timeline

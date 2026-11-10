@@ -28,7 +28,8 @@ const ACTIVITY_CARD_SCRIPT = `async (source, target) => {
   const deadline = Date.now() + 15000;
   while (Date.now() < deadline) {
     const card = [...source.querySelectorAll(selector)].find(node =>
-      node.querySelector('.subagent-activity[data-activity-kind="' + target.kind + '"]'));
+      node.querySelector('.subagent-activity[data-activity-kind="' + target.kind + '"]') &&
+      (!target.id || node.querySelector('.subagent-activity-id')?.textContent.includes(target.id)));
     if (card) return card;
     if (selector === '.event-card') {
       const input = source.querySelector('input[aria-label="跳转到记录序号"]');
@@ -59,14 +60,14 @@ export const SUBAGENT_PAGE_SCRIPT = `async () => {
     effort: 'high',
   };
   const reports = [];
-  for (const target of [{ kind: 'started', label: '已启动', line: 3 }, { kind: 'completed', label: '已完成', line: 4 }]) {
+  for (const target of [{ kind: 'started', label: '已启动', line: 3, id: 'synthetic-subagent-started' }, { kind: 'completed', label: '已完成', line: 4, id: 'subagent-completed-child-turn' }]) {
     const card = await (${ACTIVITY_CARD_SCRIPT})(source, target);
     card.scrollIntoView({ block: 'center', behavior: 'instant' });
     await new Promise(resolve => requestAnimationFrame(resolve));
     const body = card.querySelector('.subagent-activity');
     if (card.querySelector('.sqlite-history-fields') || !card.textContent.includes('子代理活动') ||
         !body.querySelector('.subagent-activity-label')?.textContent.includes(target.label) ||
-        !body.querySelector('.subagent-activity-id')?.textContent.includes('synthetic-subagent-' + target.kind) ||
+        !body.querySelector('.subagent-activity-id')?.textContent.includes(target.id) ||
         !Object.entries(expected).every(([name, value]) => body.querySelector('.subagent-activity-' + name)?.textContent.includes(value))) {
       throw new Error('SQLite subagent activity did not render its dedicated body for ' + target.kind);
     }
