@@ -1,5 +1,5 @@
 import { sessionKindLabel } from "../../lib/session-identity.ts";
-import type { useUnifiedData } from "../unified-timeline/index.ts";
+import type { useSessionEvidence } from "../session-evidence/index.ts";
 import type { TaskTreeModel, TreeSessionProps } from "./types.ts";
 
 export function SessionHeading({
@@ -36,7 +36,7 @@ export function SessionHeading({
 export function TaskProgress({
   data,
 }: {
-  data: ReturnType<typeof useUnifiedData>;
+  data: ReturnType<typeof useSessionEvidence>;
 }) {
   const complete = data.rolloutComplete && data.historyComplete;
   return (

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { parseRolloutText } from "../../src/lib/rollout.ts";
-import { buildUnifiedTimeline } from "../../src/components/unified-timeline/model.ts";
+import { buildSessionEvidence } from "../../src/components/session-evidence/model.ts";
 import { buildTaskTree } from "../../src/components/session-tree/model.ts";
 import { scopeTaskTree } from "../../src/components/session-tree/execution-scope.ts";
 
@@ -42,7 +42,7 @@ const activity = (parent, kind, id, child = "child", seconds = null) => ({
 });
 function tree(records, rows = []) {
   return buildTaskTree(
-    buildUnifiedTimeline({
+    buildSessionEvidence({
       entries: parseRolloutText(
         records.map((value) => JSON.stringify(value)).join("\n"),
       ),

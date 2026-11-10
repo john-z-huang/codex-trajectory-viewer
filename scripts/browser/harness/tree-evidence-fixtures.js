@@ -1,4 +1,4 @@
-export function unifiedRolloutRecords(session) {
+export function treeEvidenceRecords(session) {
   if (session.title !== "CLI smoke detail target") return [];
 
   return [

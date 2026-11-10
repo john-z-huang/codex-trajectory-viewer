@@ -1,5 +1,5 @@
 import type { SubagentDto } from "../../types/api.ts";
-import type { UnifiedGroup } from "../unified-timeline/index.ts";
+import type { EvidenceGroup } from "../session-evidence/index.ts";
 import { turnNodes, turnStatus } from "./nodes.ts";
 import { buildChildRuns } from "./delegations.ts";
 import { turnLineage } from "./execution-scope.ts";
@@ -7,7 +7,7 @@ import type { TaskTreeModel } from "./types.ts";
 
 /** 只通过已记录的轮次和子代理标识关联任务，不以时间接近或路径相似推断父子。 */
 export function buildTaskTree(
-  groups: readonly UnifiedGroup[],
+  groups: readonly EvidenceGroup[],
   links: readonly SubagentDto[] = [],
 ): TaskTreeModel {
   const turns = groups

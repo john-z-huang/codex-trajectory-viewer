@@ -8,7 +8,7 @@ import type {
 import type { TimelineProps } from "../timeline/index.ts";
 import { projectRolloutLines } from "../../lib/rollout.ts";
 
-export interface UnifiedData {
+export interface EvidenceData {
   entries: LegacyRolloutEntry[];
   sources: SqliteSourceDto[];
   loadedLines: number;
@@ -37,10 +37,10 @@ function initialHistoryTable(table: SqliteTableDto): SqliteTableDto {
   };
 }
 
-export function initialUnifiedData(
+export function initialEvidenceData(
   detail: SessionMetadataDto,
   rollout?: TimelineProps["rollout"],
-): UnifiedData {
+): EvidenceData {
   const sources = detail.supplement.map((source) => ({
     ...source,
     tables: source.tables.map(initialHistoryTable),
@@ -60,10 +60,10 @@ export function initialUnifiedData(
 }
 
 export function appendRolloutPage(
-  current: UnifiedData,
+  current: EvidenceData,
   page: RolloutPageDto,
   sessionId: string,
-): UnifiedData {
+): EvidenceData {
   const projected = projectRolloutLines(page.lines, {
     revision: page.rollout.revision,
     sessionId,
@@ -98,9 +98,9 @@ function safeRecord(raw: string, safe: boolean): unknown {
 }
 
 export function appendHistoryPage(
-  current: UnifiedData,
+  current: EvidenceData,
   sources: readonly SqliteSourceDto[],
-): UnifiedData {
+): EvidenceData {
   const next = historyTable(sources);
   if (!next)
     throw new Error("SQLite 历史响应缺少 thread_items，当前内容保持不变。");

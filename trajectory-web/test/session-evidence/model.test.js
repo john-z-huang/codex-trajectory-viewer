@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { parseRolloutText } from "../../src/lib/rollout.ts";
-import { buildUnifiedTimeline } from "../../src/components/unified-timeline/model.ts";
+import { buildSessionEvidence } from "../../src/components/session-evidence/model.ts";
 
 function entries(records) {
   return parseRolloutText(
@@ -19,7 +19,7 @@ function sources(tables) {
   return [{ database: "thread_history_1.sqlite", available: true, tables }];
 }
 function timeline(records, supplement = []) {
-  return buildUnifiedTimeline({
+  return buildSessionEvidence({
     entries: entries(records),
     sources: supplement,
     rolloutComplete: true,
@@ -206,7 +206,7 @@ test("加载更多后补齐跨页工具关系，已存在事件 ID 不变", () =
       output: "done",
     }),
   ];
-  const partial = buildUnifiedTimeline({
+  const partial = buildSessionEvidence({
     entries: entries(records.slice(0, 2)),
     sources: [],
     rolloutComplete: false,

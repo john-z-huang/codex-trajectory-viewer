@@ -326,11 +326,11 @@
   font-size: 14px;
   color: #718098;
 }
-.task-tree-inspector .unified-event {
+.task-tree-inspector .evidence-event {
   content-visibility: visible;
   padding: 10px;
 }
-.task-tree-inspector .unified-event summary {
+.task-tree-inspector .evidence-event summary {
   font-size: 13px;
 }
 .task-tree-inspector .event-content {

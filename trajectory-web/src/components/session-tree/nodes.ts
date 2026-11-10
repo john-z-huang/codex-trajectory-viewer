@@ -1,10 +1,10 @@
 import { property } from "../../lib/json-fields.ts";
-import type { UnifiedTreeEvent } from "../unified-timeline/index.ts";
+import type { SessionEvidenceEvent } from "../session-evidence/index.ts";
 import type { TaskNode } from "./types.ts";
 import { evidenceGroups, toolNode } from "./tools.ts";
 import { isCompletionEvent } from "./completion-links.ts";
 
-export function eventText(event: UnifiedTreeEvent): string {
+export function eventText(event: SessionEvidenceEvent): string {
   const entry = event.entry;
   if (entry.subagentActivity)
     return `${entry.subagentActivity.label} ${entry.subagentActivity.agentPath ?? "子代理"}`;
@@ -12,7 +12,7 @@ export function eventText(event: UnifiedTreeEvent): string {
   return entry.contentParts?.map((part) => part.text ?? "").join("\n") ?? "";
 }
 
-export function eventKind(event: UnifiedTreeEvent): TaskNode["kind"] {
+export function eventKind(event: SessionEvidenceEvent): TaskNode["kind"] {
   if (event.entry.subagentActivity) return "activity";
   if (event.entry.kind === "user") return "request";
   const type = event.entry.filterType ?? "";
@@ -29,7 +29,7 @@ const TITLES = {
   activity: "子代理活动",
 } as const;
 
-function messageNode(events: UnifiedTreeEvent[], id: string): TaskNode {
+function messageNode(events: SessionEvidenceEvent[], id: string): TaskNode {
   const content = events.filter(
     (event) => eventKind(event) !== "context" && !isCompletionEvent(event),
   );
@@ -54,7 +54,10 @@ function messageNode(events: UnifiedTreeEvent[], id: string): TaskNode {
 }
 
 /** 沿已关联的事件顺序生成节点；仅合并明确的同一条目或调用结果证据。 */
-export function turnNodes(events: UnifiedTreeEvent[], id: string): TaskNode[] {
+export function turnNodes(
+  events: SessionEvidenceEvent[],
+  id: string,
+): TaskNode[] {
   return evidenceGroups(events).map((records) =>
     records.some((event) => eventKind(event) === "tool")
       ? toolNode(records, id)
@@ -62,7 +65,7 @@ export function turnNodes(events: UnifiedTreeEvent[], id: string): TaskNode[] {
   );
 }
 
-export function turnStatus(events: UnifiedTreeEvent[]): string {
+export function turnStatus(events: SessionEvidenceEvent[]): string {
   const row = events.find(
     (event) =>
       event.entry.kind === "metadata" &&
@@ -92,7 +95,9 @@ const LIFECYCLE_LABELS: Readonly<Record<string, string>> = Object.freeze({
   task_interrupted: "已中断",
 });
 
-export function lifecycleStatus(event: UnifiedTreeEvent): string | undefined {
+export function lifecycleStatus(
+  event: SessionEvidenceEvent,
+): string | undefined {
   const payload = property(event.entry.record, "payload");
   const type =
     property(payload, "type") ?? property(event.entry.record, "type");

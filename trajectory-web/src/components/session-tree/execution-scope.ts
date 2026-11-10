@@ -1,9 +1,9 @@
 import { property } from "../../lib/json-fields.ts";
-import type { UnifiedTreeEvent } from "../unified-timeline/index.ts";
+import type { SessionEvidenceEvent } from "../session-evidence/index.ts";
 import type { ChildRunScope, TaskTreeModel, TaskTurn } from "./types.ts";
 import { lifecycleStatus, turnNodes, turnStatus } from "./nodes.ts";
 
-function lineageValues(event: UnifiedTreeEvent, field: string): unknown[] {
+function lineageValues(event: SessionEvidenceEvent, field: string): unknown[] {
   const payload = property(event.entry.record, "payload");
   const started =
     property(payload, "task_started") ??
@@ -17,7 +17,7 @@ function lineageValues(event: UnifiedTreeEvent, field: string): unknown[] {
 }
 
 export function turnLineage(
-  events: UnifiedTreeEvent[],
+  events: SessionEvidenceEvent[],
   field: "parent_turn_id" | "root_turn_id",
 ): string | null {
   const values = events.flatMap((event) => lineageValues(event, field));
@@ -28,7 +28,10 @@ export function turnLineage(
   );
 }
 
-function withinWindow(event: UnifiedTreeEvent, scope: ChildRunScope): boolean {
+function withinWindow(
+  event: SessionEvidenceEvent,
+  scope: ChildRunScope,
+): boolean {
   if (!event.timestamp) return false;
   const time = Date.parse(event.timestamp);
   if (scope.from && time < Date.parse(scope.from)) return false;

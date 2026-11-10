@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { useUnifiedData } from "../unified-timeline/index.ts";
+import type { useSessionEvidence } from "../session-evidence/index.ts";
 
 export function useExpandedBranch(expand: boolean) {
   const [open, setOpen] = useState(false);
@@ -21,7 +21,7 @@ export function useExpandedBranch(expand: boolean) {
 }
 
 export function useAutomaticReading(
-  data: ReturnType<typeof useUnifiedData>,
+  data: ReturnType<typeof useSessionEvidence>,
   enabled: boolean,
 ) {
   useEffect(() => {

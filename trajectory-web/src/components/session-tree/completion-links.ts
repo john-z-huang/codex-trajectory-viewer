@@ -1,11 +1,11 @@
 import { property } from "../../lib/json-fields.ts";
-import type { UnifiedTreeEvent } from "../unified-timeline/index.ts";
+import type { SessionEvidenceEvent } from "../session-evidence/index.ts";
 
 function identifier(value: unknown): string | null {
   return typeof value === "string" && value.length > 0 ? value : null;
 }
 
-function detail(event: UnifiedTreeEvent) {
+function detail(event: SessionEvidenceEvent) {
   const record = event.entry.record;
   const payload = property(record, "payload");
   const type = identifier(property(payload, "type"));
@@ -15,7 +15,7 @@ function detail(event: UnifiedTreeEvent) {
   return { type: key, payload: type ? payload : property(payload, key) };
 }
 
-export function isCompletionEvent(event: UnifiedTreeEvent): boolean {
+export function isCompletionEvent(event: SessionEvidenceEvent): boolean {
   const type = detail(event).type ?? "";
   return (
     type === "item_completed" ||
@@ -25,7 +25,7 @@ export function isCompletionEvent(event: UnifiedTreeEvent): boolean {
   );
 }
 
-function identities(event: UnifiedTreeEvent) {
+function identities(event: SessionEvidenceEvent) {
   const { type, payload } = detail(event);
   const item = property(payload, "item");
   const keys: string[] = hookRunKeys(type, payload);
@@ -69,7 +69,7 @@ function isCallItem(item: unknown): boolean {
     ].includes(type)
   );
 }
-function itemLinks(events: UnifiedTreeEvent[]): [string, string][] {
+function itemLinks(events: SessionEvidenceEvent[]): [string, string][] {
   const groups = new Map<string, Evidence[]>();
   for (const evidence of events.map(identities)) {
     for (const key of evidence.keys)
@@ -85,7 +85,7 @@ function itemLinks(events: UnifiedTreeEvent[]): [string, string][] {
   });
 }
 
-function turnLinks(events: UnifiedTreeEvent[]): [string, string][] {
+function turnLinks(events: SessionEvidenceEvent[]): [string, string][] {
   const completed = events.filter((event) =>
     [
       "task_complete",
@@ -117,12 +117,12 @@ function turnLinks(events: UnifiedTreeEvent[]): [string, string][] {
 
 /** 仅合并同轮明确标识的生命周期；重复同阶段记录无法确定唯一活动时保留独立证据。 */
 export function completionLinks(
-  events: UnifiedTreeEvent[],
+  events: SessionEvidenceEvent[],
 ): [string, string][] {
   return [...itemLinks(events), ...turnLinks(events), ...activityLinks(events)];
 }
 
-function activityLinks(events: UnifiedTreeEvent[]): [string, string][] {
+function activityLinks(events: SessionEvidenceEvent[]): [string, string][] {
   const activities = events.filter((event) => event.entry.subagentActivity);
   const threads = new Set(
     activities.map((event) => event.entry.subagentActivity!.agentThreadId),

@@ -2,16 +2,16 @@ import { attachSqlite, groupJsonl } from "./groups.ts";
 import { jsonlEvidence, sqliteEvents } from "./records.ts";
 import { orderGroup, relateEvents } from "./relations.ts";
 import { sourceWarnings } from "./warnings.ts";
-import type { UnifiedInput } from "./types.ts";
+import type { EvidenceInput } from "./types.ts";
 export type {
-  UnifiedEvent,
-  UnifiedGroup,
-  UnifiedInput,
-  UnifiedRelation,
+  EvidenceEvent,
+  EvidenceGroup,
+  EvidenceInput,
+  EvidenceRelation,
 } from "./types.ts";
 
 /** 轮次以 JSONL 顺序为准，SQLite 仅通过已有明确 ID 补充证据。 */
-export function buildUnifiedTimeline(input: UnifiedInput) {
+export function buildSessionEvidence(input: EvidenceInput) {
   const jsonl = [...input.entries]
     .sort((left, right) => left.lineNumber - right.lineNumber)
     .map(jsonlEvidence);

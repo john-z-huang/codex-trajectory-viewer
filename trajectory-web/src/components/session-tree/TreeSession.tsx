@@ -1,8 +1,8 @@
 import { useMemo } from "react";
 import {
-  buildUnifiedTimeline,
-  useUnifiedData,
-} from "../unified-timeline/index.ts";
+  buildSessionEvidence,
+  useSessionEvidence,
+} from "../session-evidence/index.ts";
 import { SessionHeading, TaskProgress } from "./SessionStatus.tsx";
 import { buildTaskTree } from "./model.ts";
 import { scopeTaskTree } from "./execution-scope.ts";
@@ -237,10 +237,10 @@ function ContextBranch({
 }
 
 export function TreeSession(session: TreeSessionProps) {
-  const data = useUnifiedData(session);
+  const data = useSessionEvidence(session);
   useAutomaticReading(data, Boolean(session.expandAll && session.active));
   const timeline = useMemo(
-    () => buildUnifiedTimeline(data),
+    () => buildSessionEvidence(data),
     [data.entries, data.sources, data.rolloutComplete, data.historyComplete],
   );
   const tree = useMemo(

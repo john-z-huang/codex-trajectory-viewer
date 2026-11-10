@@ -1,24 +1,24 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { SessionMetadataDto } from "../../types/api.ts";
 import type { TimelineProps } from "../timeline/index.ts";
-import { initialUnifiedData, type UnifiedData } from "./data.ts";
-import { loadUnifiedBatch } from "./loading.ts";
+import { initialEvidenceData, type EvidenceData } from "./data.ts";
+import { loadEvidenceBatch } from "./loading.ts";
 
-export interface UnifiedDataOptions {
+export interface EvidenceDataOptions {
   detail: SessionMetadataDto;
   rollout?: TimelineProps["rollout"];
   active: boolean;
   tabId?: string;
 }
 
-interface UnifiedRuntime {
+interface EvidenceRuntime {
   key: string;
-  data: UnifiedData;
+  data: EvidenceData;
   started: boolean;
   controller?: AbortController;
 }
 
-function sourceKey(options: UnifiedDataOptions) {
+function sourceKey(options: EvidenceDataOptions) {
   return JSON.stringify([
     options.detail.id,
     options.rollout?.revision,
@@ -26,20 +26,20 @@ function sourceKey(options: UnifiedDataOptions) {
   ]);
 }
 
-function createRuntime(options: UnifiedDataOptions): UnifiedRuntime {
+function createRuntime(options: EvidenceDataOptions): EvidenceRuntime {
   return {
     key: sourceKey(options),
-    data: initialUnifiedData(options.detail, options.rollout),
+    data: initialEvidenceData(options.detail, options.rollout),
     started: false,
   };
 }
 
-export function useUnifiedData(options: UnifiedDataOptions) {
+export function useSessionEvidence(options: EvidenceDataOptions) {
   const optionsRef = useRef(options);
   optionsRef.current = options;
-  const runtimeRef = useRef<UnifiedRuntime | null>(null);
+  const runtimeRef = useRef<EvidenceRuntime | null>(null);
   const [data, setData] = useState(() =>
-    initialUnifiedData(options.detail, options.rollout),
+    initialEvidenceData(options.detail, options.rollout),
   );
   const key = sourceKey(options);
   const loadMore = useCallback(() => {
@@ -72,19 +72,19 @@ export function useUnifiedData(options: UnifiedDataOptions) {
   const visibleData =
     runtimeRef.current?.key === key
       ? data
-      : initialUnifiedData(options.detail, options.rollout);
+      : initialEvidenceData(options.detail, options.rollout);
   return { ...visibleData, loadMore };
 }
 
 interface RuntimeAccess {
-  runtimeRef: { current: UnifiedRuntime | null };
-  optionsRef: { current: UnifiedDataOptions };
-  setData(value: UnifiedData): void;
+  runtimeRef: { current: EvidenceRuntime | null };
+  optionsRef: { current: EvidenceDataOptions };
+  setData(value: EvidenceData): void;
 }
 
 function startBatch(
-  runtime: UnifiedRuntime,
-  input: UnifiedDataOptions,
+  runtime: EvidenceRuntime,
+  input: EvidenceDataOptions,
   access: RuntimeAccess,
 ) {
   const controller = new AbortController();
@@ -94,13 +94,13 @@ function startBatch(
     !controller.signal.aborted &&
     access.runtimeRef.current === runtime &&
     sourceKey(access.optionsRef.current) === runtime.key;
-  const update = (transform: (current: UnifiedData) => UnifiedData) => {
+  const update = (transform: (current: EvidenceData) => EvidenceData) => {
     if (!isCurrent()) return;
     runtime.data = transform(runtime.data);
     access.setData(runtime.data);
   };
   update((current) => ({ ...current, loading: true, error: null }));
-  void loadUnifiedBatch({
+  void loadEvidenceBatch({
     ...input,
     signal: controller.signal,
     isCurrent,

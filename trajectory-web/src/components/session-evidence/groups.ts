@@ -1,15 +1,15 @@
-import type { EventEvidence, UnifiedGroup } from "./types.ts";
+import type { EventEvidence, EvidenceGroup } from "./types.ts";
 
 interface TurnState {
-  groups: UnifiedGroup[];
-  byTurn: Map<string, UnifiedGroup>;
-  current: UnifiedGroup | null;
+  groups: EvidenceGroup[];
+  byTurn: Map<string, EvidenceGroup>;
+  current: EvidenceGroup | null;
   ended: boolean;
   previousUserType: string | null;
   previousUserText: unknown;
   userGroups: Set<string>;
 }
-function newTurn(state: TurnState, turnId: string | null): UnifiedGroup {
+function newTurn(state: TurnState, turnId: string | null): EvidenceGroup {
   const number = state.groups.length + 1;
   const group = {
     id: `turn-${number}`,
@@ -25,7 +25,7 @@ function newTurn(state: TurnState, turnId: string | null): UnifiedGroup {
   state.previousUserText = null;
   return group;
 }
-function explicitTurn(state: TurnState, event: EventEvidence): UnifiedGroup {
+function explicitTurn(state: TurnState, event: EventEvidence): EvidenceGroup {
   const existing = state.byTurn.get(event.turnId!);
   if (existing) {
     state.current = existing;
@@ -48,7 +48,7 @@ function isUser(event: EventEvidence): boolean {
 function chooseGroup(
   state: TurnState,
   event: EventEvidence,
-): UnifiedGroup | null {
+): EvidenceGroup | null {
   if (event.turnId) return explicitTurn(state, event);
   if (!isUser(event)) return state.current;
   const duplicateProjection =
@@ -70,7 +70,7 @@ function chooseGroup(
   return group;
 }
 export function groupJsonl(events: EventEvidence[]) {
-  const context: UnifiedGroup = {
+  const context: EvidenceGroup = {
     id: "context",
     title: "会话上下文与未归属记录",
     turnId: null,
@@ -112,7 +112,7 @@ export function attachSqlite(
   state: ReturnType<typeof groupJsonl>,
   events: EventEvidence[],
 ) {
-  const unmatched: UnifiedGroup = {
+  const unmatched: EvidenceGroup = {
     id: "unmatched",
     title: "SQLite 未关联记录与会话信息",
     turnId: null,

@@ -10,17 +10,17 @@ import type { TimelineProps } from "../timeline/index.ts";
 import {
   appendHistoryPage,
   appendRolloutPage,
-  type UnifiedData,
+  type EvidenceData,
 } from "./data.ts";
 
-export interface UnifiedLoadContext {
+export interface EvidenceLoadContext {
   detail: SessionMetadataDto;
   rollout?: TimelineProps["rollout"];
   tabId?: string;
   signal: AbortSignal;
   isCurrent(): boolean;
-  current(): UnifiedData;
-  update(transform: (current: UnifiedData) => UnifiedData): void;
+  current(): EvidenceData;
+  update(transform: (current: EvidenceData) => EvidenceData): void;
 }
 
 async function awaitTask<Value>(
@@ -36,7 +36,7 @@ async function awaitTask<Value>(
   }
 }
 
-function requestOptions(context: UnifiedLoadContext) {
+function requestOptions(context: EvidenceLoadContext) {
   return {
     signal: context.signal,
     isCurrent: context.isCurrent,
@@ -45,7 +45,7 @@ function requestOptions(context: UnifiedLoadContext) {
   };
 }
 
-function rolloutRevision(context: UnifiedLoadContext): string {
+function rolloutRevision(context: EvidenceLoadContext): string {
   const rollout = context.rollout;
   if (!rollout)
     throw new Error("JSONL 缺少完整分页信息，请刷新会话后继续整合。");
@@ -60,7 +60,7 @@ function rolloutRevision(context: UnifiedLoadContext): string {
   return revision;
 }
 
-async function loadRolloutBatch(context: UnifiedLoadContext) {
+async function loadRolloutBatch(context: EvidenceLoadContext) {
   const revision = rolloutRevision(context);
   for (let count = 0; count < 8; count += 1) {
     if (!context.isCurrent() || context.current().rolloutComplete) return;
@@ -81,7 +81,7 @@ async function loadRolloutBatch(context: UnifiedLoadContext) {
   }
 }
 
-async function loadHistoryBatch(context: UnifiedLoadContext) {
+async function loadHistoryBatch(context: EvidenceLoadContext) {
   if (context.current().historyComplete || !context.isCurrent()) return;
   if (!context.detail.supplementRevision)
     throw new Error("SQLite 缺少快照版本，请刷新会话后继续整合。");
@@ -107,7 +107,7 @@ function loadError(reason: unknown): string {
     : "整合数据读取失败，请重试。";
 }
 
-export async function loadUnifiedBatch(context: UnifiedLoadContext) {
+export async function loadEvidenceBatch(context: EvidenceLoadContext) {
   const results = await Promise.allSettled([
     loadRolloutBatch(context),
     loadHistoryBatch(context),

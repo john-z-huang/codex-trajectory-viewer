@@ -6,8 +6,8 @@ import { Window } from "happy-dom";
 import { createServer } from "vite";
 import {
   appendRolloutPage,
-  initialUnifiedData,
-} from "../../src/components/unified-timeline/data.ts";
+  initialEvidenceData,
+} from "../../src/components/session-evidence/data.ts";
 
 function history(page, hasMore, id = `item-${page}`) {
   return [
@@ -102,8 +102,8 @@ async function setup(handler, observe = () => {}) {
     appType: "custom",
     logLevel: "error",
   });
-  const { useUnifiedData } = await vite.ssrLoadModule(
-    "/src/components/unified-timeline/useUnifiedData.ts",
+  const { useSessionEvidence } = await vite.ssrLoadModule(
+    "/src/components/session-evidence/useSessionEvidence.ts",
   );
   const container = window.document.createElement("div");
   window.document.body.append(container);
@@ -119,7 +119,7 @@ async function setup(handler, observe = () => {}) {
     return null;
   }
   function Harness({ options }) {
-    current = useUnifiedData(options);
+    current = useSessionEvidence(options);
     return React.createElement(Observer, { options, value: current });
   }
   return {
@@ -300,7 +300,7 @@ test("整合数据保留空行和损坏行，受限 JSON 不参与关联也不�
     ],
   };
   const result = appendRolloutPage(
-    initialUnifiedData(options.detail, options.rollout),
+    initialEvidenceData(options.detail, options.rollout),
     page,
     options.detail.id,
   );
@@ -318,7 +318,7 @@ test("整合数据保留空行和损坏行，受限 JSON 不参与关联也不�
 test("详情已翻至 SQLite 后续页时，整合历史仍从第一页开始", () => {
   const options = input();
   options.detail.supplement[1] = history(4, true, "later-page-item")[0];
-  const result = initialUnifiedData(options.detail, options.rollout);
+  const result = initialEvidenceData(options.detail, options.rollout);
   assert.equal(result.nextHistoryPage, 1);
   assert.equal(result.historyComplete, false);
   assert.deepEqual(result.sources[1].tables[0].rows, []);

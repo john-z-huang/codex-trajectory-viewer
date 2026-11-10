@@ -8,11 +8,7 @@ import {
 } from "react";
 import { browserLogger, createLogId } from "../../lib/logger.ts";
 import { SOURCES, type SessionSource } from "./source-tabs-model.ts";
-function useSourceState(
-  tabId?: string,
-  includeUnified = false,
-  includeTree = false,
-) {
+function useSourceState(tabId?: string, includeTree = false) {
   const [selectedSource, setSelectedSource] = useState<SessionSource>("jsonl");
   const id = useId();
   const savedScrollTops = useRef(new Map<SessionSource, number>());
@@ -25,11 +21,7 @@ function useSourceState(
     savedScrollTops,
     previousSource,
     tabId,
-    sources: SOURCES.filter(
-      (source) =>
-        (includeUnified || source.id !== "unified") &&
-        (includeTree || source.id !== "tree"),
-    ),
+    sources: SOURCES.filter((source) => includeTree || source.id !== "tree"),
   };
 }
 type SourceState = ReturnType<typeof useSourceState>;
@@ -80,12 +72,8 @@ function tabKey(
   selectSource(state, state.sources[nextIndex].id, event);
   next.focus();
 }
-export function useSourceTabs(
-  tabId?: string,
-  includeUnified = false,
-  includeTree = false,
-) {
-  const state = useSourceState(tabId, includeUnified, includeTree);
+export function useSourceTabs(tabId?: string, includeTree = false) {
+  const state = useSourceState(tabId, includeTree);
   const { id, selectedSource, previousSource, savedScrollTops } = state;
   useLayoutEffect(() => {
     if (previousSource.current === selectedSource) return;
