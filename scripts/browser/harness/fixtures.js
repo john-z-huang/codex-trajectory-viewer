@@ -4,6 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { unifiedRolloutRecords } from "./unified-fixtures.js";
+import { subagentHistoryRows } from "./subagent-fixtures.js";
 
 export const TARGET_SESSION_TITLE = "CLI smoke detail target";
 export const JSONL_BODY =
@@ -193,6 +194,7 @@ async function createHistoryDatabase(sqliteHome, session) {
           }),
         ],
       },
+      ...subagentHistoryRows(session.id),
     ],
   );
 }

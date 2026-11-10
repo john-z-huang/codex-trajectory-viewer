@@ -108,7 +108,7 @@ test("有效all筛选与无参数cursor等价，其他有效集合不能复用",
   };
   const all = await f.get(f.ref, {
     ...params,
-    includeTypes: '["messages","reasoning","tools","other"]',
+    includeTypes: '["messages","reasoning","subAgentActivity","tools","other"]',
     limit: 1,
   });
   assert.ok(all.body.nextCursor);
@@ -130,7 +130,8 @@ test("有效all筛选与无参数cursor等价，其他有效集合不能复用",
     (
       await f.get(f.ref, {
         ...params,
-        includeTypes: '["messages","reasoning","tools","other"]',
+        includeTypes:
+          '["messages","reasoning","subAgentActivity","tools","other"]',
         cursor: old.body.nextCursor,
       })
     ).status,

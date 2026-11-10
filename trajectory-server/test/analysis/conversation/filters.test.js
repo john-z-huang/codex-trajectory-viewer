@@ -44,6 +44,10 @@ test("类型树展开、空include、exclude优先及未知键验证", async () 
     [...parse(["tools"], ["calls"], "sqlite").effective].sort(),
     ["commandExecution", "fileChange", "functionCallOutput"].sort(),
   );
+  assert.deepEqual(
+    [...parse(["subAgentActivity"], [], "sqlite").effective],
+    ["subAgentActivity"],
+  );
   assert.equal(
     parse(["user", "user", "user/event"], []).metadata.includeTypes.join(","),
     "user,user/event",

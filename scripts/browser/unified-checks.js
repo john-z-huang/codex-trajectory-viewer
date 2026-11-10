@@ -1,3 +1,5 @@
+import { SUBAGENT_PAGE_SCRIPT } from "./subagent-checks.js";
+
 export const UNIFIED_PAGE_SCRIPT = `async () => {
   const active = document.querySelector('.session-tab-panel:not([hidden])');
   const tab = active?.querySelector('.session-source-tab[aria-controls$="-panel-unified"]');
@@ -31,5 +33,6 @@ export const UNIFIED_PAGE_SCRIPT = `async () => {
   if (!target || !source.contains(target)) throw new Error('Tool relation does not point to a visible event');
   relation.click();
   if (location.hash !== relation.getAttribute('href')) throw new Error('Tool relation did not navigate to its event');
-  return { visible: true, bothSources: true, turnOrder: true, causalOrder: true, relationNavigation: true };
+  const subagents = await (${SUBAGENT_PAGE_SCRIPT})();
+  return { visible: true, bothSources: true, turnOrder: true, causalOrder: true, relationNavigation: true, subagents };
 }`;

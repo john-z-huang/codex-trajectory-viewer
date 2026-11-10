@@ -7,6 +7,7 @@ import type {
 import { pushField, ownValue, statusText } from "./fields.ts";
 import { ITEM_LABELS } from "./catalog.ts";
 import { itemContent } from "./item-content.ts";
+import { projectSubAgentActivity } from "./subagent-activity.ts";
 function parseItemPayload(row: unknown): {
   payload: object | null;
   error: string;
@@ -46,6 +47,7 @@ const TOOL_ITEMS = [
 ];
 function itemActor(type: string): string {
   if (type === "userMessage") return "用户";
+  if (type === "subAgentActivity") return "子代理";
   if (ASSISTANT_ITEMS.includes(type)) return "助手";
   if (TOOL_ITEMS.includes(type)) return "工具";
   return "SQLite 项目";
@@ -87,6 +89,18 @@ function itemTitle(type: string) {
 export function itemProjection(row: unknown): SqliteProjection {
   const { payload, error } = parseItemPayload(row);
   const type = itemType(row, payload);
+  if (!error && type === "subAgentActivity") {
+    const { activity, blocks } = projectSubAgentActivity(payload);
+    return {
+      title: itemTitle(type),
+      actor: itemActor(type),
+      status: "",
+      fields: [],
+      blocks,
+      warning: "",
+      subagentActivity: activity,
+    };
+  }
   const fields = itemFields(row, type);
   const blocks: (ContentPart | null)[] = error
     ? [{ label: "内容状态", kind: "plain", text: `${error}；原始行仍可查看。` }]

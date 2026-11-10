@@ -8,6 +8,7 @@ export const ITEM_LABELS: Readonly<Record<string, string>> = Object.freeze({
   mcpToolCall: "MCP 工具调用",
   dynamicToolCall: "动态工具调用",
   functionCallOutput: "工具结果",
+  subAgentActivity: "子代理活动",
 });
 
 export const SQLITE_ITEM_TYPES: readonly ConversationTypeOption[] =
@@ -21,6 +22,7 @@ export const SQLITE_ITEM_TYPES: readonly ConversationTypeOption[] =
       })),
     },
     { value: "reasoning", label: ITEM_LABELS.reasoning },
+    { value: "subAgentActivity", label: ITEM_LABELS.subAgentActivity },
     {
       value: "tools",
       label: "工具活动",

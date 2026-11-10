@@ -15,6 +15,7 @@ import {
 } from "../page-checks.js";
 import { JSONL_BODY, TARGET_SESSION_TITLE } from "../harness.js";
 import { UNIFIED_PAGE_SCRIPT } from "../unified-checks.js";
+import { SUBAGENT_PAGE_SCRIPT } from "../subagent-checks.js";
 
 export async function runDevtoolsSmoke(harness, options) {
   const session = prepareSession(harness, options);
@@ -337,7 +338,8 @@ const DEVTOOLS_PAGE_SCRIPT = `async () => {
     throw new Error('SQLite source tab did not render as the visible panel: ' + JSON.stringify(sqlite));
   }
 
+  const subagents = await (${SUBAGENT_PAGE_SCRIPT})();
   const unified = await (${UNIFIED_PAGE_SCRIPT})();
   const browserLogs = await (${BROWSER_LOG_SCRIPT})();
-  return { smokePassed: true, listTitles, detailTitle: targetTitle, jsonl, sqlite, unified, api, browserLogs };
+  return { smokePassed: true, listTitles, detailTitle: targetTitle, jsonl, sqlite, subagents, unified, api, browserLogs };
 }`;

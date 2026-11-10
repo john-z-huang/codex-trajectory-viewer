@@ -3,6 +3,7 @@
 @import "./styles/workspace.css";
 @import "./styles/timeline.css";
 @import "./styles/sqlite.css";
+@import "./styles/subagent-activity.css";
 @import "./styles/projects.css";
 @import "./styles/markdown.css";
 @import "./styles/layout.css";
