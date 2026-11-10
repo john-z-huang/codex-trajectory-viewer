@@ -3,6 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { unifiedRolloutRecords } from "./unified-fixtures.js";
 
 export const TARGET_SESSION_TITLE = "CLI smoke detail target";
 export const JSONL_BODY =
@@ -116,8 +117,15 @@ function sessionRolloutRecords(session) {
     {
       timestamp: session.timestamp,
       type: "event_msg",
-      payload: { type: "user_message", message: session.message },
+      payload: {
+        type: "user_message",
+        message: session.message,
+        ...(session.title === TARGET_SESSION_TITLE
+          ? { turn_id: "synthetic-turn-1" }
+          : {}),
+      },
     },
+    ...unifiedRolloutRecords(session),
   ];
 }
 

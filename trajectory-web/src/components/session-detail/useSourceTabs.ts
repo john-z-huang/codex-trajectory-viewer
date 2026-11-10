@@ -8,7 +8,7 @@ import {
 } from "react";
 import { browserLogger, createLogId } from "../../lib/logger.ts";
 import { SOURCES, type SessionSource } from "./source-tabs-model.ts";
-function useSourceState(tabId?: string) {
+function useSourceState(tabId?: string, includeUnified = false) {
   const [selectedSource, setSelectedSource] = useState<SessionSource>("jsonl");
   const id = useId();
   const savedScrollTops = useRef(new Map<SessionSource, number>());
@@ -21,6 +21,9 @@ function useSourceState(tabId?: string) {
     savedScrollTops,
     previousSource,
     tabId,
+    sources: SOURCES.filter(
+      (source) => includeUnified || source.id !== "unified",
+    ),
   };
 }
 type SourceState = ReturnType<typeof useSourceState>;
@@ -53,11 +56,12 @@ function tabKey(
 ) {
   let nextIndex: number;
   if (event.key === "ArrowRight")
-    nextIndex = (currentIndex + 1) % SOURCES.length;
+    nextIndex = (currentIndex + 1) % state.sources.length;
   else if (event.key === "ArrowLeft")
-    nextIndex = (currentIndex + SOURCES.length - 1) % SOURCES.length;
+    nextIndex =
+      (currentIndex + state.sources.length - 1) % state.sources.length;
   else if (event.key === "Home") nextIndex = 0;
-  else if (event.key === "End") nextIndex = SOURCES.length - 1;
+  else if (event.key === "End") nextIndex = state.sources.length - 1;
   else return;
   event.preventDefault();
   const tabs = [
@@ -67,11 +71,11 @@ function tabKey(
   ];
   const next = tabs[nextIndex];
   if (!next) return;
-  selectSource(state, SOURCES[nextIndex].id, event);
+  selectSource(state, state.sources[nextIndex].id, event);
   next.focus();
 }
-export function useSourceTabs(tabId?: string) {
-  const state = useSourceState(tabId);
+export function useSourceTabs(tabId?: string, includeUnified = false) {
+  const state = useSourceState(tabId, includeUnified);
   const { id, selectedSource, previousSource, savedScrollTops } = state;
   useLayoutEffect(() => {
     if (previousSource.current === selectedSource) return;

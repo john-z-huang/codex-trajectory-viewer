@@ -14,6 +14,7 @@ import {
   checksFor,
 } from "../page-checks.js";
 import { JSONL_BODY, TARGET_SESSION_TITLE } from "../harness.js";
+import { UNIFIED_PAGE_SCRIPT } from "../unified-checks.js";
 
 export async function runDevtoolsSmoke(harness, options) {
   const session = prepareSession(harness, options);
@@ -96,11 +97,28 @@ async function inspectPage(session) {
   await openPage(session);
   const pageId = await identifyPage(session);
   await evaluatePage(session, pageId);
+  await captureUnifiedPage(session, pageId);
   const consoleOutput = await readConsole(session, pageId);
   const network = await readNetwork(session, pageId);
   assertNoConsoleErrors(consoleOutput, "Chrome DevTools CLI");
   await checkExpectedCliFailure(session);
   return { pageId, network };
+}
+
+async function captureUnifiedPage(session, pageId) {
+  if (session.target !== "main") return;
+  await runCliStep({
+    state: session.state,
+    artifactDir: session.artifactDir,
+    step: "devtools-unified-screenshot",
+    entry: session.devtoolsEntry,
+    args: [
+      "take_screenshot",
+      String(pageId),
+      "--filePath=" + path.join(session.artifactDir, "unified-timeline.png"),
+    ],
+    env: session.env,
+  });
 }
 
 async function openPage(session) {
@@ -319,6 +337,7 @@ const DEVTOOLS_PAGE_SCRIPT = `async () => {
     throw new Error('SQLite source tab did not render as the visible panel: ' + JSON.stringify(sqlite));
   }
 
+  const unified = await (${UNIFIED_PAGE_SCRIPT})();
   const browserLogs = await (${BROWSER_LOG_SCRIPT})();
-  return { smokePassed: true, listTitles, detailTitle: targetTitle, jsonl, sqlite, api, browserLogs };
+  return { smokePassed: true, listTitles, detailTitle: targetTitle, jsonl, sqlite, unified, api, browserLogs };
 }`;

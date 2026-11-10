@@ -1,0 +1,44 @@
+export function unifiedRolloutRecords(session) {
+  if (session.title !== "CLI smoke detail target") return [];
+
+  return [
+    {
+      timestamp: session.timestamp,
+      type: "turn_context",
+      payload: { turn_id: "synthetic-turn-1" },
+    },
+    {
+      timestamp: "2026-11-02T10:55:02.000Z",
+      type: "response_item",
+      payload: {
+        type: "function_call",
+        call_id: "synthetic-call-1",
+        name: "synthetic_lookup",
+        arguments: '{"query":"synthetic"}',
+      },
+    },
+    {
+      timestamp: "2026-11-02T10:55:01.000Z",
+      type: "response_item",
+      payload: {
+        type: "function_call_output",
+        call_id: "synthetic-call-1",
+        output: "Synthetic causal result",
+      },
+    },
+    {
+      timestamp: "2026-11-02T10:56:00.000Z",
+      type: "turn_context",
+      payload: { turn_id: "synthetic-turn-2" },
+    },
+    {
+      timestamp: "2026-11-02T10:56:01.000Z",
+      type: "event_msg",
+      payload: {
+        type: "user_message",
+        turn_id: "synthetic-turn-2",
+        message: "Synthetic second turn message",
+      },
+    },
+  ];
+}

@@ -15,6 +15,7 @@ import {
   checksFor,
 } from "../page-checks.js";
 import { JSONL_BODY, TARGET_SESSION_TITLE } from "../harness.js";
+import { UNIFIED_PAGE_SCRIPT } from "../unified-checks.js";
 
 const PLAYWRIGHT_PAGE_SCRIPT = `async page => {
   const targetTitle = ${JSON.stringify(TARGET_SESSION_TITLE)};
@@ -132,6 +133,7 @@ const PLAYWRIGHT_PAGE_SCRIPT = `async page => {
     throw new Error('SQLite source tab did not render as the visible panel: ' + JSON.stringify(sqlite));
   }
 
+  const unified = await page.evaluate(${UNIFIED_PAGE_SCRIPT});
   const browserLogs = await page.evaluate(${BROWSER_LOG_SCRIPT});
   return JSON.stringify({
     smokePassed: true,
@@ -139,6 +141,7 @@ const PLAYWRIGHT_PAGE_SCRIPT = `async page => {
     detailTitle: targetTitle,
     jsonl,
     sqlite,
+    unified,
     api,
     browserLogs,
   });
@@ -238,10 +241,27 @@ async function openPage(session) {
 
 async function inspectPage(session) {
   await runPageCheck(session);
+  await captureUnifiedPage(session);
   await checkConsole(session);
   const network = await checkNetwork(session);
   await checkExpectedCliFailure(session);
   return { network };
+}
+
+async function captureUnifiedPage(session) {
+  if (session.target !== "main") return;
+  await runCliStep({
+    state: session.state,
+    artifactDir: session.artifactDir,
+    step: "playwright-unified-screenshot",
+    entry: session.playwrightEntry,
+    args: [
+      session.sessionArg,
+      "screenshot",
+      "--filename=" + path.join(session.artifactDir, "unified-timeline.png"),
+    ],
+    env: session.env,
+  });
 }
 
 async function runPageCheck(session) {

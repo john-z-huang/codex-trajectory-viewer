@@ -2,12 +2,26 @@ import { SessionSourceTabs } from "./SessionSourceTabs.tsx";
 import { Timeline } from "../timeline/index.ts";
 import { SqliteSupplement } from "../sqlite/index.ts";
 import type { SessionDetailProps } from "./detail-model.ts";
+import { UnifiedTimeline } from "../unified-timeline/index.ts";
 export function DetailSources(props: SessionDetailProps) {
   const { detail, tabId, active = true } = props;
   return (
     <SessionSourceTabs
       active={active}
       tabId={tabId}
+      unified={(sourceActive) => (
+        <UnifiedTimeline
+          key={JSON.stringify([
+            detail.id,
+            props.rollout?.revision,
+            detail.supplementRevision,
+          ])}
+          detail={detail}
+          rollout={props.rollout}
+          active={sourceActive}
+          tabId={tabId}
+        />
+      )}
       jsonl={(sourceActive) => (
         <Timeline
           entries={props.timeline}
