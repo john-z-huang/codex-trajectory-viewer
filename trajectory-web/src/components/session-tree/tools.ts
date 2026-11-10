@@ -1,5 +1,6 @@
 import type { UnifiedTreeEvent } from "../unified-timeline/index.ts";
 import type { TaskNode } from "./types.ts";
+import { completionLinks, isCompletionEvent } from "./completion-links.ts";
 
 function toolEdges(events: UnifiedTreeEvent[]) {
   const edges = new Map(events.map((event) => [event.id, new Set<string>()]));
@@ -12,6 +13,10 @@ function toolEdges(events: UnifiedTreeEvent[]) {
       edges.get(event.id)!.add(relation.targetId);
       edges.get(relation.targetId)!.add(event.id);
     }
+  }
+  for (const [left, right] of completionLinks(events)) {
+    edges.get(left)!.add(right);
+    edges.get(right)!.add(left);
   }
   return edges;
 }
@@ -46,7 +51,7 @@ export function toolNode(events: UnifiedTreeEvent[], id: string): TaskNode {
     id: `${id}-${events[0].id}`,
     kind: "tool",
     title: String((call ?? events[0]).entry.title),
-    preview,
+    preview: events.some(isCompletionEvent) ? `${preview} · 已完成` : preview,
     events,
   };
 }

@@ -28,6 +28,37 @@ export function unifiedRolloutRecords(session) {
       },
     },
     {
+      timestamp: "2026-11-02T10:55:03.000Z",
+      type: "event_msg",
+      payload: {
+        type: "item_completed",
+        turn_id: "synthetic-turn-1",
+        item: {
+          type: "CommandExecution",
+          id: "synthetic-call-1",
+          aggregated_output: "Synthetic completed item",
+        },
+      },
+    },
+    {
+      timestamp: "2026-11-02T10:55:04.000Z",
+      type: "event_msg",
+      payload: {
+        type: "hook_started",
+        turn_id: "synthetic-turn-1",
+        run: { id: "synthetic-hook", status: "running" },
+      },
+    },
+    {
+      timestamp: "2026-11-02T10:55:05.000Z",
+      type: "event_msg",
+      payload: {
+        type: "hook_completed",
+        turn_id: "synthetic-turn-1",
+        run: { id: "synthetic-hook", status: "completed" },
+      },
+    },
+    {
       timestamp: "2026-11-02T10:56:00.000Z",
       type: "turn_context",
       payload: { turn_id: "synthetic-turn-2" },
