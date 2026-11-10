@@ -44,6 +44,7 @@ export function projectSqliteTimelineRow(
     fields: projection.fields,
     warning: projection.warning,
     contentParts: projection.blocks,
+    subagentActivity: projection.subagentActivity,
     rawValue: row,
     originalLocator: { revision },
   };

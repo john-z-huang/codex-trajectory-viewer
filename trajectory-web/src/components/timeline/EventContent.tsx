@@ -8,6 +8,7 @@ import {
 } from "./content-model.ts";
 import { getTextFragment } from "../../lib/text-fragments.ts";
 import MarkdownContent from "../MarkdownContent.tsx";
+import { SubagentActivityContent } from "./SubagentActivityContent.tsx";
 
 export function FragmentControls({
   label,
@@ -43,6 +44,8 @@ export function FragmentControls({
 }
 
 export function EventContent(props: EventContentProps) {
+  if (props.entry.subagentActivity && !props.full && !props.summary.paged)
+    return <SubagentActivityContent activity={props.entry.subagentActivity} />;
   if (!props.summary.visibleParts) return null;
   if (props.summary.paged && !props.full)
     return <PagedEventContent {...props} />;

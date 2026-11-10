@@ -1,0 +1,46 @@
+export const TREE_PAGE_SCRIPT = `async () => {
+  const panel = document.querySelector('.session-tab-panel:not([hidden])');
+  const tab = panel.querySelector('.session-source-tab[aria-controls$="-panel-tree"]');
+  if (!tab) throw new Error('Session tree tab missing');
+  tab.click();
+  const waitFor = async (read, label) => {
+    const deadline = Date.now() + 20000;
+    while (Date.now() < deadline) { const value = read(); if (value) return value; await new Promise(resolve => setTimeout(resolve, 75)); }
+    throw new Error('Session tree timeout: ' + label);
+  };
+  const source = await waitFor(() => panel.querySelector('.session-source-panel:not([hidden]) .session-tree'), 'visible tree');
+  await waitFor(() => source.querySelector('[data-turn-id="synthetic-turn-2"]'), 'two turns');
+  const tool = await waitFor(() => [...source.querySelectorAll('[data-tree-kind="tool"] button')].find(node => node.textContent.includes('synthetic_lookup') && node.textContent.includes('SQLite')), 'merged tool');
+  tool.click();
+  await waitFor(() => source.querySelector('.task-tree-inspector .unified-event[data-source="sqlite"]') && source.querySelector('.task-tree-inspector .unified-event[data-source="jsonl"]'), 'both source evidence');
+  const child = source.querySelector('[data-tree-thread="synthetic-agent-thread"] > details');
+  if (!child || !child.closest('[data-turn-id="synthetic-turn-1"]')) throw new Error('Child task not attached to its turn');
+  if (!child.closest('[data-tree-kind="activity"]')) throw new Error('Child task not attached to its delegation activity');
+  source.querySelector('.task-tree-expand').click();
+  const childSession = await waitFor(() => child.querySelector('[data-tree-session="synthetic-agent-thread"]'), 'child session');
+  await waitFor(() => childSession.querySelector('[data-turn-id="child-turn"]'), 'child turn');
+  if (childSession.querySelector('[data-turn-id="child-followup-turn"]') || childSession.textContent.includes('第二轮执行完成')) throw new Error('First delegation leaked subsequent child history');
+  const followup = await waitFor(() => source.querySelector('[data-turn-id="synthetic-turn-2"] [data-tree-thread="synthetic-agent-thread"] > details'), 'second delegation branch');
+  const followupSession = await waitFor(() => followup.querySelector('[data-tree-session="synthetic-agent-thread"]'), 'second child session');
+  await waitFor(() => followupSession.querySelector('[data-turn-id="child-followup-turn"]'), 'second child turn');
+  if (followupSession.querySelector('[data-turn-id="child-turn"]') || followupSession.querySelector('[data-tree-thread="synthetic-grandchild-thread"]') || followupSession.textContent.includes('工具输出已核对，复核结果一致')) throw new Error('Second delegation leaked earlier execution or unrelated descendant');
+  const grandchild = await waitFor(() => childSession.querySelector('[data-tree-thread="synthetic-grandchild-thread"] > details'), 'grandchild branch');
+  await waitFor(() => grandchild.querySelector('[data-turn-id="review-turn"]'), 'grandchild turn');
+  const answer = [...grandchild.querySelectorAll('[data-tree-kind="answer"] button')][0];
+  if (!answer) throw new Error('Grandchild answer missing');
+  answer.click();
+  await waitFor(() => source.querySelector('.task-tree-inspector').textContent.includes('独立复核'), 'grandchild evidence');
+  const path = source.querySelector('.task-tree-selection-path');
+  if (!path || !path.textContent.includes('独立复核') || path.querySelectorAll('li').length < 5) throw new Error('Selected task path missing');
+  const treeBox = source.getBoundingClientRect();
+  if (source.scrollWidth > source.clientWidth + 1 || treeBox.width <= 0) throw new Error('Session tree layout overflow');
+  tool.click();
+  source.querySelector('.task-tree-expand').click();
+  child.open = false;
+  followup.open = false;
+  panel.scrollTop = 0;
+  await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  const layout = source.querySelector('.session-tree-layout').getBoundingClientRect();
+  if (layout.top - panel.getBoundingClientRect().top > 400) throw new Error('Task structure is pushed below the useful first screen');
+  return { tree: true, turnOrder: true, childAndGrandchild: true, delegationAnchor: true, perDelegationScope: true, selectionPath: true, mergedEvidence: true, noOverflow: true };
+}`;

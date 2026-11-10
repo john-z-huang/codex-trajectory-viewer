@@ -1,8 +1,34 @@
-export interface ContentPart { kind?: string; label?: string; text?: string }
-export interface ProjectionField { label: string; value: string | null }
-export interface OriginalLocator { revision?: string | number; sessionId?: string; lineNumber?: number }
-export interface RolloutLocator extends OriginalLocator { lineNumber: number }
-export interface ProjectionContext { revision?: unknown; sessionId?: unknown }
+export interface ContentPart {
+  kind?: string;
+  label?: string;
+  text?: string;
+}
+export interface ProjectionField {
+  label: string;
+  value: string | null;
+}
+export interface OriginalLocator {
+  revision?: string | number;
+  sessionId?: string;
+  lineNumber?: number;
+}
+export interface RolloutLocator extends OriginalLocator {
+  lineNumber: number;
+}
+export interface ProjectionContext {
+  revision?: unknown;
+  sessionId?: unknown;
+}
+
+export interface SubagentActivity {
+  id: string | null;
+  kind: string | null;
+  label: string;
+  agentThreadId: string | null;
+  agentPath: string | null;
+  model: string | null;
+  reasoningEffort: string | null;
+}
 
 /** The shared display surface does not claim that legacy JSON is normalized. */
 export interface TimelineDisplayFields {
@@ -13,6 +39,7 @@ export interface TimelineDisplayFields {
   text?: unknown;
   markdown?: boolean;
   contentParts?: readonly Readonly<ContentPart>[];
+  subagentActivity?: SubagentActivity;
   filterType?: string;
   source?: "sqlite";
   fields?: readonly Readonly<ProjectionField>[];
@@ -55,7 +82,8 @@ export interface SqliteTimelineEntry extends TimelineDisplayFields {
   raw?: never;
   record?: never;
 }
-export type TimelineEntry = PagedRolloutEntry | LegacyRolloutEntry | SqliteTimelineEntry;
+export type TimelineEntry =
+  PagedRolloutEntry | LegacyRolloutEntry | SqliteTimelineEntry;
 
 export interface SqliteProjection {
   title: string;
@@ -63,10 +91,15 @@ export interface SqliteProjection {
   status: string;
   fields: ProjectionField[];
   blocks: ContentPart[];
+  subagentActivity?: SubagentActivity;
   warning: string;
 }
 
-export interface BodyCursor { pageIndex: number; partIndex: number; fragmentIndex: number }
+export interface BodyCursor {
+  pageIndex: number;
+  partIndex: number;
+  fragmentIndex: number;
+}
 export interface ReadingState {
   collapsed: boolean;
   rawExpanded: boolean;

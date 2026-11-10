@@ -1,6 +1,5 @@
 import { useSourceTabs } from "./useSourceTabs.ts";
 import {
-  SOURCES,
   type SessionSource,
   type SourceContent,
   type SessionSourceTabsProps,
@@ -13,7 +12,7 @@ function SourceTabList({ state }: { state: ReturnType<typeof useSourceTabs> }) {
       role="tablist"
       aria-label="会话数据来源"
     >
-      {SOURCES.map((source, index) => {
+      {state.sources.map((source, index) => {
         const selected = state.selectedSource === source.id;
         return (
           <button
@@ -70,8 +69,10 @@ export function SessionSourceTabs({
   tabId,
   jsonl,
   sqlite,
+  unified,
+  tree,
 }: SessionSourceTabsProps) {
-  const state = useSourceTabs(tabId);
+  const state = useSourceTabs(tabId, unified !== undefined, tree !== undefined);
   return (
     <div className="session-source-tabs">
       <SourceTabList state={state} />
@@ -89,6 +90,24 @@ export function SessionSourceTabs({
         active={active}
         content={sqlite}
       />
+      {unified !== undefined && (
+        <SourcePanel
+          id={state.id}
+          source="unified"
+          selected={state.selectedSource}
+          active={active}
+          content={unified}
+        />
+      )}
+      {tree !== undefined && (
+        <SourcePanel
+          id={state.id}
+          source="tree"
+          selected={state.selectedSource}
+          active={active}
+          content={tree}
+        />
+      )}
     </div>
   );
 }
