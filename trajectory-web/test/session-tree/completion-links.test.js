@@ -111,3 +111,80 @@ test("重复ID、无ID和跨轮次不强行合并，所有记录都保留", () =
   assert.ok(result.every((node) => node.events.length === 1));
   assert.equal(result.flatMap((node) => node.events).length, 8);
 });
+
+test("hook_completed 使用run.id合并，兼容keyed事件且不混入其他运行", () => {
+  const result = nodes([
+    event("hook_started", { run: { id: "hook-one", status: "running" } }),
+    {
+      type: "event_msg",
+      payload: {
+        hook_completed: { run: { id: "hook-one", status: "completed" } },
+      },
+    },
+    event("hook_completed", { run: { id: "hook-two", status: "completed" } }),
+  ]);
+  assert.equal(result.filter((node) => node.events.length === 2).length, 1);
+  assert.equal(result.flatMap((node) => node.events).length, 4);
+});
+
+for (const type of [
+  "task_complete",
+  "task_completed",
+  "turn_complete",
+  "turn_completed",
+]) {
+  test(`${type} 关联唯一最终答复`, () => {
+    const result = nodes([
+      event("agent_message", { message: "done" }),
+      event(type, { turn_id: "one", last_agent_message: "done" }),
+    ]);
+    assert.equal(
+      result.find((node) => node.kind === "answer").events.length,
+      2,
+    );
+  });
+}
+
+test("raw_response_completed和无唯一运行ID的完成通知保留独立记录", () => {
+  const result = nodes([
+    event("raw_response_completed", { response_id: "response-one" }),
+    event("auth_recovery_started", { provider: "provider" }),
+    event("auth_recovery_completed", { provider: "provider" }),
+    event("mcp_startup_complete", { ready: ["server"] }),
+    event("shutdown_complete"),
+  ]);
+  assert.ok(result.every((node) => node.events.length === 1));
+  assert.equal(result.length, 6);
+});
+
+test("重复hook run.id不合并，SQLite跨轮次子代理completed也不错误关联", () => {
+  const result = nodes([
+    event("hook_started", { run: { id: "duplicate" } }),
+    event("hook_started", { run: { id: "duplicate" } }),
+    event("hook_completed", { run: { id: "duplicate" } }),
+  ]);
+  assert.ok(result.every((node) => node.events.length === 1));
+  const entries = [];
+  const rows = ["started", "completed"].map((kind, index) => ({
+    turn_id: `unbound-${index}`,
+    item_json: JSON.stringify({
+      type: "subAgentActivity",
+      kind,
+      agentThreadId: "child",
+    }),
+  }));
+  const tree = buildTaskTree(
+    buildUnifiedTimeline({
+      entries,
+      sources: [
+        {
+          database: "thread_history_1.sqlite",
+          tables: [{ table: "thread_items", rows }],
+        },
+      ],
+      rolloutComplete: true,
+      historyComplete: true,
+    }).groups,
+  );
+  assert.equal(tree.context.length, 2);
+});

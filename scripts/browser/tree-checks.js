@@ -15,6 +15,12 @@ export const TREE_PAGE_SCRIPT = `async () => {
   await waitFor(() => source.querySelector('.task-tree-inspector .unified-event[data-source="sqlite"]') && source.querySelector('.task-tree-inspector .unified-event[data-source="jsonl"]'), 'both source evidence');
   if (!source.querySelector('.task-tree-inspector').textContent.includes('项目完成')) throw new Error('Completed item evidence not merged with tool');
   if ([...source.querySelectorAll('[data-tree-kind="context"] > button')].some(node => node.textContent.includes('项目完成'))) throw new Error('Completed item remains a separate tree node');
+  const hook = [...source.querySelectorAll('.task-tree-node > button')].find(node => node.textContent.includes('hook_started'));
+  if (!hook || [...source.querySelectorAll('.task-tree-node > button')].some(node => node.textContent.includes('hook_completed'))) throw new Error('Hook completed record was not merged');
+  hook.click();
+  await waitFor(() => source.querySelector('.task-tree-inspector').textContent.includes('hook_completed'), 'merged hook evidence');
+  if (source.querySelectorAll('.task-tree-inspector .unified-event').length !== 2) throw new Error('Hook evidence count incorrect');
+  tool.click();
   const child = source.querySelector('[data-tree-thread="synthetic-agent-thread"] > details');
   if (!child || !child.closest('[data-turn-id="synthetic-turn-1"]')) throw new Error('Child task not attached to its turn');
   if (!child.closest('[data-tree-kind="activity"]')) throw new Error('Child task not attached to its delegation activity');

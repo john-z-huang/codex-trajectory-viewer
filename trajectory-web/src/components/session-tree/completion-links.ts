@@ -28,7 +28,7 @@ export function isCompletionEvent(event: UnifiedTreeEvent): boolean {
 function identities(event: UnifiedTreeEvent) {
   const { type, payload } = detail(event);
   const item = property(payload, "item");
-  const keys: string[] = [];
+  const keys: string[] = hookRunKeys(type, payload);
   const itemId =
     identifier(property(item, "id")) ??
     identifier(property(payload, "item_id")) ??
@@ -49,6 +49,14 @@ function identities(event: UnifiedTreeEvent) {
 }
 
 type Evidence = ReturnType<typeof identities>;
+function hookRunKeys(
+  type: string | null | undefined,
+  payload: unknown,
+): string[] {
+  if (type !== "hook_started" && type !== "hook_completed") return [];
+  const id = identifier(property(property(payload, "run"), "id"));
+  return id ? [`hook:${id}`] : [];
+}
 function isCallItem(item: unknown): boolean {
   const type = property(item, "type");
   return (
@@ -134,7 +142,9 @@ function activityLinks(events: UnifiedTreeEvent[]): [string, string][] {
         event.entry.subagentActivity!.kind ?? "",
       ),
     );
-    return starts.length === 1 && ends.length === 1
+    return starts.length === 1 &&
+      ends.length === 1 &&
+      starts[0].turnId === ends[0].turnId
       ? [[starts[0].id, ends[0].id] as [string, string]]
       : [];
   });

@@ -86,6 +86,7 @@ export function turnStatus(events: UnifiedTreeEvent[]): string {
 const LIFECYCLE_LABELS: Readonly<Record<string, string>> = Object.freeze({
   task_complete: "已完成",
   task_completed: "已完成",
+  turn_complete: "已完成",
   turn_completed: "已完成",
   turn_aborted: "已中断",
   task_interrupted: "已中断",
