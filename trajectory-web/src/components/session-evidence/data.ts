@@ -9,6 +9,10 @@ import type { TimelineProps } from "../timeline/index.ts";
 import { projectRolloutLines } from "../../lib/rollout.ts";
 
 export interface EvidenceData {
+  sessionId: string;
+  threadId: string;
+  revision?: string | number;
+  supplementRevision?: string;
   entries: LegacyRolloutEntry[];
   sources: SqliteSourceDto[];
   loadedLines: number;
@@ -46,12 +50,17 @@ export function initialEvidenceData(
     tables: source.tables.map(initialHistoryTable),
   }));
   const history = historyTable(sources);
+  const totalLines = rollout?.totalLines ?? 0;
   return {
+    sessionId: detail.id,
+    threadId: detail.threadId ?? detail.sessionId,
+    revision: rollout?.revision,
+    supplementRevision: detail.supplementRevision,
     entries: [],
     sources,
     loadedLines: 0,
-    totalLines: rollout?.totalLines ?? 0,
-    rolloutComplete: rollout?.totalLines === 0,
+    totalLines,
+    rolloutComplete: totalLines === 0,
     historyComplete: !history?.pagination?.hasMore,
     nextHistoryPage: (history?.pagination?.page ?? 1) + 1,
     loading: false,
@@ -104,12 +113,18 @@ export function appendHistoryPage(
   const next = historyTable(sources);
   if (!next)
     throw new Error("SQLite 历史响应缺少 thread_items，当前内容保持不变。");
+  if (next.pagination && next.pagination.page !== current.nextHistoryPage)
+    throw new Error("SQLite 历史分页位置不匹配，请刷新会话。");
   const merged = current.sources.map((source) => ({
     ...source,
     tables: source.tables.map((table) => {
       if (source.database !== "thread_history_1.sqlite") return table;
       if (table.table !== "thread_items") return table;
-      return { ...next, rows: [...table.rows, ...next.rows] };
+      return {
+        ...next,
+        pagination: next.pagination && { ...next.pagination, page: 1 },
+        rows: [...table.rows, ...next.rows],
+      };
     }),
   }));
   return {

@@ -8,6 +8,7 @@ import type { ConversationTypeOption } from "../../types/session.ts";
 import type { TimelineDisplayFields } from "../../types/timeline.ts";
 import type { TimelineProps } from "./model.ts";
 import { entryKey } from "./entries.ts";
+import { logicalRows, type LogicalRow } from "./logical-rows.ts";
 
 function filterEntries(
   entries: readonly TimelineDisplayFields[],
@@ -50,14 +51,71 @@ function safePageSize(value: number | undefined): number {
     : 32;
 }
 
+function indexPositions(
+  entries: TimelineDisplayFields[],
+  rows: Map<number, LogicalRow>,
+  visible: TimelineDisplayFields[],
+) {
+  const lines = new Set(visible.map((entry) => entry.lineNumber));
+  const positions = new Map<number, number>();
+  entries.forEach((entry, index) => {
+    positions.set(entry.lineNumber, index);
+    const row = rows.get(entry.lineNumber);
+    if (!row) return;
+    const records = [
+      ...(row.activity?.events ?? []),
+      ...(row.turn?.boundaries ?? []),
+    ];
+    for (const event of records) {
+      if (
+        event.locator.table !== "thread_turns" &&
+        lines.has(event.locator.position)
+      )
+        positions.set(event.locator.position, index);
+    }
+  });
+  return positions;
+}
+function useRows(
+  props: TimelineProps,
+  visible: TimelineDisplayFields[],
+  raw: boolean,
+) {
+  const { entries, rows } = useMemo(
+    () =>
+      props.trajectory && !raw
+        ? logicalRows(props.trajectory, visible)
+        : { entries: visible, rows: new Map<number, LogicalRow>() },
+    [visible, props.trajectory, raw],
+  );
+  const entryKeys = useMemo(
+    () =>
+      entries.map((entry) => {
+        const row = rows.get(entry.lineNumber);
+        return row
+          ? JSON.stringify([
+              props.rollout?.revision,
+              row.activity?.id ?? row.turn?.id,
+            ])
+          : entryKey(entry);
+      }),
+    [entries, rows, props.rollout?.revision],
+  );
+  const positions = useMemo(
+    () => indexPositions(entries, rows, visible),
+    [entries, rows, visible],
+  );
+  return { entries, rows, entryKeys, positions };
+}
 export function useTimelineEntries(props: TimelineProps) {
+  const [raw, setRaw] = useState(false);
   const [hiddenTypes, setHiddenTypes] = useState(() => new Set<string>());
   const recordTypes = props.recordTypes ?? JSONL_RECORD_TYPES;
-  const entries = useMemo(
+  const visible = useMemo(
     () => filterEntries(props.entries, hiddenTypes, recordTypes),
     [props.entries, hiddenTypes, recordTypes],
   );
-  const entryKeys = useMemo(() => entries.map(entryKey), [entries]);
+  const { entries, rows, entryKeys, positions } = useRows(props, visible, raw);
   const revision =
     props.rollout?.revision ??
     props.entries[0]?.originalLocator?.revision ??
@@ -80,6 +138,11 @@ export function useTimelineEntries(props: TimelineProps) {
   };
   return {
     ...pageMetadata(props),
+    rows,
+    raw,
+    setRaw,
+    visibleCount: visible.length,
+    positions,
     entries,
     entryKeys,
     revision,

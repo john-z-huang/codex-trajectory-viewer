@@ -32,6 +32,7 @@ export interface SubagentActivity {
 
 /** The shared display surface does not claim that legacy JSON is normalized. */
 export interface TimelineDisplayFields {
+  trace?: import("../lib/trajectory/types.ts").Facts;
   lineNumber: number;
   timestamp: unknown;
   kind: string;

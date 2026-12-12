@@ -126,7 +126,7 @@ SQLite 历史使用独立类型树，不使用 JSONL 的 key：
 | `messages` | `userMessage`、`agentMessage`                                        |
 | `tools`    | `commandExecution`、`fileChange`、子组 `calls`、`functionCallOutput` |
 | `calls`    | `mcpToolCall`、`dynamicToolCall`                                     |
-| 独立叶节点 | `reasoning`、`other`                                                 |
+| 独立叶节点 | `reasoning`、`subAgentActivity`、`other`                             |
 
 例如，JSONL 隐藏 Token 用量、上下文、推理和元数据：
 

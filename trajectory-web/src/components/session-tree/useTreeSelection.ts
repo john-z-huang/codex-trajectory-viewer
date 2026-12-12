@@ -13,7 +13,11 @@ function selectionNode(tree: TaskTreeModel, session: TreeSessionProps) {
   const selected = session.selection;
   if (selected && selected.instanceId !== session.instanceId) return undefined;
   if (!selected && session.ancestors.length > 1) return undefined;
-  const nodes = [...tree.turns.flatMap((turn) => turn.nodes), ...tree.context];
+  const nodes = [
+    ...tree.turns.flatMap((turn) => turn.nodes),
+    ...tree.context,
+    ...tree.turns.flatMap((turn) => (turn.boundary ? [turn.boundary] : [])),
+  ];
   return (
     nodes.find((node) => node.id === selected?.node.id) ?? initialNode(nodes)
   );
@@ -34,7 +38,9 @@ export function useTreeSelection(
         session.onSelect(null);
       return;
     }
-    const turn = tree.turns.find((turn) => turn.nodes.includes(node));
+    const turn = tree.turns.find(
+      (turn) => turn.nodes.includes(node) || turn.boundary === node,
+    );
     const path = [
       ...session.path,
       turn?.title ?? "会话上下文与未归属记录",

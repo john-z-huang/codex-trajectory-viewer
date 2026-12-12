@@ -44,6 +44,29 @@ export const SUBAGENT_PAGE_SCRIPT = `async () => {
   const source = document.querySelector('.session-tab-panel:not([hidden]) .session-source-panel:not([hidden])');
   const end = source?.querySelector('button[aria-label="跳转到会话末尾"]');
   if (!end) throw new Error('SQLite timeline end navigation was not found');
+  const modes = source.querySelector('.timeline-mode');
+  end.click();
+  const deadline = Date.now() + 3000;
+  const delegation = () => source.querySelector('.event-card[data-logical-kind="delegation"]');
+  while (!delegation() && Date.now() < deadline) {
+    source.querySelector('.virtual-timeline')?.scrollIntoView({ block: 'end', behavior: 'instant' });
+    await new Promise(resolve => setTimeout(resolve, 50));
+  }
+  const merged = delegation();
+  if (modes?.querySelector('[aria-pressed="true"]')?.textContent !== '逻辑活动' ||
+      !merged?.textContent.includes('2 条证据') || !merged.textContent.includes('已完成')) {
+    throw new Error('SQLite logical delegation unavailable: ' + JSON.stringify({
+      mode: modes?.querySelector('[aria-pressed="true"]')?.textContent,
+      cards: [...source.querySelectorAll('.event-card')].map(card => [card.dataset.logicalKind, card.dataset.lineNumber]),
+      status: merged?.querySelector('.logical-life')?.textContent,
+      labels: [...(merged?.querySelectorAll('summary') ?? [])].map(node=>node.textContent),
+    }));
+  }
+  modes.querySelector('[aria-pressed="false"]').click();
+  await new Promise(resolve => requestAnimationFrame(resolve));
+  if (modes.querySelector('[aria-pressed="true"]')?.textContent !== '原始记录') {
+    throw new Error('SQLite raw record mode was not activated');
+  }
   end.click();
   if (source?.textContent.includes('未知类型：subAgentActivity')) {
     throw new Error('SQLite subAgentActivity was rendered as an unknown type');

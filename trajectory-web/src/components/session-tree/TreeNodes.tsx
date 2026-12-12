@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { formatDate } from "../../lib/formatters.ts";
+import { LifeDetails } from "../timeline/index.ts";
 import type {
   ChildTask,
   TaskNode,
@@ -146,6 +147,25 @@ function TurnNodes({
   const turnSession = { ...session, path: [...session.path, turn.title] };
   return (
     <>
+      <LifeDetails life={turn.model} />
+      {turn.boundary && (
+        <button
+          type="button"
+          className="turn-evidence-button"
+          onClick={() =>
+            session.onSelect({
+              sessionId: session.detail.id,
+              instanceId: session.instanceId,
+              sessionTitle: session.detail.title || session.detail.preview,
+              revision: session.rollout?.revision,
+              path: [...turnSession.path, "轮次证据"],
+              node: turn.boundary!,
+            })
+          }
+        >
+          轮次证据 · {turn.boundary.events.length} 条原始记录
+        </button>
+      )}
       <ol className="task-tree-branches">
         {turn.nodes.slice(0, limit).map((node) => (
           <TaskNodeButton key={node.id} node={node} session={turnSession}>

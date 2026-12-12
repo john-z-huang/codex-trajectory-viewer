@@ -5,6 +5,7 @@ import { initialEvidenceData, type EvidenceData } from "./data.ts";
 import { loadEvidenceBatch } from "./loading.ts";
 
 export interface EvidenceDataOptions {
+  deferred?: boolean;
   detail: SessionMetadataDto;
   rollout?: TimelineProps["rollout"];
   active: boolean;
@@ -58,7 +59,7 @@ export function useSessionEvidence(options: EvidenceDataOptions) {
       runtimeRef.current = runtime;
       setData(runtime.data);
     }
-    if (input.active && !runtime.started) loadMore();
+    if (input.active && !runtime.started && !input.deferred) loadMore();
     return () => {
       if (!runtime.controller) return;
       runtime.controller.abort();

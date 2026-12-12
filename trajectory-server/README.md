@@ -25,6 +25,10 @@ npm --prefix trajectory-server start
 
 Server 默认只监听 `127.0.0.1:4317`，可通过 `PORT` 指定端口。端口已占用时会显示具体地址并以非零状态退出，不终止已有服务或自动换端口。默认静态目录是相邻的 `trajectory-web/dist/`；生产页面需先构建 Web。`createAppServer({ root })` 仍可显式覆盖包含 `dist/` 的 Web 根目录，API 运行不要求静态页面存在。
 
+## 轨迹定位
+
+[Web 逻辑轨迹模型](../trajectory-web/README.md#逻辑轨迹模型) 在读取后组合轮次与活动。HTTP 请求仍使用发现列表中的会话 ID，JSONL 页、搜索和原文使用原始行号及 `revision`，SQLite 历史使用原始分页位置及 `supplementRevision`。活动 ID 仅用于展示层关联。
+
 ## 数据边界
 
 `CODEX_HOME` 默认为 `~/.codex`，`CODEX_SQLITE_HOME` 未设置时沿用它。仅发现允许的会话目录和明确列出的 SQLite 文件，源 JSONL、数据库及伴随文件均保持只读。SQLite 查询在本机私有临时快照上执行，不对源数据库执行迁移、修复或 checkpoint。

@@ -6,6 +6,8 @@ import type {
   RolloutLocator,
 } from "../../types/timeline.ts";
 import { classify } from "./classification.ts";
+import { rolloutFacts } from "../trajectory/facts.ts";
+import type { NormalizedRecordView } from "./model.ts";
 import { normalizeProjectionView } from "./normalization.ts";
 import {
   byteLengthOf,
@@ -115,6 +117,20 @@ function projectRolloutLine(
   return projectRecord(record, originalLocator);
 }
 
+// 已有的调用正文和单段输出不重复计入轻量投影，构建证据时从展示字段取回。
+function traceFor(record: unknown, view: NormalizedRecordView) {
+  const facts = rolloutFacts(record);
+  if (view.kind === "tool-call" && facts.arguments === view.text)
+    delete facts.arguments;
+  if (
+    view.kind === "tool-result" &&
+    view.contentParts?.length === 1 &&
+    facts.output === view.contentParts[0].text
+  )
+    delete facts.output;
+  return facts;
+}
+
 function projectRecord(
   record: unknown,
   originalLocator: RolloutLocator,
@@ -138,6 +154,7 @@ function projectRecord(
     }
     const projected = {
       lineNumber,
+      trace: traceFor(record, view),
       timestamp: timestampFor(record),
       ...view,
       filterType: jsonlRecordFilterType(record, view.kind),

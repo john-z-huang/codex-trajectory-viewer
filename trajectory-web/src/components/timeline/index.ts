@@ -8,3 +8,9 @@ export type {
   RevisionStaleHandler,
   RawOffsetMode,
 } from "./model.ts";
+export {
+  ActivityBody,
+  LifeDetails,
+  PhaseTime,
+  ActivityDetails,
+} from "./LogicalDetails.tsx";

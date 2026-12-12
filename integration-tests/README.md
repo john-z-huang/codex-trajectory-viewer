@@ -2,6 +2,8 @@
 
 在根目录完成 `npm run install:all` 后运行 `npm run test:integration`。该入口先构建轨迹 Server 和 MCP，再验证真实开发代理、跨服务/页面的子代理身份行为，以及编译后 MCP/HTTP 的合成会话读取契约；各项目自身的单元测试分别归所属子包。仅使用隔离合成数据，不读取真实 Codex 会话或数据库行。
 
+[逻辑轨迹回归](test/logical-trajectory.test.js) 使用隔离的 JSONL 和 SQLite 通过本机 HTTP 服务跨页读取同一次调用，核对 Web 模型中的稳定身份、独立证据、原文与搜索位置，并比较读取前后的源文件。
+
 MCP 跨包场景位于 `test/mcp/`，按 analysis、filters、classification、lifecycle、真实入口安全与捕获等行为分文件，复用的合成数据准备位于 `test/mcp/fixtures/`。集成包显式发现 `test/*.test.js` 和 `test/mcp/*.test.js`，不递归发现 fixtures 或真实 suite。测试保持 JavaScript，通过各包的编译产物和公开入口验证协议与数据流。
 
 ## 显式手工 MCP 真实数据验收

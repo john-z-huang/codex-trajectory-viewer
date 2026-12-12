@@ -23,7 +23,7 @@ function project(records, rows = [], subagents = []) {
     rolloutComplete: true,
     historyComplete: true,
   };
-  return buildTaskTree(buildSessionEvidence(input).groups, subagents);
+  return buildTaskTree(buildSessionEvidence(input), subagents);
 }
 const record = (type, payload) => ({
   type,
@@ -229,6 +229,7 @@ test("已记录的完成事件可作为轮次状态，只有SQLite的记录仍�
       },
     ],
   );
-  assert.equal(sqliteOnly.turns.length, 0);
-  assert.equal(sqliteOnly.context[0].preview, "SQLite独有答复");
+  assert.equal(sqliteOnly.turns.length, 1);
+  assert.equal(sqliteOnly.turns[0].turnId, "unbound");
+  assert.equal(sqliteOnly.turns[0].nodes[0].preview, "SQLite独有答复");
 });

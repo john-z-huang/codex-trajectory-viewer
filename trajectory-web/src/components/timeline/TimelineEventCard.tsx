@@ -4,6 +4,11 @@ import { createPortal } from "react-dom";
 import { formatDate } from "../../lib/formatters.ts";
 import { ConversationControls } from "../conversation/index.ts";
 import { EventContent } from "./EventContent.tsx";
+import {
+  TurnHeading,
+  ActivityDetails,
+  PhaseRecords,
+} from "./LogicalDetails.tsx";
 import { RawContent } from "./raw/RawContent.tsx";
 import { useCardCopy } from "./useCardCopy.ts";
 import { useCardControls } from "./useCardControls.ts";
@@ -81,6 +86,14 @@ function CardActions({ props, state }: CardViewProps) {
 }
 
 function RawDetails({ props, state }: CardViewProps) {
+  const events = props.logical?.activity?.events;
+  if (events && events.length > 1)
+    return (
+      <details open={props.rawExpanded} onToggle={state.controls.onRawToggle}>
+        <summary>阶段与原始 JSON · {events.length} 条证据</summary>
+        {props.rawExpanded && <PhaseRecords events={events} source={props} />}
+      </details>
+    );
   return (
     <details open={props.rawExpanded} onToggle={state.controls.onRawToggle}>
       <summary>原始 JSON</summary>
@@ -150,6 +163,9 @@ function CardBody({ props, state }: CardViewProps) {
       className={`event-body ${props.collapsed ? "collapsed" : ""} ${state.controls.highlighted ? "collapse-highlight" : ""}`}
     >
       <CardMetadata entry={props.entry} />
+      {props.logical?.activity && (
+        <ActivityDetails activity={props.logical.activity} />
+      )}
       <CardFields entry={props.entry} />
       <CardActions props={props} state={state} />
       <CardContents props={props} state={state} />
@@ -172,11 +188,21 @@ function CardFrame({ props, state }: CardViewProps) {
       data-virtual-index={props.entryIndex}
       data-entry-index={props.entryIndex}
       data-line-number={props.entry.lineNumber}
+      data-logical-kind={props.logical?.activity?.kind}
     >
       <div className="event-rail">
         <span className="event-marker" />
       </div>
-      <CardBody props={props} state={state} />
+      {props.logical ? (
+        <div className="logical-stack">
+          {props.logical.turn && (
+            <TurnHeading turn={props.logical.turn} source={props} />
+          )}
+          {props.logical.activity && <CardBody props={props} state={state} />}
+        </div>
+      ) : (
+        <CardBody props={props} state={state} />
+      )}
     </article>
   );
 }

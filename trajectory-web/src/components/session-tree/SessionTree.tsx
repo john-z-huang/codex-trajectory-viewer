@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useState } from "react";
 import type { SessionMetadataDto } from "../../types/api.ts";
 import type { TimelineProps } from "../timeline/index.ts";
 import { EvidenceEvent } from "../session-evidence/index.ts";
+import { ActivityBody, ActivityDetails } from "../timeline/index.ts";
 import { SourceBadges } from "./TreeNodes.tsx";
 import { TreeSession } from "./TreeSession.tsx";
 import type { TreeSelection } from "./types.ts";
@@ -14,6 +15,14 @@ interface SessionTreeProps {
   tabId?: string;
 }
 
+function EmptyPanel() {
+  return (
+    <aside className="task-tree-inspector">
+      <h3>节点详情</h3>
+      <p>选择左侧节点，查看正文、来源与原始记录。</p>
+    </aside>
+  );
+}
 function EvidencePanel({
   selection,
   scope,
@@ -26,21 +35,22 @@ function EvidencePanel({
   tabId?: string;
 }) {
   const [limit, setLimit] = useState(12);
-  if (!selection)
-    return (
-      <aside className="task-tree-inspector">
-        <h3>节点详情</h3>
-        <p>选择左侧节点，查看正文、来源与原始记录。</p>
-      </aside>
-    );
+  if (!selection) return <EmptyPanel />;
   const events = selection.node.events.slice(0, limit);
   const ids = new Set(events.map((event) => event.id));
   return (
     <aside className="task-tree-inspector" aria-label="节点证据">
       <EvidenceHeading selection={selection} />
+      {selection.node.activity &&
+        (events.length > 1 ? (
+          <ActivityBody activity={selection.node.activity} />
+        ) : (
+          <ActivityDetails activity={selection.node.activity} />
+        ))}
       {events.map((event) => (
         <EvidenceEvent
-          key={event.id}
+          key={`${event.id}-${events.length > 1}`}
+          folded={events.length > 1 && !!selection.node.activity}
           event={{
             ...event,
             relations: event.relations.filter((relation) =>
@@ -96,8 +106,8 @@ function TreeHeading({
         沿父代理对话查看消息与工具执行；每次委派只展开对应的子代理执行片段。
       </p>
       <p className="task-tree-note">
-        点击节点查看任务路径与双来源证据。轮次以 JSONL
-        为准，按已记录的时间和因果关联排列；未确定归属与缺失轨迹单独标注。
+        点击节点查看任务路径与双来源证据。轮次按 JSONL 顺序排列，另列仅在 SQLite
+        中出现的轮次和未归属记录。
       </p>
       <button
         type="button"

@@ -70,6 +70,7 @@ export interface RawContentProps {
 }
 
 export interface TimelineEventCardProps {
+  logical?: import("./logical-rows.ts").LogicalRow;
   entry: TimelineDisplayFields;
   entryId: string;
   readingKey: number;
@@ -135,6 +136,13 @@ export interface PendingNavigation {
 }
 
 export interface TimelineProps {
+  trajectory?: import("../../lib/trajectory/index.ts").Trajectory;
+  progress?: {
+    loaded: number;
+    loading: boolean;
+    error: string | null;
+    loadMore?: () => void;
+  };
   entries: readonly TimelineDisplayFields[];
   rollout?:
     | (Omit<Partial<RolloutMetadataDto>, "revision"> & {

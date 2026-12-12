@@ -57,10 +57,14 @@ function messageView(role: unknown, content: unknown): RecordView {
 }
 
 function responseToolCall(item: unknown, type: unknown): RecordView {
+  const args = property(item, "arguments") ?? property(item, "input") ?? "";
   return {
     kind: "tool-call",
     title: property(item, "name") ?? type,
-    text: property(item, "arguments") ?? property(item, "input") ?? "",
+    text:
+      isRecord(args) && typeof property(item, "call_id") === "string"
+        ? JSON.stringify(args)
+        : args,
   };
 }
 function responseToolResult(item: unknown): RecordView {
@@ -118,9 +122,16 @@ function completedItem(detail: unknown): RecordView {
 }
 
 function eventToolCall(detail: unknown, event: unknown): RecordView {
+  const command = property(detail, "command");
+  const argv =
+    Array.isArray(command) &&
+    command.every((value) => typeof value === "string") &&
+    typeof property(detail, "call_id") === "string";
   return {
     kind: "tool-call",
-    title: property(detail, "command") ?? property(detail, "tool") ?? event,
+    title: argv
+      ? command.join(" ")
+      : (command ?? property(detail, "tool") ?? event),
     text: readableFields(detail),
   };
 }

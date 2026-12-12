@@ -245,10 +245,9 @@ export function TreeSession(session: TreeSessionProps) {
   );
   const tree = useMemo(
     () =>
-      scopeTaskTree(
-        buildTaskTree(timeline.groups, session.detail.subagents),
-        session.run?.scope,
-      ),
+      session.run
+        ? scopeTaskTree(timeline, session.run.scope, session.detail.subagents)
+        : buildTaskTree(timeline, session.detail.subagents),
     [timeline, session.detail.subagents, session.run?.scope],
   );
   useTreeSelection(tree, session);
