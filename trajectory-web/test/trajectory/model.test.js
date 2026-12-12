@@ -165,6 +165,43 @@ test("返回不表示执行结束，超长、损坏、上下文与线程冲突�
   assert.equal(turn.events.at(-1).locator.position, 6);
   assert.match(source.warnings.join(" "), /标识冲突/);
 });
+test("SQLite 行与正文的条目标识冲突时，不能把另一调用的成功结果归给本次请求", () => {
+  const row = sql("commandExecution", {
+    id: "other",
+    status: "completed",
+    exitCode: 0,
+    aggregatedOutput: "other result",
+  });
+  const source = model([begin, command], [row]);
+  const [tool] = source.turns[0].activities;
+  assert.equal(tool.status, "状态未记录");
+  assert.equal(tool.executionEnded, false);
+  assert.deepEqual(tool.output, []);
+  assert.equal(tool.events.length, 1);
+  assert.match(source.warnings.join(" "), /标识冲突/);
+  const [evidence] = source.unassigned[0].events;
+  assert.equal(evidence.entry.rawValue.item_json, row.item_json);
+  assert.equal(evidence.locator.position, 1);
+});
+test("长命令结果在轻量页保留正文和结束状态，不重复占用预览预算", () => {
+  const output = "中文\n".repeat(5000);
+  const end = event("exec_command_end", {
+    command: ["pwd"],
+    call_id: "call",
+    exit_code: 0,
+    aggregated_output: output,
+  });
+  const [turn] = model([begin, command, end]).turns;
+  assert.equal(turn.activities.length, 1);
+  const [tool] = turn.activities;
+  assert.equal(tool.status, "成功");
+  assert.equal(tool.output[0].text, output);
+  const { entry, locator } = tool.events[1];
+  assert.equal(entry.kind, "tool-result");
+  assert.ok(entry.text.includes(output));
+  assert.ok(Buffer.byteLength(JSON.stringify(entry)) <= 64 * 1024);
+  assert.equal(locator.position, 3);
+});
 test("冲突值不静默覆盖，重复调用、异类 ID 与显式因果关系不会串联", () => {
   const source = model(
     [
@@ -226,12 +263,18 @@ test("并发调用按请求顺序保留，推理、Hook 和文件变更使用各
       output: "test output",
     }),
     result,
-    event("hook_started", { run: { id: "call", status: "running" } }),
+    event("hook_started", {
+      run: { id: "call", status: "running", entries: [] },
+    }),
     {
       type: "event_msg",
       payload: {
         hook_completed: {
-          run: { id: "call", status: "completed", entries: ["ok"] },
+          run: {
+            id: "call",
+            status: "completed",
+            entries: [{ kind: "warning", text: "hook-final" }],
+          },
         },
       },
     },
@@ -261,6 +304,10 @@ test("并发调用按请求顺序保留，推理、Hook 和文件变更使用各
     ],
   );
   assert.equal(turn.activities[2].status, "已完成");
+  const hook = turn.activities[2];
+  assert.match(hook.output[0].text, /hook-final/);
+  assert.deepEqual(hook.display.contentParts, hook.output);
+  assert.doesNotMatch(hook.warnings.join(" "), /结果冲突/);
   assert.equal(turn.activities[3].status, "失败");
   assert.equal(turn.activities[0].events.at(-1).locator.position, 5);
 });

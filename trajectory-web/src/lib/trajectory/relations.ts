@@ -1,3 +1,4 @@
+import { ordered } from "./order.ts";
 import type { EvidenceEvent, TurnGroup } from "./types.ts";
 
 function add<T>(map: Map<string, T[]>, key: string, value: T) {
@@ -163,14 +164,4 @@ export function activityGroups(group: TurnGroup, warnings: string[]) {
   }
   causalLinks(result);
   return ordered(events, result);
-}
-function ordered(events: EvidenceEvent[], result: EvidenceEvent[][]) {
-  const order = new Map(events.map((event, index) => [event.id, index]));
-  // JSONL 事件始终保留原位置。仅有 SQLite 记录的委派可由唯一调用定位。
-  for (const [event] of result) {
-    if (event.source !== "sqlite") continue;
-    const cause = event.relations.find((relation) => relation.kind === "cause");
-    if (cause) order.set(event.id, order.get(cause.targetId)! + 0.5);
-  }
-  return result.sort((a, b) => order.get(a[0].id)! - order.get(b[0].id)!);
 }

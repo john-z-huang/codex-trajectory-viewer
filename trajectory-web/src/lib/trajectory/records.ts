@@ -96,9 +96,18 @@ function phaseOf(facts: Facts, entry: TimelineDisplayFields): Phase {
     (entry.source === "sqlite" ? "snapshot" : "content")
   );
 }
+function projectedFacts(entry: TimelineDisplayFields): Facts {
+  if (!entry.trace) return rolloutFacts(entry.record);
+  const { textSlices, ...facts } = entry.trace;
+  if (textSlices && typeof entry.text === "string") {
+    for (const [key, start, end] of textSlices)
+      facts[key] = entry.text.slice(start, end);
+  }
+  return facts;
+}
 function entryFacts(entry: TimelineDisplayFields, table?: string) {
   if (table) return sqliteFacts(entry.rawValue, table);
-  const facts = entry.trace ?? rolloutFacts(entry.record);
+  const facts = projectedFacts(entry);
   const phase = phases.get(facts.type);
   if (phase === "request" && !facts.arguments && typeof entry.text === "string")
     return { ...facts, arguments: entry.text };

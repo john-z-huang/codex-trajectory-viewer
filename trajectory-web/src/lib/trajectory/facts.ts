@@ -191,19 +191,23 @@ function rowIdentity(row: unknown, table: string, facts: Facts) {
   const id = identifier(property(row, "id"));
   const ids = identity(row, row);
   const turnId = ids.turnId ?? (table === "thread_turns" ? id : undefined);
-  const rowItem = identifier(property(row, "item_id")) ?? id;
+  const rowItem = identifier(property(row, "item_id"));
   const call = identifier(property(row, "call_id"));
   return {
     ...ids,
     threadId: ids.threadId ?? facts.threadId,
     turnId: turnId ?? facts.turnId,
-    itemId: table === "thread_items" ? (rowItem ?? facts.itemId) : undefined,
+    itemId:
+      table === "thread_items" ? (rowItem ?? id ?? facts.itemId) : undefined,
     callId: call ?? facts.callId,
-    identityConflict: [
-      [ids.threadId, facts.threadId],
-      [turnId, facts.turnId],
-      [call, facts.callId],
-    ].some(([a, b]) => disagrees(a, b)),
+    identityConflict:
+      facts.identityConflict ||
+      [
+        [ids.threadId, facts.threadId],
+        [turnId, facts.turnId],
+        [call, facts.callId],
+        [rowItem, facts.itemId],
+      ].some(([a, b]) => disagrees(a, b)),
   };
 }
 function disagrees(a?: string, b?: string) {
@@ -217,6 +221,8 @@ export function sqliteFacts(row: unknown, table: string): Facts {
       identifier(property(row, "item_type")))
     : table;
   const facts = detailFacts(type ?? "unknown", value, row);
+  // subAgentActivity.id 标识委派事件，只有显式 item_id 能与历史行比较。
+  if (facts.delegation) facts.itemId = identifier(property(value, "item_id"));
   return {
     ...facts,
     ...rowIdentity(row, table, facts),

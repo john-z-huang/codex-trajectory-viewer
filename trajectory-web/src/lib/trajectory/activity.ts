@@ -69,7 +69,11 @@ function toolContent(
   const args = field("arguments", "参数");
   const command = field("command", "命令");
   const changes = field("changes", "文件变更");
-  const result = field("output", "结果");
+  // Hook 开始记录的 entries 是运行中的快照，只有完成记录提供最终结果。
+  const result =
+    events[0].kind === "hook"
+      ? events.find((event) => event.phase === "end")?.facts.output
+      : field("output", "结果");
   const stderr = field("stderr", "标准错误");
   const input = [
     ...block("参数", args),
