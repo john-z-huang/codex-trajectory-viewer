@@ -96,6 +96,24 @@ scripts/test/                  根编排脚本回归，非业务测试
 - 测试只能使用隔离的合成 JSONL / SQLite fixtures。不得读取真实本机 Codex transcripts 或数据库 rows；验证只读行为时比较合成文件读取前后的内容或哈希。
 - 上述测试数据限制默认适用于自动化和 CI。仅用户明确授权本机指定 Root 及关联子代理后，可通过独立 `test:mcp:real` 入口执行真实 MCP 回归（`test:mcp:local` 兼容转发至同一套件）：必须传 `--allow-real-data` 和源目录外的显式 Session/Thread 目标配置，禁止真实数据 CI 调用；Node 文件写权限仅覆盖私有临时目录，临时 Server 不注入 logger，MCP 使用 external 模式。原模拟测试保持独立，真实套件逐项映射原用例并报告各目标 PASS/FAIL/SKIP；真实来源未在明确扫描上限内提供 BLOB、重复 ID 等前提时标记 SKIP，不能伪造记录补齐。仅本机 analysis 路由的传输故障注入必须与真实来源断言分开标记。固定三库、私有只读快照与所有源写禁令继续生效；不得提交或上传真实正文、目标配置或原始结果，只保留私有临时目录内的脱敏报告。运行中 Codex 自身的追加仅作并发观察，不能替代合成数据的只读哈希断言。
 
+## 通过本地 MCP Client CLI 调用服务
+
+- 本机通过 `uv tool` 安装的包为 `dev-agent-toolkit-mcp-client`，实测版本为 `0.2.0`，可执行文件为 `dev_agent_toolkit_mcp_client_cli`。用 `/bin/bash -c 'uv tool list'` 核对安装，用 `/bin/bash -c 'dev_agent_toolkit_mcp_client_cli call --help'` 核对子命令参数。详细说明见 `~/.agents/skills/dev-agent-toolkit/references/mcp-tools.md` 的「通过本地 MCP Client 调用」。
+- 先用 `registry list` 查客户端已登记的本地 stdio 服务，使用 `result.servers` 返回的服务 ID。必要时用 `registry get <服务 ID>` 核对启动程序、参数和工作目录，避免泄露私有配置。指定独立注册表时，将 `--registry <文件路径>` 放在子命令之前。安装了服务程序或已在 Codex 登记，均不能保证它已在此客户端登记。
+- 从目标工作树内按顺序查看服务信息、列出工具短名、核对 `inputSchema` 和工具注解，再调用。以下示例使用已登记的 `dev-agent-toolkit-tools`，其中两条命令用 `jq` 精简输出。仓库工具的 `repo_path` 应指向当前工作树的绝对根路径。示例工具只检查暂存区的空白错误，不检查未暂存内容。
+
+```bash
+/bin/bash -c 'exec dev_agent_toolkit_mcp_client_cli registry list'
+/bin/bash -c 'set -o pipefail; dev_agent_toolkit_mcp_client_cli server info "$1" | jq ".result.serverInfo"' _ 'dev-agent-toolkit-tools'
+/bin/bash -c 'set -o pipefail; dev_agent_toolkit_mcp_client_cli request "$1" tools/list | jq -r ".result.tools[].name"' _ 'dev-agent-toolkit-tools'
+/bin/bash -c 'exec dev_agent_toolkit_mcp_client_cli request "$1" tools/schema --json "$2"' _ 'dev-agent-toolkit-tools' '{"name":"check_staged_changes"}'
+/bin/bash -c 'root=$(git rev-parse --show-toplevel) && exec dev_agent_toolkit_mcp_client_cli call "$1" "$2" --arg repo_path "$root"' _ 'dev-agent-toolkit-tools' 'check_staged_changes'
+```
+
+- `call <服务 ID> <工具短名>` 的 `--arg 名称 值` 可重复使用，只传字符串。数字、布尔值、数组和嵌套对象使用 `--json`、`--stdin` 或 `--file` 传完整参数对象，三者与 `--arg` 互斥。调用后核对进程退出状态、顶层 `ok`、`result.isError` 及工具业务字段。上例应有 `result.structuredContent.passed=true`。没有结构化输出时查看 `result.content`。
+- `request` 和 `call` 默认每次新建连接。需保留项目绑定或多步操作状态时，用 `session open <服务 ID>` 取得 `result.session_id`，后续对同一服务的 `request` 或 `call` 带上 `--session <ID>`，结束后用 `session close <ID>` 关闭本次会话。
+- 缺少客户端、服务程序或注册项时说明具体缺口，继续可独立完成的工作。未经授权不得安装、改注册表或执行写操作。本客户端调用仍遵守上文的只读与合成数据限制，真实轨迹回归沿用 `test:mcp:real` 的授权要求。浏览器验收仍使用下文的两个专用 CLI。
+
 ## Rollout 解析要求
 
 - 每行独立解析，保留原始顺序及原始 JSON。未知事件和损坏行应显示为可读记录/告警，不得丢弃或中断整份会话。
@@ -108,11 +126,33 @@ scripts/test/                  根编排脚本回归，非业务测试
 
 ## 浏览器真实页面验证
 
+### 先查本地 CLI 文档
+
+- 首次使用任一 CLI 前，先读 `~/.agents/skills/libs-local-docs-skill/SKILL.md` 的「查阅 Playwright CLI 和 Chrome DevTools CLI 资料」，再按 `docs/sources.md` 定位并查阅下面两份 CLI 说明。以下路径相对于该 Skill 的 `docs/` 目录。
+- Playwright CLI 先读 `playwright-cli/README.md`，重点看 Sessions、DevTools 和 Configuration file。按需查 `playwright-cli/skills/playwright-cli/references/`，官网 CLI 手册从 `playwright-cli-web/agent-cli/introduction.mdx` 进入。注意区分 Agent CLI 与 Playwright Test 运行器。
+- Chrome DevTools CLI 先读 `chrome-devtools-mcp/docs/cli.md`，重点看命令参数、输出格式和会话隔离。工具参数查同目录的 `tool-reference.md`，启动选项查 `configuration.md`，排错查 `troubleshooting.md`。终端命令名为 `chrome-devtools`，`chrome-devtools-mcp` 是提供该命令的包名。
+- 可用以下命令定位相关段落并核对实际可执行文件的版本。缓存跟踪上游开发分支，遇到差异时检查各缓存的 `package.json` 和 Git 提交，再对照本机子命令的 `--help` 与 `scripts/browser/providers/`。验收 #71 时，Playwright CLI 本机为 `0.1.22`、缓存为 `0.1.25`，DevTools CLI 本机为 `1.15.0`、缓存为 `1.14.0`。这些版本仅供排查差异。
+
+```bash
+/bin/bash -c 'cd "$HOME/.agents/skills/libs-local-docs-skill/docs" && rg -n "Sessions|run-code|requests --static|evaluate_script|pageId|output-format" playwright-cli/README.md chrome-devtools-mcp/docs/cli.md'
+/bin/bash -c 'export CHROME_DEVTOOLS_MCP_NO_USAGE_STATISTICS=1 CHROME_DEVTOOLS_MCP_NO_UPDATE_CHECKS=1; "${PLAYWRIGHT_CLI_PATH:-playwright-cli}" --version && "${CHROME_DEVTOOLS_CLI_PATH:-chrome-devtools}" --version'
+```
+
+### 隔离验收
+
 - 前端行为、页面交互或布局变更应在既有 Node 合成测试之外，运行 `npm run test:browser` 验证真实 Vite 页面；可用 `test:browser:playwright` / `test:browser:devtools` 单独定位问题。生产构建仍须通过。
 - 开发流程通过命令行中已配置的 `@playwright/cli` 的 `playwright-cli` 和 `chrome-devtools-mcp` 的 `chrome-devtools` 命令执行无头验证。不得改用 computer use、browser use、浏览器 MCP 工具或 GUI 操作替代 CLI 验收。
 - 优先使用 `scripts/browser/` 的隔离入口；其合成 CODEX_HOME、SQLite 目录、临时浏览器资料和服务端口不得改成真实用户数据。手工排查使用 `npm run browser:serve`，只访问它输出的 loopback URL，结束后按该入口的提示清理。
 - 验证至少检查真实渲染 DOM、当前激活来源、console/runtime error 和 API/资源请求状态，CLI/断言失败必须以非零退出。证据放入忽略的 `.browser-artifacts/`，不得提交浏览器资料、真实会话或敏感日志。
 - DevTools 遥测、CrUX 与更新检查必须关闭；CLI 会话和 daemon 使用本次独有 ID，只关闭本次创建的实例，不用 `kill-all` 或终止其他开发者的会话。更新全局 CLI 后重跑两条路线；具体操作见 README 的浏览器验证说明。
+
+### CLI 使用与排错经验
+
+- 工作树位于 `~/.codex/` 内时，为验收和手工排查入口设置保护范围外的 `BROWSER_ARTIFACT_DIR`，例如 `/private/tmp/ctv-browser/.browser-artifacts`。自动验收默认覆盖主 Web 和日志 Web，单独排查可追加 `-- --target main` 或 `-- --target logs`。手工排查沿用 `manual.json` 中的 URL、会话 ID 和临时资料目录，先关闭本次 CLI 会话，再用 Ctrl-C 结束服务。
+- Playwright 的 `open`、`run-code`、`console`、`requests`、`close` 均传相同的 `-s=<id>`。多行检查用 `run-code --filename=<文件>` 避免多层引号展开。用 `--json` 读取控制台和网络结果，`requests --static` 包含成功的静态资源请求。
+- DevTools 从 `start` 到 `stop` 沿用同一隔离环境，参照 `scripts/browser/providers/devtools.js`。打开页面后用 `list_pages --output-format=json` 按隔离 URL 找到实际页面 ID，不能假定为 1。当前脚本的 `evaluate_script` 使用 `--sourcePath` 和 `--pageId`，`list_console_messages` 与 `list_network_requests` 则将页面 ID 作为位置参数。
+- 失败先查本次目录的 `summary.json`，再看 `steps/<步骤名>.json`、`.stdout.txt` 和 `.stderr.txt`。Playwright 的 `playwright-open` 启动错误可能写入 stderr，DevTools 的 `devtools-new-page` 报错 `Target closed` 和两条路线的页面断言错误可能写入 stdout。若确认沙箱阻止 Chrome 启动，按宿主审批流程在允许启动 Chrome 的环境重跑同一隔离入口，保留原有数据保护与网络限制。
+- 虚拟时间线只挂载可见范围及邻近卡片。先限定当前可见的会话和来源面板，核对 `aria-pressed` 对应的展示模式。长回复可能把目标挤出窗口，跳到末尾后仍需在有超时上限的循环中滚动列表并重新查询 DOM。参照 `scripts/browser/subagent-checks.js`，先在逻辑模式核对委派卡片的状态和两条证据，再切回原始记录逐条核对启动与完成。超时记录模式、已挂载卡片类型和行号，避免仅凭一次查询判定记录缺失。
 
 ## 本地开发与验证
 
