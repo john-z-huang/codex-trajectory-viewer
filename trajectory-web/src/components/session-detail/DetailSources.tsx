@@ -1,5 +1,5 @@
 import { SessionSourceTabs } from "./SessionSourceTabs.tsx";
-import { Timeline } from "../timeline/index.ts";
+import { SourceTimeline } from "../session-evidence/index.ts";
 import { SqliteSupplement } from "../sqlite/index.ts";
 import type { SessionDetailProps } from "./detail-model.ts";
 import { SessionTree } from "../session-tree/index.ts";
@@ -34,7 +34,8 @@ export function DetailSources(props: SessionDetailProps) {
         <TreeSource props={props} active={sourceActive} />
       )}
       jsonl={(sourceActive) => (
-        <Timeline
+        <SourceTimeline
+          detail={detail}
           entries={props.timeline}
           rollout={props.rollout}
           currentLine={props.currentLine}
@@ -50,6 +51,7 @@ export function DetailSources(props: SessionDetailProps) {
       )}
       sqlite={(sourceActive) => (
         <SqliteSupplement
+          detail={detail}
           sources={detail.supplement}
           active={sourceActive}
           historyLoading={props.historyLoading}

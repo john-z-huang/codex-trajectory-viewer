@@ -1,18 +1,21 @@
 import { useCallback, useMemo, useState } from "react";
 import { SqliteSessionInfo } from "./SqliteSessionInfo.tsx";
 import { Timeline } from "../timeline/index.ts";
+import { SourceTimeline } from "../session-evidence/index.ts";
 import {
   projectSqliteTimelineRow,
   SQLITE_ITEM_TYPES,
 } from "../../lib/sqlite-history.ts";
 import type {
   HistorySearchDto,
+  SessionMetadataDto,
   SqliteSourceDto,
   SqliteTableDto,
 } from "../../types/api.ts";
 import type { RequestContext } from "../../hooks/useSessionDetail.ts";
 
 export interface SqliteSupplementProps {
+  detail?: SessionMetadataDto;
   sources?: readonly SqliteSourceDto[] | null;
   active?: boolean;
   tabId?: string;
@@ -88,20 +91,23 @@ function useHistoryTimeline({
 }
 function SqliteHistoryTimeline(props: SqliteHistoryTimelineProps) {
   const state = useHistoryTimeline(props);
-  return (
-    <Timeline
-      entries={state.entries}
-      rollout={state.rollout}
-      currentLine={state.currentLine}
-      tabId={props.tabId}
-      active={props.active}
-      pageLoading={props.historyLoading}
-      searchLoading={props.historySearchLoading}
-      onNavigateLine={state.navigateLine}
-      onSearch={props.onSearchHistory ? state.search : undefined}
-      source="sqlite"
-      recordTypes={SQLITE_ITEM_TYPES}
-    />
+  const timeline = {
+    entries: state.entries,
+    rollout: state.rollout,
+    currentLine: state.currentLine,
+    tabId: props.tabId,
+    active: props.active,
+    pageLoading: props.historyLoading,
+    searchLoading: props.historySearchLoading,
+    onNavigateLine: state.navigateLine,
+    onSearch: props.onSearchHistory ? state.search : undefined,
+    source: "sqlite" as const,
+    recordTypes: SQLITE_ITEM_TYPES,
+  };
+  return props.detail ? (
+    <SourceTimeline {...timeline} detail={props.detail} />
+  ) : (
+    <Timeline {...timeline} />
   );
 }
 
@@ -185,6 +191,14 @@ function HistorySource({
   return (
     <div className="sqlite-history-source">
       <SourceHeading source={source} />
+      {props.detail &&
+        !source.tables.some((table) => table.table === "thread_items") &&
+        source.tables.some((table) => table.table === "thread_turns") && (
+          <SqliteHistoryTimeline
+            {...props}
+            table={{ table: "thread_items", available: false, rows: [] }}
+          />
+        )}
       {source.tables
         ?.filter((table) => table.table === "thread_items")
         .map((table) => (

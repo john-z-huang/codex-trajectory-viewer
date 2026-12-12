@@ -1,8 +1,14 @@
 import type { SessionMetadataDto, SubagentDto } from "../../types/api.ts";
 import type { TimelineProps } from "../timeline/index.ts";
 import type { SessionEvidenceEvent } from "../session-evidence/index.ts";
+import type {
+  LogicalActivity,
+  LogicalTurn,
+  ChildRunScope,
+} from "../../lib/trajectory/index.ts";
 
 export interface TaskNode {
+  activity?: LogicalActivity;
   id: string;
   kind: "request" | "reasoning" | "tool" | "activity" | "answer" | "context";
   title: string;
@@ -10,6 +16,8 @@ export interface TaskNode {
   events: SessionEvidenceEvent[];
 }
 export interface TaskTurn {
+  model: LogicalTurn;
+  boundary?: TaskNode;
   id: string;
   turnId: string | null;
   title: string;
@@ -26,15 +34,6 @@ export interface ChildTask {
   nodeId: string | null;
   events: SessionEvidenceEvent[];
   scope: ChildRunScope;
-}
-export interface ChildRunScope {
-  parentTurnId: string | null;
-  childTurnId: string | null;
-  from: string | null;
-  until: string | null;
-  multiple: boolean;
-  split: boolean;
-  untilExclusive: boolean;
 }
 export interface TaskTreeModel {
   turns: TaskTurn[];

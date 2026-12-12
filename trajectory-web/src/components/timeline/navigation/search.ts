@@ -113,7 +113,7 @@ async function findNext(
   const operationId = createLogId();
   const line = context.props.onSearch
     ? await context.props.onSearch(query, afterLine, { operationId })
-    : (context.model.entries.find((entry) => hasEntryText(entry, query))
+    : (context.props.entries.find((entry) => hasEntryText(entry, query))
         ?.lineNumber ?? null);
   logSearch(context, query, { line, operationId });
   if (request !== context.find.request.current || line === undefined) return;
@@ -123,7 +123,7 @@ async function findNext(
     context.find.setFindStatus(
       `第 ${line} / ${context.model.totalLines} ${context.model.unit}（区分大小写）`,
     );
-    context.navigation.navigateLine(line, { align: "center", operationId });
+    context.navigation.locateOriginal(line, { align: "center", operationId });
   }
 }
 
@@ -144,7 +144,7 @@ function jumpToOrdinal(
   context.find.setFindStatus(
     `第 ${line} / ${context.model.totalLines} ${context.model.unit}`,
   );
-  context.navigation.navigateLine(line, { action: "jump" });
+  context.navigation.locateOriginal(line, { action: "jump" });
 }
 
 function rejectOrdinal(context: SearchContext): void {

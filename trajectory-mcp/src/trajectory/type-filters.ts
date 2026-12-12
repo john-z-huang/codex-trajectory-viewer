@@ -55,6 +55,7 @@ export const sqliteFilterTypes = [
   "messages",
   "userMessage",
   "agentMessage",
+  "subAgentActivity",
   "reasoning",
   "tools",
   "commandExecution",

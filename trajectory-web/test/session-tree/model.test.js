@@ -23,7 +23,7 @@ function project(records, rows = [], subagents = []) {
     rolloutComplete: true,
     historyComplete: true,
   };
-  return buildTaskTree(buildSessionEvidence(input).groups, subagents);
+  return buildTaskTree(buildSessionEvidence(input), subagents);
 }
 const record = (type, payload) => ({
   type,
@@ -201,6 +201,49 @@ test("双来源明确的同一消息合成一个节点，正文证据保持独�
   assert.equal(answers[0].preview, "JSONL 原始答复");
 });
 
+test("双来源会话树按共同消息或时间插入 SQLite 独有工具，不改变各自的证据位置", () => {
+  const time = Date.parse("2026-11-10T00:00:00Z");
+  const records = [
+    turn("one"),
+    item("message", {
+      id: "request",
+      role: "user",
+      content: [{ type: "input_text", text: "执行" }],
+    }),
+    {
+      ...item("message", {
+        id: "reply",
+        role: "assistant",
+        content: [{ type: "output_text", text: "完成" }],
+      }),
+      timestamp: new Date(time + 7000).toISOString(),
+    },
+  ];
+  const row = (type, id, ordinal) => ({
+    turn_id: "one",
+    item_id: id,
+    rollout_ordinal: ordinal,
+    item_json: JSON.stringify({ type, id }),
+  });
+  const tool = row("commandExecution", "command", 4);
+  for (const rows of [
+    [row("userMessage", "request", 1), tool, row("agentMessage", "reply", 7)],
+    [{ ...tool, created_at_ms: time + 4000 }],
+  ]) {
+    const { nodes } = project(records, rows).turns[0];
+    const active = nodes.filter((node) => node.kind !== "context");
+    assert.deepEqual(
+      active.map((node) => node.kind),
+      ["request", "tool", "answer"],
+    );
+    assert.equal(
+      active[1].events[0].locator.position,
+      rows.length === 1 ? 1 : 2,
+    );
+    assert.equal(active[2].events[0].locator.position, 3);
+  }
+});
+
 test("已记录的完成事件可作为轮次状态，只有SQLite的记录仍可读取", () => {
   const complete = project([
     turn("one"),
@@ -229,6 +272,7 @@ test("已记录的完成事件可作为轮次状态，只有SQLite的记录仍�
       },
     ],
   );
-  assert.equal(sqliteOnly.turns.length, 0);
-  assert.equal(sqliteOnly.context[0].preview, "SQLite独有答复");
+  assert.equal(sqliteOnly.turns.length, 1);
+  assert.equal(sqliteOnly.turns[0].turnId, "unbound");
+  assert.equal(sqliteOnly.turns[0].nodes[0].preview, "SQLite独有答复");
 });

@@ -5,7 +5,7 @@ import { createRoot } from "react-dom/client";
 import { createServer } from "vite";
 
 /** 仅封装合成 DOM 与 Vite 生命周期，搜索输入、异步结果和断言留在用例内。 */
-export async function timelineFixture(t) {
+export async function timelineFixture(t, component = "Timeline") {
   const window = new Window({ url: "http://localhost/" });
   const originals = new Map();
   const resources = { root: null, vite: null };
@@ -51,8 +51,13 @@ export async function timelineFixture(t) {
     appType: "custom",
     logLevel: "error",
   });
-  const { Timeline } = await resources.vite.ssrLoadModule(
-    "/src/components/timeline/index.ts",
+  const modules = {
+    Timeline: "timeline",
+    SessionDetail: "session-detail",
+    SourceTimeline: "session-evidence",
+  };
+  const { [component]: Component } = await resources.vite.ssrLoadModule(
+    `/src/components/${modules[component]}/index.ts`,
   );
   const panel = window.document.createElement("section");
   panel.className = "session-tab-panel";
@@ -63,7 +68,7 @@ export async function timelineFixture(t) {
     window,
     render: async (props) =>
       act(async () =>
-        resources.root.render(React.createElement(Timeline, props)),
+        resources.root.render(React.createElement(Component, props)),
       ),
   };
 }

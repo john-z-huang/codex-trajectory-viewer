@@ -36,14 +36,14 @@ function applyPendingTarget(
   pending: PendingNavigation,
 ): void {
   const { model, props, state, viewport } = context;
-  const index = model.entries.findIndex(
-    (entry) => entry.lineNumber === pending.lineNumber,
-  );
+  const index = model.positions.get(pending.lineNumber) ?? -1;
   if (index >= 0) {
     state.pendingNavigationRef.current = null;
     viewport.virtualWindow.scrollToIndex(index, pending.align);
     if (pending.moveFocus) {
-      state.pendingFocusRef.current = { lineNumber: pending.lineNumber };
+      state.pendingFocusRef.current = {
+        lineNumber: model.entries[index].lineNumber,
+      };
       state.setFocusRequest((current) => current + 1);
     }
   } else if (

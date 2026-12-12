@@ -92,7 +92,7 @@ function navigate(
   if (!Number.isSafeInteger(line) || line < 1 || line > model.totalLines)
     return;
   const request = navigationRequest(line, options);
-  const index = model.entries.findIndex((entry) => entry.lineNumber === line);
+  const index = model.positions.get(line) ?? -1;
   if (index < 0 && props.entries.some((entry) => entry.lineNumber === line)) {
     logNavigation(context, request, "failure");
     state.pendingNavigationRef.current = null;
@@ -103,7 +103,13 @@ function navigate(
     return;
   }
   logNavigation(context, request, index < 0 ? "dispatched" : "success");
-  dispatchNavigation(context, request, index);
+  dispatchNavigation(
+    context,
+    index < 0
+      ? request
+      : { ...request, lineNumber: model.entries[index].lineNumber },
+    index,
+  );
 }
 
 function navigationRequest(line: number, options: NavigationTargetOptions) {
@@ -190,6 +196,7 @@ export function useTimelineNavigation(
     [
       input.props.active,
       input.model.entries,
+      input.model.positions,
       input.props.entries,
       input.props.onNavigateLine,
       input.model.pageSize,
@@ -211,6 +218,12 @@ export function useTimelineNavigation(
   );
   return {
     navigateLine,
+    locateOriginal: (line: number, options: NavigationTargetOptions) => {
+      if (!input.props.trajectory || input.model.raw)
+        return navigateLine(line, options);
+      state.pendingNavigationRef.current = navigationRequest(line, options);
+      input.model.setRaw(true);
+    },
     scrollToEntry,
     onTimelineKeyDown: (event: KeyboardEvent<HTMLDivElement>) =>
       keyboardNavigate(context, event),

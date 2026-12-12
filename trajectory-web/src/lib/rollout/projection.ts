@@ -6,6 +6,8 @@ import type {
   RolloutLocator,
 } from "../../types/timeline.ts";
 import { classify } from "./classification.ts";
+import { rolloutFacts } from "../trajectory/facts.ts";
+import type { NormalizedRecordView } from "./model.ts";
 import { normalizeProjectionView } from "./normalization.ts";
 import {
   byteLengthOf,
@@ -115,6 +117,38 @@ function projectRolloutLine(
   return projectRecord(record, originalLocator);
 }
 
+// exec_command_end 的可读正文已包含命令输出。只保存精确匹配的字符串区间，
+// 构建证据时按原文切片，不解析展示标签，也不重复占用 64 KiB 预算。
+function outputSlices(facts: ReturnType<typeof rolloutFacts>, text: string) {
+  const slices: ["output" | "stderr", number, number][] = [];
+  for (const key of ["output", "stderr"] as const) {
+    const value = facts[key];
+    if (!value) continue;
+    const start = text.indexOf(value);
+    if (start < 0) continue;
+    slices.push([key, start, start + value.length]);
+    delete facts[key];
+  }
+  return slices;
+}
+
+function traceFor(record: unknown, view: NormalizedRecordView) {
+  const facts = rolloutFacts(record);
+  if (facts.type === "exec_command_end" && view.text) {
+    const textSlices = outputSlices(facts, view.text);
+    if (textSlices.length) return { ...facts, textSlices };
+  }
+  if (view.kind === "tool-call" && facts.arguments === view.text)
+    delete facts.arguments;
+  if (
+    view.kind === "tool-result" &&
+    view.contentParts?.length === 1 &&
+    facts.output === view.contentParts[0].text
+  )
+    delete facts.output;
+  return facts;
+}
+
 function projectRecord(
   record: unknown,
   originalLocator: RolloutLocator,
@@ -138,6 +172,7 @@ function projectRecord(
     }
     const projected = {
       lineNumber,
+      trace: traceFor(record, view),
       timestamp: timestampFor(record),
       ...view,
       filterType: jsonlRecordFilterType(record, view.kind),

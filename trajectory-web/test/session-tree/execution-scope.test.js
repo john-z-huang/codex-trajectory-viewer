@@ -3,7 +3,7 @@ import test from "node:test";
 import { parseRolloutText } from "../../src/lib/rollout.ts";
 import { buildSessionEvidence } from "../../src/components/session-evidence/model.ts";
 import { buildTaskTree } from "../../src/components/session-tree/model.ts";
-import { scopeTaskTree } from "../../src/components/session-tree/execution-scope.ts";
+import { scopeTaskTree as scopeModel } from "../../src/components/session-tree/execution-scope.ts";
 
 const record = (type, payload, seconds = null) => ({
   type,
@@ -41,22 +41,24 @@ const activity = (parent, kind, id, child = "child", seconds = null) => ({
   }),
 });
 function tree(records, rows = []) {
-  return buildTaskTree(
-    buildSessionEvidence({
-      entries: parseRolloutText(
-        records.map((value) => JSON.stringify(value)).join("\n"),
-      ),
-      sources: [
-        {
-          database: "thread_history_1.sqlite",
-          available: true,
-          tables: [{ table: "thread_items", available: true, rows }],
-        },
-      ],
-      rolloutComplete: true,
-      historyComplete: true,
-    }).groups,
-  );
+  const model = buildSessionEvidence({
+    entries: parseRolloutText(
+      records.map((value) => JSON.stringify(value)).join("\n"),
+    ),
+    sources: [
+      {
+        database: "thread_history_1.sqlite",
+        available: true,
+        tables: [{ table: "thread_items", available: true, rows }],
+      },
+    ],
+    rolloutComplete: true,
+    historyComplete: true,
+  });
+  return { ...buildTaskTree(model), model };
+}
+function scopeTaskTree(tree, scope) {
+  return scopeModel(tree.model, scope);
 }
 const texts = (value) =>
   value.turns.flatMap((turn) => turn.nodes.map((node) => node.preview));

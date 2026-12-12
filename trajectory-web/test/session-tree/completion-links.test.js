@@ -29,7 +29,7 @@ function nodes(records, rows = []) {
       ],
       rolloutComplete: true,
       historyComplete: true,
-    }).groups,
+    }),
   ).turns.flatMap((turn) => turn.nodes);
 }
 
@@ -53,7 +53,7 @@ test("项目完成和 exec/工具结果合并，保留三份原始证据", () =>
   const tool = result.find((node) => node.kind === "tool");
   assert.equal(tool.events.length, 3);
   assert.ok(tool.events.some((event) => event.entry.title === "项目完成"));
-  assert.match(tool.preview, /已完成/);
+  assert.match(tool.preview, /执行已结束 · 状态未记录/);
   assert.equal(result.filter((node) => node.title === "项目完成").length, 0);
 });
 
@@ -87,15 +87,15 @@ test("keyed项目开始/完成、正文和SQLite同一条目整合为一个答�
   assert.equal(combined.preview, "完成答复");
 });
 
-test("其他具有call_id的开始/完成记录也合并，任务完成与唯一最终答复关联", () => {
+test("其他具有call_id的开始/完成记录也合并，任务完成属于轮次边界", () => {
   const result = nodes([
     event("patch_apply_begin", { call_id: "patch" }),
     event("patch_apply_end", { call_id: "patch", success: true }),
     event("agent_message", { message: "完成修改" }),
     event("task_complete", { turn_id: "one", last_agent_message: "完成修改" }),
   ]);
-  assert.equal(result.filter((node) => node.events.length === 2).length, 2);
-  assert.equal(result.find((node) => node.kind === "answer").events.length, 2);
+  assert.equal(result.filter((node) => node.events.length === 2).length, 1);
+  assert.equal(result.find((node) => node.kind === "answer").events.length, 1);
 });
 
 test("重复ID、无ID和跨轮次不强行合并，所有记录都保留", () => {
@@ -133,14 +133,14 @@ for (const type of [
   "turn_complete",
   "turn_completed",
 ]) {
-  test(`${type} 关联唯一最终答复`, () => {
+  test(`${type} 与最终答复分别保留在轮次与活动中`, () => {
     const result = nodes([
       event("agent_message", { message: "done" }),
       event(type, { turn_id: "one", last_agent_message: "done" }),
     ]);
     assert.equal(
       result.find((node) => node.kind === "answer").events.length,
-      2,
+      1,
     );
   });
 }
@@ -184,7 +184,8 @@ test("重复hook run.id不合并，SQLite跨轮次子代理completed也不错误
       ],
       rolloutComplete: true,
       historyComplete: true,
-    }).groups,
+    }),
   );
-  assert.equal(tree.context.length, 2);
+  assert.equal(tree.turns.length, 2);
+  assert.ok(tree.turns.every((turn) => turn.nodes.length === 1));
 });

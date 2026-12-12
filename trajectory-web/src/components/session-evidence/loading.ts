@@ -61,6 +61,7 @@ function rolloutRevision(context: EvidenceLoadContext): string {
 }
 
 async function loadRolloutBatch(context: EvidenceLoadContext) {
+  if (context.current().rolloutComplete) return;
   const revision = rolloutRevision(context);
   for (let count = 0; count < 8; count += 1) {
     if (!context.isCurrent() || context.current().rolloutComplete) return;
@@ -73,7 +74,11 @@ async function loadRolloutBatch(context: EvidenceLoadContext) {
       );
     const value = await awaitTask(task, context.signal);
     if (!context.isCurrent() || value === STALE_SESSION_RESPONSE) return;
-    if (value.rollout.revision !== revision || value.rollout.endLine < line)
+    if (
+      value.rollout.revision !== revision ||
+      value.rollout.startLine !== line ||
+      value.rollout.endLine < line
+    )
       throw new Error("JSONL 分页版本或位置不匹配，请刷新会话。");
     context.update((current) =>
       appendRolloutPage(current, value, context.detail.id),

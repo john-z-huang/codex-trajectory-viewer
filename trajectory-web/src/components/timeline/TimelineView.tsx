@@ -1,6 +1,7 @@
 import type { TimelineDisplayFields } from "../../types/timeline.ts";
 import { TimelineEventCard } from "./TimelineEventCard.tsx";
 import { TimelineToolbar } from "./TimelineToolbar.tsx";
+import { TimelineMode } from "./TimelineMode.tsx";
 import type { TimelineToolbarProps } from "./model.ts";
 import type { TimelineController } from "./controller.ts";
 import { EMPTY_RAW_OFFSET_HISTORY } from "./entries.ts";
@@ -28,7 +29,7 @@ function toolbarProps(context: TimelineController): TimelineToolbarProps {
       options: model.recordTypes,
       hiddenTypes: model.hiddenTypes,
       onChange: model.onFilterChange,
-      visibleCount: model.entries.length,
+      visibleCount: model.visibleCount,
       totalCount: props.entries.length,
       note: `筛选应用于每页展示；${props.source === "sqlite" ? "序号" : "行号"}、分页和原文查找仍按全部记录。`,
     },
@@ -46,12 +47,15 @@ function TimelineRow({
 }) {
   const { props, model, reading, viewport, navigation } = context;
   const eventId = model.entryKeys[index];
-  const state = reading.readState(entry.lineNumber);
+  const logical = model.rows.get(entry.lineNumber);
+  const key = logical?.activity?.events[0].locator.position ?? entry.lineNumber;
+  const state = reading.readState(key);
   return (
     <TimelineEventCard
       entry={entry}
       entryId={eventId}
-      readingKey={entry.lineNumber}
+      readingKey={key}
+      logical={logical}
       entryIndex={index}
       lineIndex={entry.lineNumber - 1}
       totalEntries={model.totalLines}
@@ -130,6 +134,7 @@ export function TimelineView({ context }: { context: TimelineController }) {
   return (
     <>
       <TimelineToolbar {...toolbar} />
+      <TimelineMode context={context} />
       {props.pageLoading && (
         <p className="timeline-load-status" role="status">
           正在读取第 {props.currentLine || 1} {model.unit}所在页…

@@ -1,6 +1,10 @@
 import { useState } from "react";
-import { EventContent, RawContent, contentSummary } from "../timeline/index.ts";
-import { formatDate } from "../../lib/formatters.ts";
+import {
+  EventContent,
+  RawContent,
+  contentSummary,
+  PhaseTime,
+} from "../timeline/index.ts";
 import type {
   BodyCursor,
   TimelineDisplayFields,
@@ -8,6 +12,7 @@ import type {
 import type { EvidenceEvent as EvidenceEventModel } from "./types.ts";
 
 interface EvidenceEventProps {
+  folded?: boolean;
   event: EvidenceEventModel;
   scope: string;
   sessionId: string;
@@ -94,11 +99,15 @@ function EventHeading({ event }: Pick<EvidenceEventProps, "event">) {
         {event.source === "jsonl" ? "JSONL" : "SQLite"}
       </span>
       <strong>{String(event.entry.title)}</strong>
-      <time>{event.timestamp ? formatDate(event.timestamp) : "时间未知"}</time>
+      {event.timestamp ? (
+        <PhaseTime value={event.timestamp} />
+      ) : (
+        <time>时间未知</time>
+      )}
       <span>
         {event.source === "jsonl"
           ? `第 ${event.entry.lineNumber} 行`
-          : `第 ${event.entry.lineNumber} 条`}
+          : `${event.locator?.table ?? ""} 第 ${event.entry.lineNumber} 条`}
       </span>
     </summary>
   );
@@ -106,6 +115,7 @@ function EventHeading({ event }: Pick<EvidenceEventProps, "event">) {
 
 export function EvidenceEvent(props: EvidenceEventProps) {
   const { event, scope } = props;
+  const [open, setOpen] = useState(!props.folded);
   const entry =
     event.source === "jsonl"
       ? {
@@ -124,9 +134,9 @@ export function EvidenceEvent(props: EvidenceEventProps) {
       data-source={event.source}
       tabIndex={-1}
     >
-      <details open>
+      <details open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
         <EventHeading event={event} />
-        <EventBody entry={entry} props={props} />
+        {open && <EventBody entry={entry} props={props} />}
       </details>
       {!!event.relations.length && (
         <nav aria-label="事件关联" className="evidence-relations">
@@ -134,7 +144,7 @@ export function EvidenceEvent(props: EvidenceEventProps) {
             <a
               className="evidence-relation"
               key={`${relation.targetId}-${relation.label}`}
-              href={`#${scope}-${relation.targetId}`}
+              href={`#${scope}-${encodeURIComponent(relation.targetId)}`}
             >
               {relation.label}
             </a>
