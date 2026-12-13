@@ -10,6 +10,7 @@ import type { RolloutMetadata } from "../rollout-reader.js";
 import type { RolloutContext, SessionDetailContext } from "./context.js";
 import { buildSubagentProjection } from "./projections.js";
 import { sendJson } from "./http.js";
+import { historyGrants } from "./agent-history.js";
 
 export function logReaderIndex(
   context: SessionDetailContext,
@@ -57,7 +58,7 @@ export async function sendWindow(context: RolloutContext, line: number) {
       readSessionSupplementSnapshot(
         sqliteHome,
         session,
-        { historyPage },
+        { historyPage, includeChildren: true },
         logger,
         requestContext,
         sqliteOptions,
@@ -69,6 +70,9 @@ export async function sendWindow(context: RolloutContext, line: number) {
     ...mergeThreadSummary(session, threads.get(String(session.sessionId))),
     supplement,
     supplementRevision,
+    ...historyGrants(context, supplement, {
+      children: window.activities.map((a) => a.threadId),
+    }),
     subagents,
     rollout: withRolloutWarnings(window.rollout),
     lines: window.lines,

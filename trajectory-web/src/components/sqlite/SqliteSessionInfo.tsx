@@ -77,7 +77,7 @@ export function SqliteSessionInfo({ database, table }: SqliteSessionInfoProps) {
   const rows = Array.isArray(table.rows) ? table.rows : [];
 
   return (
-    <section className="sqlite-session-info-table">
+    <section className="sqlite-session-info-table" data-table={table.table}>
       <h3>
         {table.table} <span>{rows.length} 条</span>
       </h3>

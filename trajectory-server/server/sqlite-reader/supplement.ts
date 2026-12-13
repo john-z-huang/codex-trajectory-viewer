@@ -60,6 +60,8 @@ async function readSnapshotSource(
         const history = filename === "thread_history_1.sqlite";
         return readDatabase(copyPath, {
           tableNames: tables,
+          includeChildren:
+            request.includeChildren && filename === "state_5.sqlite",
           wantedIds: ids,
           historyPage: page,
           snapshot: history ? { state: snapshot, expected } : undefined,

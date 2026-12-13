@@ -156,7 +156,7 @@ export function groupEvents(
   const unmatched: EvidenceEvent[] = [];
   attachJsonl(state, { ...input, context }, warnings);
   for (const event of input.sqlite) {
-    if (!event.turnId || invalid(event, input.threadId, warnings)) {
+    if (invalid(event, input.threadId, warnings) || !event.turnId) {
       unmatched.push(event);
       continue;
     }

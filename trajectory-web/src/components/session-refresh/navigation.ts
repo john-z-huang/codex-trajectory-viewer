@@ -3,6 +3,7 @@ import { browserLogger, createLogId } from "../../lib/logger.ts";
 import type {
   SessionTabsState,
   SessionTabsAction,
+  SessionDestination,
 } from "../../types/session.ts";
 import type { SessionListItem } from "../../types/api.ts";
 export function sessionNavigation(input: {
@@ -19,7 +20,10 @@ export function sessionNavigation(input: {
     (session) => session.id === activeTab?.sessionId,
   );
 
-  function openSession(sessionId: string): void {
+  function openSession(
+    sessionId: string,
+    destination?: SessionDestination,
+  ): void {
     const existing = tabState.tabs.find(
       (tab) =>
         tab.sessionId === sessionId && tabOperationIdsRef.current.has(tab.id),
@@ -36,7 +40,7 @@ export function sessionNavigation(input: {
       },
       { operation_id: operationId, tab_id: tabId },
     );
-    dispatchTabs({ type: "open", id: tabId, sessionId });
+    dispatchTabs({ type: "open", id: tabId, sessionId, destination });
   }
 
   return { activeTab, activeSession, openSession };

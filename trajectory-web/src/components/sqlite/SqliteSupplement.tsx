@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useEffect, useRef, useCallback, useMemo, useState } from "react";
 import { SqliteSessionInfo } from "./SqliteSessionInfo.tsx";
 import { Timeline } from "../timeline/index.ts";
 import { SourceTimeline } from "../session-evidence/index.ts";
@@ -15,6 +15,7 @@ import type {
 import type { RequestContext } from "../../hooks/useSessionDetail.ts";
 
 export interface SqliteSupplementProps {
+  destination?: import("../../types/session.ts").SessionDestination;
   detail?: SessionMetadataDto;
   sources?: readonly SqliteSourceDto[] | null;
   active?: boolean;
@@ -93,6 +94,7 @@ function SqliteHistoryTimeline(props: SqliteHistoryTimelineProps) {
   const state = useHistoryTimeline(props);
   const timeline = {
     entries: state.entries,
+    destination: props.destination,
     rollout: state.rollout,
     currentLine: state.currentLine,
     tabId: props.tabId,
@@ -210,7 +212,65 @@ function HistorySource({
     </div>
   );
 }
+function locateMetadata(
+  props: SqliteSupplementProps,
+  section: HTMLElement | null,
+  target: Extract<
+    NonNullable<SqliteSupplementProps["destination"]>,
+    { position: number }
+  >,
+) {
+  const table = props.sources
+    ?.flatMap((s) => s.tables)
+    .find((t) => t.table === target.table);
+  const page = table?.pagination;
+  if (page && target.page && page.page !== target.page) {
+    void props.onLoadHistoryPage?.(target.page);
+    return false;
+  }
+  const start = page ? (page.page - 1) * page.pageSize : 0;
+  return focusRecord(section, target.table, target.position - start - 1);
+}
+function focusRecord(
+  section: HTMLElement | null,
+  table: string | undefined,
+  index: number,
+) {
+  const node = section?.querySelectorAll<HTMLDetailsElement>(
+    '[data-table="' + table + '"] .sqlite-session-info-raw',
+  )[index];
+  if (node) {
+    node.open = true;
+    node.querySelector("summary")?.focus();
+    node.scrollIntoView({ block: "center" });
+  }
+  return !!node;
+}
+function useMetadataLocation(props: SqliteSupplementProps) {
+  const section = useRef<HTMLElement>(null);
+  const applied = useRef<SqliteSupplementProps["destination"]>(undefined);
+  const [notice, setNotice] = useState("");
+  const target = props.destination;
+  useEffect(() => {
+    if (
+      !props.active ||
+      target?.source !== "sqlite" ||
+      target === applied.current
+    )
+      return;
+    setNotice("");
+    if (target.table === "thread_items") return;
+    if (target.revision !== props.revision) {
+      setNotice("证据版本已变化，请刷新后重新定位。");
+      return;
+    }
+    if (locateMetadata(props, section.current, target))
+      applied.current = target;
+  }, [props.active, target, props.sources]);
+  return { section, notice };
+}
 export function SqliteSupplement(props: SqliteSupplementProps) {
+  const { section, notice } = useMetadataLocation(props);
   const { sources, active = true } = props;
   const historySources = (sources ?? []).filter(
     (source) => source.database === "thread_history_1.sqlite",
@@ -219,7 +279,8 @@ export function SqliteSupplement(props: SqliteSupplementProps) {
     .filter((source) => source.database !== "thread_history_1.sqlite")
     .sort((a, b) => sourceRank(a) - sourceRank(b));
   return (
-    <section className="sqlite-section">
+    <section className="sqlite-section" ref={section}>
+      {notice && <p role="alert">{notice}</p>}
       <SessionSources
         sessionSources={sessionSources}
         historySources={historySources}

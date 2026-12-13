@@ -2,6 +2,7 @@ import { DatabaseSync } from "node:sqlite";
 import { reportDatabaseError, safeDatabaseError } from "./errors.js";
 import type { DatabaseReadOptions, DatabaseReadResult } from "./model.js";
 import { SupplementRevisionError } from "./revision.js";
+import { childThreads } from "./child-threads.js";
 import { readTables } from "./tables.js";
 
 export function closeDatabase(database?: DatabaseSync): void {
@@ -42,6 +43,14 @@ export function readDatabase(
       ...options,
       turnIds: new Set<string>(),
     });
+    if (
+      options.includeChildren &&
+      options.wantedIds[0] &&
+      result.tables[0]?.available
+    ) {
+      const children = childThreads(database, options.wantedIds[0]);
+      if (children.length) result.childThreadIds = children;
+    }
     database.exec("COMMIT");
     reportAvailable(options, result);
     return result;

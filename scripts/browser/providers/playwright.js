@@ -16,6 +16,7 @@ import {
 } from "../page-checks.js";
 import { JSONL_BODY, TARGET_SESSION_TITLE } from "../harness.js";
 import { SUBAGENT_PAGE_SCRIPT } from "../subagent-checks.js";
+import { AGGREGATE_PAGE_SCRIPT } from "../aggregate-checks.js";
 import { TREE_PAGE_SCRIPT } from "../tree-checks.js";
 
 const PLAYWRIGHT_PAGE_SCRIPT = `async page => {
@@ -138,6 +139,11 @@ const PLAYWRIGHT_PAGE_SCRIPT = `async page => {
   await page.screenshot({ path: 'sqlite-subagent.png' });
   const tree = await page.evaluate(${TREE_PAGE_SCRIPT});
   await page.screenshot({ path: 'session-tree.png' });
+  const aggregate = await page.evaluate(${AGGREGATE_PAGE_SCRIPT});
+  const activePanel = page.locator('.session-tab-panel:not([hidden])');
+  await activePanel.getByRole('tab', {name:'聚合轨迹'}).click();
+  await activePanel.locator('.session-aggregate').screenshot({path:'session-aggregate.png'});
+  await activePanel.getByRole('tab', {name:'会话树'}).click();
   const browserLogs = await page.evaluate(${BROWSER_LOG_SCRIPT});
   return JSON.stringify({
     smokePassed: true,
@@ -147,6 +153,7 @@ const PLAYWRIGHT_PAGE_SCRIPT = `async page => {
     sqlite,
     subagents,
     tree,
+    aggregate,
     api,
     browserLogs,
   });

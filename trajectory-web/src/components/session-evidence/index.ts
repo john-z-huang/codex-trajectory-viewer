@@ -6,3 +6,5 @@ export type {
   EvidenceGroup,
 } from "./types.ts";
 export { SourceTimeline } from "./SourceTimeline.tsx";
+export { initialEvidenceData, type EvidenceData } from "./data.ts";
+export { awaitTask, loadEvidenceBatch, loadError } from "./loading.ts";

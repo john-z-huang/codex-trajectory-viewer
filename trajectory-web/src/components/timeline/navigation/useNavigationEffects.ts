@@ -43,6 +43,7 @@ function applyPendingTarget(
     if (pending.moveFocus) {
       state.pendingFocusRef.current = {
         lineNumber: model.entries[index].lineNumber,
+        reveal: pending.reveal,
       };
       state.setFocusRequest((current) => current + 1);
     }
@@ -74,10 +75,13 @@ function restoreFocus(context: NavigationContext): void {
   const { state } = context;
   const pending = state.pendingFocusRef.current;
   if (pending) {
+    const card = cards(context).find(
+      (card) => Number(card.dataset.lineNumber) === pending.lineNumber,
+    );
+    if (!card) return;
     state.pendingFocusRef.current = null;
-    cards(context)
-      .find((card) => Number(card.dataset.lineNumber) === pending.lineNumber)
-      ?.focus({ preventScroll: true });
+    card.focus({ preventScroll: true });
+    if (pending.reveal) card.scrollIntoView({ block: "center" });
     return;
   }
   restoreDetachedFocus(context);

@@ -15,6 +15,7 @@ import {
 } from "../page-checks.js";
 import { JSONL_BODY, TARGET_SESSION_TITLE } from "../harness.js";
 import { SUBAGENT_PAGE_SCRIPT } from "../subagent-checks.js";
+import { AGGREGATE_PAGE_SCRIPT } from "../aggregate-checks.js";
 import { TREE_PAGE_SCRIPT } from "../tree-checks.js";
 
 export async function runDevtoolsSmoke(harness, options) {
@@ -340,6 +341,7 @@ const DEVTOOLS_PAGE_SCRIPT = `async () => {
 
   const subagents = await (${SUBAGENT_PAGE_SCRIPT})();
   const tree = await (${TREE_PAGE_SCRIPT})();
+  const aggregate = await (${AGGREGATE_PAGE_SCRIPT})();
   const browserLogs = await (${BROWSER_LOG_SCRIPT})();
-  return { smokePassed: true, listTitles, detailTitle: targetTitle, jsonl, sqlite, subagents, tree, api, browserLogs };
+  return { smokePassed: true, listTitles, detailTitle: targetTitle, jsonl, sqlite, subagents, tree, aggregate, api, browserLogs };
 }`;

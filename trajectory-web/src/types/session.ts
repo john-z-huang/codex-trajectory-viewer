@@ -50,7 +50,23 @@ export interface ProjectGroup<T extends SessionIdentity = SessionIdentity> {
   latest: number;
 }
 
+export type SessionDestination =
+  | { source: "aggregate" }
+  | {
+      source: "jsonl" | "sqlite";
+      position: number;
+      filterType?: string;
+      table?: string;
+      page?: number;
+      revision?: string | number;
+    };
+export type OpenSession = (
+  sessionId: string,
+  destination?: SessionDestination,
+) => void;
+
 export interface SessionTab {
+  destination?: SessionDestination;
   id: string;
   sessionId: string;
 }
@@ -59,7 +75,12 @@ export interface SessionTabsState {
   activeTabId: string | null;
 }
 export type SessionTabsAction =
-  | { type: "open"; id: string; sessionId: string }
+  | {
+      type: "open";
+      id: string;
+      sessionId: string;
+      destination?: SessionDestination;
+    }
   | { type: "activate"; id: string }
   | { type: "close"; id: string };
 

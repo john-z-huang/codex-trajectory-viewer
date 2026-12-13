@@ -223,6 +223,7 @@ export function sqliteEvents(input: EvidenceInput): EvidenceEvent[] {
               database: source.database,
               table: table.table,
               position,
+              ...(size ? { page: Math.ceil(position / size) } : {}),
               revision: input.supplementRevision,
             }),
           );

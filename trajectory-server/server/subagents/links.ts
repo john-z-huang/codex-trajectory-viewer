@@ -89,6 +89,12 @@ function sortKey(link: SubagentLink): string {
   );
 }
 
+// 给已知父线程的回报是通信，不能据此把父线程反向列为子代理。
+function isParentReply(session: Session, activity: SubagentActivity) {
+  const parent = session.parentThreadId ?? session._agent?.parentThreadId;
+  return activity.status === "interacted" && activity.threadId === parent;
+}
+
 export function linkSubagents(
   parent: Session,
   sessions: Session[],
@@ -102,6 +108,7 @@ export function linkSubagents(
       related.set(session.sessionId, metadataLink(session, agent));
   }
   for (const activity of activities) {
+    if (isParentReply(parent, activity)) continue;
     const existing = related.get(activity.threadId);
     if (existing?.status === "metadata_conflict") {
       existing.status = activity.status ?? existing.status;
