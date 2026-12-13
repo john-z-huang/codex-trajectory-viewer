@@ -27,6 +27,8 @@ export function SessionPanels(props: SessionWorkspaceProps) {
         >
           <SessionPanel
             sessionId={tab.sessionId}
+            sessions={props.sessions}
+            destination={tab.destination}
             panelId={tab.id}
             refreshVersion={props.refreshVersion}
             operationId={props.operationIdForTab?.(tab.id)}

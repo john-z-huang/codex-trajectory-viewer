@@ -8,7 +8,7 @@ export interface NavigationState {
   activeRef: RefObject<boolean>;
   scopeRef: RefObject<string | number>;
   focusedEntryRef: RefObject<{ lineNumber: number; index: number } | null>;
-  pendingFocusRef: RefObject<{ lineNumber: number } | null>;
+  pendingFocusRef: RefObject<{ lineNumber: number; reveal?: boolean } | null>;
   pendingNavigationRef: RefObject<PendingNavigation | null>;
   focusRequest: number;
   setFocusRequest: Dispatch<SetStateAction<number>>;

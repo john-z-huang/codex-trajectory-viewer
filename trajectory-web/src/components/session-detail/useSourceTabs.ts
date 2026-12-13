@@ -7,8 +7,13 @@ import {
   type MouseEvent,
 } from "react";
 import { browserLogger, createLogId } from "../../lib/logger.ts";
-import { SOURCES, type SessionSource } from "./source-tabs-model.ts";
-function useSourceState(tabId?: string, includeTree = false) {
+import {
+  SOURCES,
+  type SessionSource,
+  type SessionSourceTabsProps,
+} from "./source-tabs-model.ts";
+function useSourceState(props: SessionSourceTabsProps) {
+  const { tabId } = props;
   const [selectedSource, setSelectedSource] = useState<SessionSource>("jsonl");
   const id = useId();
   const savedScrollTops = useRef(new Map<SessionSource, number>());
@@ -21,7 +26,7 @@ function useSourceState(tabId?: string, includeTree = false) {
     savedScrollTops,
     previousSource,
     tabId,
-    sources: SOURCES.filter((source) => includeTree || source.id !== "tree"),
+    sources: SOURCES.filter((source) => props[source.id] !== undefined),
   };
 }
 type SourceState = ReturnType<typeof useSourceState>;
@@ -72,8 +77,18 @@ function tabKey(
   selectSource(state, state.sources[nextIndex].id, event);
   next.focus();
 }
-export function useSourceTabs(tabId?: string, includeTree = false) {
-  const state = useSourceState(tabId, includeTree);
+export function useSourceTabs(props: SessionSourceTabsProps) {
+  const state = useSourceState(props);
+  useLayoutEffect(() => {
+    const source = props.destination?.source;
+    if (!source || source === state.selectedSource) return;
+    const panel = globalThis.document
+      ?.getElementById(state.id + "-panel-" + state.selectedSource)
+      ?.closest(".session-tab-panel");
+    if (panel)
+      state.savedScrollTops.current.set(state.selectedSource, panel.scrollTop);
+    state.setSelectedSource(source);
+  }, [props.destination]);
   const { id, selectedSource, previousSource, savedScrollTops } = state;
   useLayoutEffect(() => {
     if (previousSource.current === selectedSource) return;

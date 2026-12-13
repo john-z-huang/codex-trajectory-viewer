@@ -12,10 +12,11 @@ type ProjectCache = Map<string, string | undefined>;
 function indexThreads(sessions: readonly SessionListItem[]) {
   const threads = new Map<string, SessionListItem[]>();
   for (const session of sessions) {
-    if (!session.sessionId) continue;
-    const candidates = threads.get(session.sessionId) ?? [];
+    const id = session.threadId ?? session.sessionId;
+    if (!id) continue;
+    const candidates = threads.get(id) ?? [];
     candidates.push(session);
-    threads.set(session.sessionId, candidates);
+    threads.set(id, candidates);
   }
   return threads;
 }

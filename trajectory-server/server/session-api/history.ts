@@ -5,6 +5,7 @@ import {
 } from "../sqlite-reader.js";
 import type { SessionDetailContext } from "./context.js";
 import { queryInteger, sendJson, sendReadError } from "./http.js";
+import { historyGrants, sendAgentHistory } from "./agent-history.js";
 
 export async function sendHistory(context: SessionDetailContext) {
   const {
@@ -18,6 +19,8 @@ export async function sendHistory(context: SessionDetailContext) {
     sqliteOptions,
   } = context;
   try {
+    const agentToken = url.searchParams.get("agentToken");
+    if (agentToken !== null) return await sendAgentHistory(context, agentToken);
     const revision = url.searchParams.get("supplementRevision");
     const supplement =
       revision === null
@@ -41,6 +44,7 @@ export async function sendHistory(context: SessionDetailContext) {
           ).supplement;
     sendJson(response, 200, {
       supplement,
+      ...historyGrants(context, supplement),
       ...(revision !== null ? { historyOnly: true } : {}),
     });
   } catch (error) {

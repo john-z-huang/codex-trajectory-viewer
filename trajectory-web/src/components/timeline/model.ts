@@ -117,6 +117,7 @@ export interface NavigationOptions {
 }
 
 export interface NavigationTargetOptions {
+  reveal?: boolean;
   align?: Alignment;
   moveFocus?: boolean;
   action?: NavigationAction;
@@ -128,6 +129,7 @@ export type NavigateLine = (
 ) => void;
 
 export interface PendingNavigation {
+  reveal?: boolean;
   lineNumber: number;
   align: Alignment;
   moveFocus: boolean;
@@ -136,6 +138,7 @@ export interface PendingNavigation {
 }
 
 export interface TimelineProps {
+  destination?: import("../../types/session.ts").SessionDestination;
   trajectory?: import("../../lib/trajectory/index.ts").Trajectory;
   progress?: {
     loaded: number;

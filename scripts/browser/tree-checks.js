@@ -1,7 +1,7 @@
 export const TREE_PAGE_SCRIPT = `async () => {
   const panel = document.querySelector('.session-tab-panel:not([hidden])');
   const tabs = [...panel.querySelectorAll('.session-source-tab')];
-  if (tabs.length !== 3 || tabs.some(node => node.textContent.includes('整合时间线'))) throw new Error('Unexpected source tabs after removing integrated timeline');
+  if (tabs.length !== 4 || tabs.some(node => node.textContent.includes('整合时间线'))) throw new Error('Unexpected source tabs after removing integrated timeline');
   const tab = panel.querySelector('.session-source-tab[aria-controls$="-panel-tree"]');
   if (!tab) throw new Error('Session tree tab missing');
   tab.click();
@@ -52,5 +52,5 @@ export const TREE_PAGE_SCRIPT = `async () => {
   await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   const layout = source.querySelector('.session-tree-layout').getBoundingClientRect();
   if (layout.top - panel.getBoundingClientRect().top > 400) throw new Error('Task structure is pushed below the useful first screen');
-  return { tree: true, threeSourceTabs: true, turnOrder: true, childAndGrandchild: true, delegationAnchor: true, perDelegationScope: true, selectionPath: true, mergedEvidence: true, noOverflow: true };
+  return { tree: true, fourSourceTabs: true, turnOrder: true, childAndGrandchild: true, delegationAnchor: true, perDelegationScope: true, selectionPath: true, mergedEvidence: true, noOverflow: true };
 }`;

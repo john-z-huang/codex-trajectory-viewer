@@ -95,7 +95,7 @@ export const ENUMS: Record<string, readonly string[]> = {
     "stream_abort",
     "local_dispatch",
   ],
-  ui_source: ["jsonl", "sqlite", "list", "history"],
+  ui_source: ["jsonl", "sqlite", "list", "history", "tree", "aggregate"],
   ui_result: [
     "success",
     "failure",

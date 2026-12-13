@@ -48,6 +48,7 @@ export interface DatabaseTableResult {
 }
 
 export interface DatabaseReadResult {
+  childThreadIds?: string[];
   available: boolean;
   tables: DatabaseTableResult[];
   error?: string;
@@ -61,6 +62,7 @@ export interface SnapshotResult {
 }
 
 export interface SupplementOptions {
+  includeChildren?: boolean;
   historyPage?: number;
   revision?: string;
   historySearch?: HistorySearchQuery;
@@ -111,6 +113,7 @@ export interface RelationQuery {
 }
 
 export interface DatabaseReadOptions {
+  includeChildren?: boolean;
   tableNames: readonly string[];
   wantedIds: string[];
   historyPage: number;

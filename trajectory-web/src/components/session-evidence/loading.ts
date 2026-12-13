@@ -5,16 +5,19 @@ import {
   type StaleSessionResponse,
 } from "../../lib/session-view-requests.ts";
 import type { ScheduledRequest } from "../../lib/detail-request-scheduler.ts";
-import type { RolloutPageDto, SessionMetadataDto } from "../../types/api.ts";
+import type { RolloutPageDto } from "../../types/api.ts";
 import type { TimelineProps } from "../timeline/index.ts";
 import {
   appendHistoryPage,
   appendRolloutPage,
   type EvidenceData,
+  type EvidenceDetail,
 } from "./data.ts";
 
 export interface EvidenceLoadContext {
-  detail: SessionMetadataDto;
+  detail: EvidenceDetail;
+  agentToken?: string;
+  projectOnly?: boolean;
   rollout?: TimelineProps["rollout"];
   tabId?: string;
   signal: AbortSignal;
@@ -23,7 +26,7 @@ export interface EvidenceLoadContext {
   update(transform: (current: EvidenceData) => EvidenceData): void;
 }
 
-async function awaitTask<Value>(
+export async function awaitTask<Value>(
   task: ScheduledRequest<Value>,
   signal: AbortSignal,
 ): Promise<Value> {
@@ -63,7 +66,8 @@ function rolloutRevision(context: EvidenceLoadContext): string {
 async function loadRolloutBatch(context: EvidenceLoadContext) {
   if (context.current().rolloutComplete) return;
   const revision = rolloutRevision(context);
-  for (let count = 0; count < 8; count += 1) {
+  const pages = context.projectOnly ? 2 : 8;
+  for (let count = 0; count < pages; count += 1) {
     if (!context.isCurrent() || context.current().rolloutComplete) return;
     const line = context.current().loadedLines + 1;
     const task: ScheduledRequest<RolloutPageDto | StaleSessionResponse> =
@@ -74,16 +78,35 @@ async function loadRolloutBatch(context: EvidenceLoadContext) {
       );
     const value = await awaitTask(task, context.signal);
     if (!context.isCurrent() || value === STALE_SESSION_RESPONSE) return;
-    if (
-      value.rollout.revision !== revision ||
-      value.rollout.startLine !== line ||
-      value.rollout.endLine < line
-    )
-      throw new Error("JSONL 分页版本或位置不匹配，请刷新会话。");
+    validatePage(value, context.current(), line);
     context.update((current) =>
-      appendRolloutPage(current, value, context.detail.id),
+      appendRolloutPage(
+        current,
+        value,
+        context.projectOnly
+          ? { id: context.detail.id, projectOnly: true }
+          : context.detail.id,
+      ),
     );
   }
+}
+function validatePage(
+  value: RolloutPageDto,
+  current: EvidenceData,
+  line: number,
+) {
+  const { rollout, lines } = value;
+  if (
+    rollout.revision !== current.revision ||
+    rollout.totalLines !== current.totalLines ||
+    rollout.startLine !== line ||
+    rollout.endLine < line ||
+    rollout.endLine > current.totalLines ||
+    lines.length !== rollout.endLine - line + 1 ||
+    lines.length > 32 ||
+    lines.some((l, i) => l.lineNumber !== line + i)
+  )
+    throw new Error("JSONL 分页版本或位置不匹配，请刷新会话。");
 }
 
 async function loadHistoryBatch(context: EvidenceLoadContext) {
@@ -94,6 +117,7 @@ async function loadHistoryBatch(context: EvidenceLoadContext) {
     context.detail.id,
     {
       view: "history",
+      agentToken: context.agentToken,
       historyPage: context.current().nextHistoryPage,
       supplementRevision: context.detail.supplementRevision,
     },
@@ -101,10 +125,23 @@ async function loadHistoryBatch(context: EvidenceLoadContext) {
   );
   const value = await awaitTask(task, context.signal);
   if (!context.isCurrent() || value === STALE_SESSION_RESPONSE) return;
-  context.update((current) => appendHistoryPage(current, value.supplement));
+  if (
+    context.agentToken &&
+    (value.threadId !== context.current().threadId ||
+      value.supplementRevision !== context.current().supplementRevision)
+  )
+    throw new Error("子代理 SQLite 身份或快照不匹配，请刷新会话。");
+  context.update((current) => ({
+    ...appendHistoryPage(current, value.supplement),
+    agentHistory: value.agentHistory
+      ? [...current.agentHistory, ...value.agentHistory]
+      : current.agentHistory,
+  }));
 }
 
-function loadError(reason: unknown): string {
+export function loadError(reason: unknown): string {
+  if (reason instanceof SessionViewError && reason.code === "agent_conflict")
+    return reason.message;
   if (reason instanceof SessionViewError && reason.status === 409)
     return "来源数据已变化，请刷新会话；当前已加载内容保持不变。";
   return reason instanceof Error
@@ -112,17 +149,27 @@ function loadError(reason: unknown): string {
     : "整合数据读取失败，请重试。";
 }
 
+function failure(result: PromiseSettledResult<void>, previous?: string) {
+  return result.status === "rejected" ? loadError(result.reason) : previous;
+}
+
 export async function loadEvidenceBatch(context: EvidenceLoadContext) {
-  const results = await Promise.allSettled([
-    loadRolloutBatch(context),
-    loadHistoryBatch(context),
+  const failed = context.projectOnly
+    ? context.current().sourceErrors
+    : undefined;
+  const [jsonl, sqlite] = await Promise.allSettled([
+    failed?.jsonl ? undefined : loadRolloutBatch(context),
+    failed?.sqlite ? undefined : loadHistoryBatch(context),
   ]);
   if (!context.isCurrent()) return;
-  const errors = results.flatMap((result) =>
-    result.status === "rejected" ? [loadError(result.reason)] : [],
-  );
+  const sourceErrors = {
+    jsonl: failure(jsonl, failed?.jsonl),
+    sqlite: failure(sqlite, failed?.sqlite),
+  };
+  const errors = Object.values(sourceErrors).filter(Boolean);
   context.update((current) => ({
     ...current,
-    error: errors.length ? errors.join(" ") : null,
+    sourceErrors,
+    error: errors.join(" ") || null,
   }));
 }

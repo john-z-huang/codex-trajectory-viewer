@@ -4,6 +4,7 @@ import type { SessionListItem } from "../../types/api.ts";
 import type {
   SessionTabsState,
   SessionTabsAction,
+  OpenSession,
 } from "../../types/session.ts";
 export interface SessionWorkspaceProps {
   sessions: readonly SessionListItem[];
@@ -15,7 +16,7 @@ export interface SessionWorkspaceProps {
   loading: boolean;
   error?: ReactNode;
   onRefresh(): void | Promise<void>;
-  onOpenSession(sessionId: string): void;
+  onOpenSession: OpenSession;
   onRequestStart?: SessionPanelProps["onRequestStart"];
   onRequestSettled?: SessionPanelProps["onRequestSettled"];
   onPanelClosed?(panelId: string): void;

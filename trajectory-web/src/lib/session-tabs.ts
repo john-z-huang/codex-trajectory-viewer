@@ -30,13 +30,25 @@ function openTab(
     return state;
   const existing = state.tabs.find((tab) => tab.sessionId === action.sessionId);
   if (existing) {
+    if (action.destination)
+      return {
+        ...state,
+        activeTabId: existing.id,
+        tabs: state.tabs.map((t) =>
+          t === existing ? { ...t, destination: action.destination } : t,
+        ),
+      };
     return state.activeTabId === existing.id
       ? state
       : { ...state, activeTabId: existing.id };
   }
   if (!action.id || state.tabs.some((tab) => tab.id === action.id))
     return state;
-  const tab = { id: action.id, sessionId: action.sessionId };
+  const tab = {
+    id: action.id,
+    sessionId: action.sessionId,
+    ...(action.destination ? { destination: action.destination } : {}),
+  };
   return { tabs: [...state.tabs, tab], activeTabId: tab.id };
 }
 function closeTab(

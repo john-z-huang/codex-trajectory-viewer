@@ -1,5 +1,7 @@
 import { useSessionDetail } from "../../hooks/useSessionDetail.ts";
 import type { UseSessionDetailOptions } from "../../hooks/useSessionDetail.ts";
+import type { OpenSession, SessionDestination } from "../../types/session.ts";
+import type { SessionListItem } from "../../types/api.ts";
 import { SessionDetail } from "../session-detail/index.ts";
 
 export interface SessionPanelProps {
@@ -10,7 +12,9 @@ export interface SessionPanelProps {
   active?: boolean;
   onRequestStart?: UseSessionDetailOptions["onRequestStart"];
   onRequestSettled?: UseSessionDetailOptions["onRequestSettled"];
-  onOpenSession(sessionId: string): void;
+  onOpenSession: OpenSession;
+  destination?: SessionDestination;
+  sessions?: readonly SessionListItem[];
 }
 
 function usePanelState({
@@ -68,6 +72,8 @@ export function SessionPanel(props: SessionPanelProps) {
       )}
       <SessionDetail
         detail={state.detail}
+        sessions={props.sessions}
+        destination={props.destination}
         tabId={panelId}
         timeline={state.entries}
         rollout={state.rollout}

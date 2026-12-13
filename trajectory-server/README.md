@@ -29,6 +29,12 @@ Server 默认只监听 `127.0.0.1:4317`，可通过 `PORT` 指定端口。端口
 
 [Web 逻辑轨迹模型](../trajectory-web/README.md#逻辑轨迹模型) 在读取后组合轮次与活动。HTTP 请求仍使用发现列表中的会话 ID，JSONL 页、搜索和原文使用原始行号及 `revision`，SQLite 历史使用原始分页位置及 `supplementRevision`。活动 ID 仅用于展示层关联。
 
+### 聚合轨迹的 SQLite 降级
+
+`view=window` 在已有的私有只读快照中查找 `threads.parent_thread_id` 或序列化 `source` 中明确指向当前线程的 `thread_spawn.parent_thread_id`，只附带直接后代的 ID（最多 257 个，供前端识别上限）。父线程 rollout 或历史页中的明确子代理活动也可提供关联。窗口和历史页可返回 `agentHistory`，其中每个缺失 rollout 的子线程对应一个由本进程签发的令牌。
+
+读取时使用已发现祖先的 `/api/sessions/:id?view=history&agentToken=…`，首个响应提供子线程 ID、独立的 `supplementRevision`、补充来源和下一层关联。后续页须携带该版本和 `historyPage`。令牌绑定来源目录、祖先会话和直接父子线程，不能用任意线程 ID 或文件路径请求数据。身份冲突、令牌失效或已发现对应 rollout 时返回 409，刷新窗口后重新解析。只读范围仍限原有三个数据库，MCP 接口保持不变。
+
 ## 数据边界
 
 `CODEX_HOME` 默认为 `~/.codex`，`CODEX_SQLITE_HOME` 未设置时沿用它。仅发现允许的会话目录和明确列出的 SQLite 文件，源 JSONL、数据库及伴随文件均保持只读。SQLite 查询在本机私有临时快照上执行，不对源数据库执行迁移、修复或 checkpoint。

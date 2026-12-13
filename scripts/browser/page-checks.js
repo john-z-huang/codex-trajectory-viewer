@@ -25,6 +25,7 @@ export function checksFor(target) {
     "SQLite subagent activity protocol fields",
     "session task tree and nested subagents",
     "tree nodes with JSONL and SQLite evidence",
+    "aggregated turns, filters, evidence and single-session navigation",
     "API HTTP 200",
     "browser log persisted",
     "console",

@@ -95,6 +95,7 @@ export interface SqliteTableDto {
   pagination?: SqlitePaginationDto;
 }
 export interface SqliteSourceDto {
+  childThreadIds?: string[];
   database: string;
   available: boolean;
   tables: SqliteTableDto[];
@@ -117,7 +118,12 @@ export type SubagentDto =
       reason: string | null;
     };
 
+export interface AgentHistoryGrant {
+  threadId: string;
+  token: string;
+}
 export interface SessionMetadataDto extends SessionSummaryDto {
+  agentHistory?: AgentHistoryGrant[];
   supplement: SqliteSourceDto[];
   subagents: SubagentDto[];
   supplementRevision?: string;
@@ -131,6 +137,9 @@ export interface SessionDetailDto extends SessionMetadataDto {
   contents: string;
 }
 export interface SessionHistoryDto {
+  agentHistory?: AgentHistoryGrant[];
+  threadId?: string;
+  supplementRevision?: string;
   supplement: SqliteSourceDto[];
   historyOnly?: true;
 }
@@ -151,7 +160,12 @@ export type SessionViewParams =
     }
   | { view: "download"; revision: string | number | undefined; line: number }
   | { view: "search"; revision: string; q: string; afterLine?: number }
-  | { view: "history"; historyPage?: number; supplementRevision?: string }
+  | {
+      view: "history";
+      historyPage?: number;
+      supplementRevision?: string;
+      agentToken?: string;
+    }
   | {
       view: "history-search";
       q: string;

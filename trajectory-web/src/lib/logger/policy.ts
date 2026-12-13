@@ -89,7 +89,7 @@ export const ENUMS: Readonly<Record<string, readonly string[]>> = {
     "stream_abort",
     "local_dispatch",
   ],
-  data_source: ["jsonl", "sqlite", "list", "history"],
+  data_source: ["jsonl", "sqlite", "list", "history", "tree", "aggregate"],
   ui_result: [
     "success",
     "failure",

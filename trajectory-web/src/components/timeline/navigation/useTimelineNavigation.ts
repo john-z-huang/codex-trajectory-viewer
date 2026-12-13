@@ -1,5 +1,6 @@
-import { useCallback, useRef, useState } from "react";
+import { useEffect, useCallback, useRef, useState } from "react";
 import type { FocusEvent, KeyboardEvent, MouseEvent } from "react";
+import { recordFilterType } from "../../../lib/conversation-types.ts";
 import { browserLogger, createLogId } from "../../../lib/logger.ts";
 import type {
   NavigateLine,
@@ -20,7 +21,7 @@ function useNavigationState(input: NavigationInput): NavigationState {
   const focusedEntryRef = useRef<{ lineNumber: number; index: number } | null>(
     null,
   );
-  const pendingFocusRef = useRef<{ lineNumber: number } | null>(null);
+  const pendingFocusRef: NavigationState["pendingFocusRef"] = useRef(null);
   const pendingNavigationRef = useRef<PendingNavigation | null>(null);
   const [focusRequest, setFocusRequest] = useState(0);
   activeRef.current = input.props.active !== false;
@@ -64,13 +65,12 @@ function dispatchNavigation(
   const { state, viewport, props } = context;
   if (!state.activeRef.current) {
     state.pendingNavigationRef.current = request;
-    if (request.moveFocus)
-      state.pendingFocusRef.current = { lineNumber: request.lineNumber };
+    if (request.moveFocus) state.pendingFocusRef.current = request;
     return;
   }
   if (index >= 0) {
     if (request.moveFocus) {
-      state.pendingFocusRef.current = { lineNumber: request.lineNumber };
+      state.pendingFocusRef.current = request;
       state.setFocusRequest((current) => current + 1);
     }
     viewport.virtualWindow.scrollToIndex(index, request.align);
@@ -117,6 +117,7 @@ function navigationRequest(line: number, options: NavigationTargetOptions) {
     options.operationId ?? (options.action ? createLogId() : undefined);
   return {
     lineNumber: line,
+    reveal: options.reveal,
     align: options.align ?? "start",
     moveFocus: options.moveFocus ?? false,
     action: options.action,
@@ -184,6 +185,41 @@ function rememberFocus(
     };
 }
 
+function useOriginalDestination(context: NavigationContext) {
+  const { props, model } = context;
+  const applied = useRef<TimelineDestination>(undefined);
+  useEffect(() => {
+    const target = props.destination;
+    if (
+      !props.active ||
+      !target ||
+      target === applied.current ||
+      target.source !== props.source
+    )
+      return;
+    if (target.source === "sqlite" && target.table !== "thread_items") return;
+    if (target.revision !== model.revision) {
+      applied.current = target;
+      context.setFindStatus("证据版本与当前会话不一致，请刷新后重新定位。");
+      return;
+    }
+    if (!model.raw) return model.setRaw(true);
+    const type = recordFilterType(target.filterType, model.recordTypes);
+    if (model.hiddenTypes.has(type)) {
+      const next = new Set(model.hiddenTypes);
+      next.delete(type);
+      return model.onFilterChange(next);
+    }
+    applied.current = target;
+    navigate(context, target.position, {
+      moveFocus: true,
+      align: "center",
+      reveal: true,
+    });
+  }, [props.active, props.destination, model.raw, model.hiddenTypes]);
+}
+type TimelineDestination = NavigationContext["props"]["destination"];
+
 export function useTimelineNavigation(
   input: NavigationInput,
   viewport: TimelineViewport,
@@ -191,6 +227,7 @@ export function useTimelineNavigation(
   const state = useNavigationState(input);
   const context = { ...input, state, viewport };
   useNavigationEffects(context);
+  useOriginalDestination(context);
   const navigateLine = useCallback<NavigateLine>(
     (line, options) => navigate(context, line, options),
     [

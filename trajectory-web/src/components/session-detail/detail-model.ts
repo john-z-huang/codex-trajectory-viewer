@@ -1,6 +1,7 @@
 import type { TimelineProps } from "../timeline/index.ts";
 import type { SqliteSupplementProps } from "../sqlite/index.ts";
-import type { SessionMetadataDto } from "../../types/api.ts";
+import type { OpenSession, SessionDestination } from "../../types/session.ts";
+import type { SessionMetadataDto, SessionListItem } from "../../types/api.ts";
 import type { TimelineDisplayFields } from "../../types/timeline.ts";
 export interface SessionDetailProps
   extends
@@ -25,5 +26,7 @@ export interface SessionDetailProps
     > {
   detail: SessionMetadataDto;
   timeline: readonly TimelineDisplayFields[];
-  onOpenSession?: (sessionId: string) => void;
+  onOpenSession?: OpenSession;
+  destination?: SessionDestination;
+  sessions?: readonly SessionListItem[];
 }

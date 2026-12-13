@@ -64,40 +64,21 @@ function SourcePanel({
     </div>
   );
 }
-export function SessionSourceTabs({
-  active = true,
-  tabId,
-  jsonl,
-  sqlite,
-  tree,
-}: SessionSourceTabsProps) {
-  const state = useSourceTabs(tabId, tree !== undefined);
+export function SessionSourceTabs(props: SessionSourceTabsProps) {
+  const state = useSourceTabs(props);
   return (
     <div className="session-source-tabs">
       <SourceTabList state={state} />
-      <SourcePanel
-        id={state.id}
-        source="jsonl"
-        selected={state.selectedSource}
-        active={active}
-        content={jsonl}
-      />
-      <SourcePanel
-        id={state.id}
-        source="sqlite"
-        selected={state.selectedSource}
-        active={active}
-        content={sqlite}
-      />
-      {tree !== undefined && (
+      {state.sources.map(({ id }) => (
         <SourcePanel
+          key={id}
           id={state.id}
-          source="tree"
+          source={id}
           selected={state.selectedSource}
-          active={active}
-          content={tree}
+          active={props.active !== false}
+          content={props[id]}
         />
-      )}
+      ))}
     </div>
   );
 }

@@ -24,10 +24,12 @@ export async function readSessionSupplementSnapshot(
   session: Pick<Session, "sessionId"> & { threadId?: string },
   {
     historyPage = 1,
+    includeChildren,
     revision,
     historySearch,
   }: {
     historyPage?: number;
+    includeChildren?: boolean;
     revision?: string;
     historySearch?: HistorySearchQuery;
   } = {},
@@ -43,6 +45,7 @@ export async function readSessionSupplementSnapshot(
     sqliteHome,
     session,
     historyPage,
+    includeChildren,
     revision,
     historySearch,
     logger,
