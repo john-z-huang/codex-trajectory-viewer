@@ -97,7 +97,7 @@ function VirtualLanes(props: ListProps) {
 }
 function Selected({ analysis, actions }: Pick<Props, "analysis" | "actions">) {
   const item = analysis.byId.get(actions.selected);
-  if (!item || !analysis.ids.has(item.row.id)) return null;
+  if (!item || !analysis.laneIds.has(item.row.id)) return null;
   const { row, result } = item;
   const target = item.target ?? item.replyTo;
   const header =
@@ -167,8 +167,11 @@ function Nearby({ marks, choose }: ReturnType<typeof useMarks>) {
 }
 export function AgentSwimlane(props: Props) {
   const { analysis, actions, selectRange } = props;
-  const { scope } = analysis;
-  const lanes = useMemo(() => buildLanes(scope.agents, scope.items), [scope]);
+  const { scope, laneItems } = analysis;
+  const lanes = useMemo(
+    () => buildLanes(scope.agents, laneItems),
+    [scope.agents, laneItems],
+  );
   const domain = scope.range ?? analysis.domain;
   const [zoom, setZoom] = useState<{ domain: Interval; window: Interval }>();
   const window = zoom && zoom.domain === domain ? zoom.window : domain;

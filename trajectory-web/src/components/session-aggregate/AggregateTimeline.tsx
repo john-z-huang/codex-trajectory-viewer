@@ -93,17 +93,8 @@ function Controls({ model, filters, change }: ControlProps) {
     </div>
   );
 }
-function useReading(props: Props) {
-  const [filters, setFilters] = useState(initialFilters);
-  const [lanes, setLanes] = useState(false);
-  const analysis = useAnalysis(props.snapshot, filters);
+function useCollapsedGroups() {
   const [collapsed, setCollapsed] = useState(new Set<string>());
-  const [selected, setSelected] = useState("");
-  const [target, setTarget] = useState<{ id: string } | null>(null);
-  const items = useMemo(
-    () => filtered(props.model.groups, analysis.ids, collapsed),
-    [props.model, analysis.ids, collapsed],
-  );
   const toggle = (id: string) =>
     setCollapsed((old) => {
       const next = new Set(old);
@@ -111,6 +102,19 @@ function useReading(props: Props) {
       else next.add(id);
       return next;
     });
+  return { collapsed, toggle };
+}
+function useReading(props: Props) {
+  const [filters, setFilters] = useState(initialFilters);
+  const [lanes, setLanes] = useState(false);
+  const analysis = useAnalysis(props.snapshot, filters);
+  const { collapsed, toggle } = useCollapsedGroups();
+  const [selected, setSelected] = useState("");
+  const [target, setTarget] = useState<{ id: string } | null>(null);
+  const items = useMemo(
+    () => filtered(props.model.groups, analysis.ids, collapsed),
+    [props.model, analysis.ids, collapsed],
+  );
   const actions: CardActions = {
     ...props,
     selected,
@@ -122,7 +126,12 @@ function useReading(props: Props) {
       if (!items.some((item) => item.id === id)) {
         const group = analysis.byId.get(id)?.groupId;
         if (group && collapsed.has(group)) toggle(group);
-        if (!analysis.ids.has(id)) setFilters(initialFilters);
+        if (!analysis.ids.has(id))
+          setFilters(
+            analysis.laneIds.has(id)
+              ? { ...filters, agent: "" }
+              : initialFilters,
+          );
       }
     },
   };
@@ -227,7 +236,7 @@ function ViewControls({ state }: { state: Reading }) {
   const { filters, setFilters, lanes, setLanes, actions, analysis } = state;
   const id = actions.selected;
   const timeline = () =>
-    id && analysis.ids.has(id) ? actions.jump(id) : setLanes(false);
+    id && analysis.laneIds.has(id) ? actions.jump(id) : setLanes(false);
   return (
     <div className="analysis-tabs" role="group" aria-label="轨迹视图">
       <button type="button" aria-pressed={!lanes} onClick={timeline}>

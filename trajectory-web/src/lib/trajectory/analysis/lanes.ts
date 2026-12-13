@@ -29,14 +29,15 @@ function addMarks(lane: Lane, item: Segment) {
 }
 // 在发起方只标明确的委派/返回时刻，不用重叠推演依赖。
 function links(lane: Lane, item: Segment) {
-  if (item.start !== null)
+  const phase = item.row.activity?.events[0].phase;
+  if (phase === "begin")
     lane.marks.push({
       item,
       track: 2,
       at: item.start,
       link: "→ " + item.agent.label,
     });
-  if (item.end !== null)
+  if (phase === "end" || item.result || item.end !== null)
     lane.marks.push({
       item,
       track: 2,
@@ -59,10 +60,7 @@ export function buildLanes(agents: Agent[], items: Segment[]) {
         link: "← " + item.agent.label,
       });
     }
-    if (item.target && issuer) {
-      if (owner) links(issuer, item);
-      else addMarks(issuer, item);
-    }
+    if (item.target && issuer) links(issuer, item);
   }
   return [...lanes.values()];
 }

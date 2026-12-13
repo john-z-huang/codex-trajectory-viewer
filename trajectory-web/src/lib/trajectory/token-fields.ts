@@ -1,5 +1,12 @@
 import { isRecord, property } from "../json-fields.ts";
 
+export const fields = [
+  "input",
+  "cachedInput",
+  "output",
+  "reasoning",
+  "total",
+] as const;
 export interface TokenValues {
   input: number | null;
   cachedInput: number | null;
@@ -8,11 +15,27 @@ export interface TokenValues {
   total: number | null;
 }
 export interface TokenObservation {
+  sessionId?: string;
   responseId?: string;
   usage?: TokenValues;
   cumulative?: TokenValues;
   last?: TokenValues;
   window?: number;
+}
+
+export function verifiedDelta(
+  previous: TokenValues,
+  current: TokenValues,
+  last: TokenValues,
+) {
+  if (!last.total || last.input == null || last.output == null) return false;
+  return fields.every((key) => {
+    const a = previous[key],
+      b = current[key],
+      delta = last[key];
+    if (a == null && b == null && delta == null) return true;
+    return a != null && b != null && delta != null && b - a === delta;
+  });
 }
 
 function text(value: unknown) {
@@ -25,6 +48,9 @@ function count(value: unknown) {
 }
 function exceeds(part: number | null, total: number | null) {
   return part !== null && total !== null && part > total;
+}
+function exceedsUsage(part?: TokenValues, total?: TokenValues) {
+  return part && total && fields.some((key) => exceeds(part[key], total[key]));
 }
 function coherent({
   input,
@@ -66,12 +92,22 @@ function observed(
   type: string,
   payload: Record<string, unknown>,
 ): TokenObservation | undefined {
-  if (type === "token_usage_record")
+  if (type === "token_usage_record") {
+    const reported = usage(payload.usage);
+    const turn = usage(payload.turn_token_usage);
+    const cumulative = usage(payload.thread_token_usage);
+    // 同一次写入的快照由逐项相加得到，不能跨记录或跨重置比较大小。
+    const inconsistent =
+      exceedsUsage(reported, turn) ||
+      exceedsUsage(reported, cumulative) ||
+      exceedsUsage(turn, cumulative);
     return {
+      sessionId: text(payload.session_id),
       responseId: text(payload.response_id),
-      usage: usage(payload.usage),
-      cumulative: usage(payload.thread_token_usage),
+      usage: inconsistent ? undefined : reported,
+      cumulative: inconsistent ? undefined : cumulative,
     };
+  }
   if (type === "token_count") {
     const info = payload.info;
     return {
@@ -87,17 +123,23 @@ export function isModelBoundary(type: string) {
 export function isSessionMeta(type: string) {
   return type === "session_meta" || type === "session_meta_entry";
 }
+function inheritedContext(payload: Record<string, unknown>) {
+  return (
+    !!(payload.forked_from_id || payload.parent_thread_id) ||
+    payload.history_base != null ||
+    payload.forked_from_ordinal_exclusive != null ||
+    payload.subagent_history_start_ordinal != null
+  );
+}
 /** 仅在既有证据投影中抽取小型数值字段，分析时不再解析记录正文。 */
 export function tokenFields(type: string, payload: unknown) {
-  if (!isRecord(payload)) return;
+  if (!isRecord(payload)) {
+    if (type === "token_count" || type === "token_usage_record")
+      return { token: {} };
+    return;
+  }
   if (isSessionMeta(type))
-    return {
-      inheritedContext:
-        !!(payload.forked_from_id || payload.parent_thread_id) ||
-        payload.history_base != null ||
-        payload.forked_from_ordinal_exclusive != null ||
-        payload.subagent_history_start_ordinal != null,
-    };
+    return { inheritedContext: inheritedContext(payload) };
   if (!["turn_context", "token_usage_record", "token_count"].includes(type))
     return;
   return {

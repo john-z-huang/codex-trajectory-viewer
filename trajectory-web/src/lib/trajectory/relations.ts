@@ -67,10 +67,18 @@ function family(event: EvidenceEvent) {
   const { type, itemType, name } = event.facts;
   if (event.kind === "file" || name === "apply_patch") return "file";
   const token = (itemType ?? type).toLowerCase();
+  if (token === "collabagenttoolcall" || isWaitRequest(event))
+    return "collaboration";
   if (token.startsWith("mcp")) return "mcp";
   if (token.startsWith("dynamic")) return "dynamic";
   if (/^(commandexecution|exec_command)/.test(token) || name === "exec_command")
     return "command";
+}
+function isWaitRequest({ facts }: EvidenceEvent) {
+  return facts.type === "function_call" && isWaitName(facts.name);
+}
+export function isWaitName(name?: string) {
+  return /^(?:functions\.)?wait(?:_agents?)?$/.test(name ?? "");
 }
 function ambiguous(events: EvidenceEvent[], warnings: string[]) {
   if (events.length < 2) return false;

@@ -4,6 +4,7 @@ import type {
   AggregatedSessionTrajectory as Model,
 } from "../aggregate/model.ts";
 import type { EvidenceEvent, LogicalTurn } from "../types.ts";
+import { isWaitName } from "../relations.ts";
 import { isModelBoundary } from "../token-fields.ts";
 import { clip, contains, type Interval } from "./intervals.ts";
 
@@ -45,9 +46,7 @@ function metadata(events: EvidenceEvent[]) {
   };
 }
 function operation({ facts: { name } }: EvidenceEvent) {
-  return name && /^(?:functions\.)?wait(?:_agent|_agents)?$/.test(name)
-    ? "wait"
-    : name;
+  return isWaitName(name) ? "wait" : name;
 }
 function isPatch(event: EvidenceEvent) {
   return (
@@ -139,11 +138,13 @@ function unconfirmed(row: AggregateRow) {
       (e.threadId != null && e.threadId !== row.agent.threadId),
   );
 }
-function returnedAt(row: AggregateRow) {
-  return unique(
-    eventsOf(row)
-      .filter((e) => e.phase === "return")
-      .map((e) => e.timestamp),
+function phaseTime(row: AggregateRow, phase: "request" | "return") {
+  return millis(
+    unique(
+      eventsOf(row)
+        .filter((e) => e.phase === phase)
+        .map((e) => e.timestamp),
+    ),
   );
 }
 function reversed(start: number | null, end: number | null) {
@@ -152,10 +153,12 @@ function reversed(start: number | null, end: number | null) {
 function timingConflict(
   start: number | null,
   end: number | null,
-  returnTime: { response: number | null; wait: boolean },
+  call: { request: number | null; response: number | null; wait: boolean },
 ) {
-  const { response, wait } = returnTime;
+  const { request, response, wait } = call;
   return (
+    reversed(request, start) ||
+    reversed(request, end) ||
     reversed(start, end) ||
     reversed(start, response) ||
     (wait && reversed(end, response))
@@ -169,12 +172,13 @@ function timeBounds(
   const life = row.activity ?? row.turn;
   const start = millis(life.startedAt);
   const finish = result?.activity ?? life;
-  const response = millis(returnedAt(row));
+  const request = phaseTime(row, "request");
+  const response = phaseTime(row, "return");
   const end = millis(finish.endedAt) ?? (wait ? response : null);
   const conflict =
     hasConflict(row) ||
     !!(result && hasConflict(result)) ||
-    timingConflict(start, end, { response, wait });
+    timingConflict(start, end, { request, response, wait });
   return { start, end, conflict, status: finish.status };
 }
 function timing(

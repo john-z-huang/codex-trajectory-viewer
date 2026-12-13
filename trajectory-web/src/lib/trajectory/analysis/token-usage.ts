@@ -1,7 +1,6 @@
 import type { AggregateRow } from "../aggregate/model.ts";
-import type { TokenValues } from "../token-fields.ts";
+import { fields, type TokenValues } from "../token-fields.ts";
 import {
-  fields,
   type TokenIndex,
   type TokenSnapshot,
   type Contribution,

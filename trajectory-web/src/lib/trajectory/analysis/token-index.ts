@@ -3,20 +3,15 @@ import type {
   AggregatedSessionTrajectory,
 } from "../aggregate/model.ts";
 import {
+  fields,
   isModelBoundary,
   isSessionMeta,
+  verifiedDelta,
   type TokenObservation,
   type TokenValues,
 } from "../token-fields.ts";
 import type { EvidenceEvent } from "../types.ts";
 
-export const fields = [
-  "input",
-  "cachedInput",
-  "output",
-  "reasoning",
-  "total",
-] as const;
 export interface TokenSnapshot extends TokenValues {
   rowId: string;
   threadId: string;
@@ -45,6 +40,7 @@ interface Response {
   items: Contribution[];
   turn: string | undefined;
   rootTurnId?: string;
+  sessionId?: string;
   usage: TokenValues | undefined;
   conflict?: boolean;
 }
@@ -52,12 +48,14 @@ interface Thread {
   previous?: Reading;
   inherited: boolean;
   model?: string;
+  rootThreadId?: string;
   responses: Map<string, Response>;
   seen: Set<string>;
   hasResponses: boolean;
 }
-function discontinuity({ entry, facts }: EvidenceEvent) {
+function discontinuity({ entry, facts, boundary }: EvidenceEvent) {
   return (
+    !!boundary ||
     entry.warning ||
     entry.kind === "invalid" ||
     entry.projectionLimited ||
@@ -65,6 +63,7 @@ function discontinuity({ entry, facts }: EvidenceEvent) {
     isSessionMeta(facts.type) ||
     isModelBoundary(facts.type) ||
     [
+      "turn_context",
       "compacted",
       "context_compacted",
       "thread_rolled_back",
@@ -72,21 +71,27 @@ function discontinuity({ entry, facts }: EvidenceEvent) {
     ].includes(facts.type)
   );
 }
+interface ThreadEvents {
+  revisions: Set<EvidenceEvent["locator"]["revision"]>;
+  points: Point[];
+}
 function threadEvents(model: AggregatedSessionTrajectory) {
-  const threads = new Map<string, Point[]>();
-  for (const row of model.rows.values()) {
-    for (const event of row.activity?.events ?? []) {
+  const threads = new Map<string, ThreadEvents>();
+  // evidence 包括根轮次的边界。每个逻辑活动只访问一次，版本校验覆盖所有 JSONL 证据。
+  for (const [id, row] of model.evidence) {
+    const events = row.activity?.events ?? row.turn.boundaries;
+    if (events[0].id !== id) continue;
+    const threadId = row.agent.threadId;
+    let group = threads.get(threadId);
+    if (!group) {
+      group = { revisions: new Set(), points: [] };
+      threads.set(threadId, group);
+    }
+    for (const event of events) {
       if (event.source !== "jsonl") continue;
-      if (
-        !event.facts.token &&
-        event.facts.type !== "turn_context" &&
-        !discontinuity(event)
-      )
-        continue;
-      const id = row.agent.threadId;
-      const points = threads.get(id) ?? [];
-      points.push({ row, event, position: event.locator.position });
-      threads.set(id, points);
+      group.revisions.add(event.locator.revision);
+      if (event.facts.token || discontinuity(event))
+        group.points.push({ row, event, position: event.locator.position });
     }
   }
   return threads;
@@ -105,9 +110,14 @@ function contextChanged(state: Thread, point: Point) {
   }
   return discontinuity(point.event);
 }
-function snapshot(point: Reading): TokenSnapshot | undefined {
+function snapshot(
+  point: Reading,
+  rootThreadId?: string,
+): TokenSnapshot | undefined {
   const { token, row, event } = point;
   if (!token.cumulative) return;
+  if (rootThreadId && token.sessionId && token.sessionId !== rootThreadId)
+    return;
   if (event.facts.type === "token_usage_record" && !event.facts.threadId)
     return;
   return {
@@ -123,44 +133,44 @@ function sameResponse(earlier: Response, point: Reading) {
   const { turnId, rootTurnId } = point.event.facts;
   // 第一条可能没有根轮次。记住首个明确的值，后续缺省不覆盖它。
   earlier.rootTurnId ??= rootTurnId;
+  earlier.sessionId ??= point.token.sessionId;
   return (
     earlier.turn === turnId &&
+    (!point.token.sessionId || earlier.sessionId === point.token.sessionId) &&
     (!rootTurnId || earlier.rootTurnId === rootTurnId) &&
     fields.every((key) => earlier.usage?.[key] === point.token.usage?.[key])
   );
 }
 function response(state: Thread, point: Reading, item: Contribution) {
-  const { responseId, usage } = point.token;
+  const { responseId, usage, sessionId } = point.token;
   const { turnId, rootTurnId } = point.event.facts;
   if (!responseId || !point.event.facts.threadId) {
     item.warning = "缺少明确的响应或线程 ID，未累计。";
     return;
   }
-  const earlier = state.responses.get(responseId);
-  if (!earlier) {
-    state.responses.set(responseId, {
-      items: [item],
-      turn: turnId,
-      rootTurnId,
-      usage,
-    });
-    if (usage) item.sample = usage;
-    else item.warning = "响应 Token 字段缺失、非法或相互矛盾。";
-    return;
-  }
-  if (!earlier.conflict && sameResponse(earlier, point)) {
-    item.duplicate = true;
-    earlier.items.push(item);
-    return;
-  }
-  rejectResponse(earlier, item);
+  const earlier: Response = state.responses.get(responseId) ?? {
+    items: [],
+    turn: turnId,
+    rootTurnId,
+    sessionId: state.rootThreadId ?? sessionId,
+    usage,
+  };
+  state.responses.set(responseId, earlier);
+  if (earlier.conflict || !sameResponse(earlier, point))
+    return rejectResponse(earlier, item);
+  if (earlier.items.length) item.duplicate = true;
+  else if (usage) item.sample = usage;
+  else item.warning = "响应 Token 字段缺失、非法或相互矛盾。";
+  earlier.items.push(item);
 }
 function rejectResponse(earlier: Response, item: Contribution) {
-  item.warning = "相同响应 ID 的轮次、根轮次或用量冲突，未累计。";
+  item.warning = "响应的会话、轮次、根轮次或用量冲突，未累计。";
+  item.snapshot = undefined;
   if (earlier.conflict) return;
   earlier.conflict = true;
   for (const previous of earlier.items) {
     previous.sample = undefined;
+    previous.snapshot = undefined;
     previous.duplicate = false;
     previous.warning = item.warning;
   }
@@ -174,20 +184,6 @@ function sameScope(a: Reading, b: Reading) {
     a.row.delegationId === b.row.delegationId &&
     a.token.window === b.token.window
   );
-}
-function verified(
-  previous: TokenValues,
-  current: TokenValues,
-  last: TokenValues,
-) {
-  if (!last.total || last.input == null || last.output == null) return false;
-  return fields.every((key) => {
-    const a = previous[key],
-      b = current[key],
-      delta = last[key];
-    if (a == null && b == null && delta == null) return true;
-    return a != null && b != null && delta != null && b - a === delta;
-  });
 }
 function counter(state: Thread, point: Reading, item: Contribution) {
   const { cumulative } = point.token;
@@ -220,7 +216,7 @@ function delta(
   if (
     !cumulative ||
     !last ||
-    !verified(previous.token.cumulative, cumulative, last)
+    !verifiedDelta(previous.token.cumulative, cumulative, last)
   ) {
     item.warning = "计数重置或差值与最近用量不符，仅展示快照。";
     return;
@@ -239,15 +235,23 @@ function observe(state: Thread, point: Reading): Contribution {
     state.previous = undefined;
     return { position, warning: "线程标识冲突或复制的 Token 记录，未累计。" };
   }
-  const item: Contribution = { position, snapshot: snapshot(point) };
+  const item: Contribution = {
+    position,
+    snapshot: snapshot(point, state.rootThreadId),
+  };
   if (event.facts.type === "token_usage_record") response(state, point, item);
   else counter(state, point, item);
   return item;
 }
-function indexThread(points: Point[], index: Map<string, Contribution>) {
-  const revisions = new Set(points.map((p) => p.event.locator.revision));
+function indexThread(
+  { points, revisions }: ThreadEvents,
+  index: Map<string, Contribution>,
+  rootThreadId?: string,
+) {
+  if (!points.length) return;
   const { agent } = points[0].row;
   const state: Thread = {
+    rootThreadId,
     inherited:
       agent.depth > 0 || agent.guardian || !!agent.identity?.parentThreadId,
     responses: new Map(),
@@ -280,6 +284,14 @@ export function buildTokenIndex(
   model: AggregatedSessionTrajectory,
 ): TokenIndex {
   const index = new Map<string, Contribution>();
-  for (const points of threadEvents(model).values()) indexThread(points, index);
+  const graph = model.graph;
+  // rootThreadId 是当前聚合入口。只有入口确认为会话根时，它才对应 session_id。
+  const entry = graph.agents.get(graph.rootThreadId);
+  const root =
+    graph.rootSessionId && graph.rootSessionId === entry?.sessionId
+      ? graph.rootThreadId
+      : undefined;
+  for (const group of threadEvents(model).values())
+    indexThread(group, index, root);
   return index;
 }

@@ -243,6 +243,14 @@ test("跨线程同 ID，Guardian 计入峰值，同线程委派和轮次取并�
     [ms(1), ms(7)],
   );
   assert.equal(lanes[1].marks.filter((m) => m.item.target).length, 1);
+  const issuer = selectAgent(whole, "root");
+  const [rootLane] = buildLanes(issuer.agents, issuer.items);
+  const outgoing = rootLane.marks.filter((m) => m.item.target);
+  assert.deepEqual(
+    outgoing.map((m) => m.link?.[0]),
+    ["→", "←"],
+  );
+  assert.ok(outgoing.every((m) => !m.span));
 });
 test("连续派发不能用下一次派发构造完成；未记录时间、身份歧义和时间反转不估算", () => {
   const model = assemble([
@@ -485,6 +493,38 @@ test("等待返回早于执行结束时不提供精确等待时间，模型切�
   assert.equal(stats.waits.threads, null);
   assert.equal(stats.refs.waits[0].model, undefined);
   assert.equal(stats.refs.waits[0].effort, undefined);
+});
+test("请求晚于执行阶段或等待身份与命令证据矛盾时不推算等待", () => {
+  const request = (call_id, time) => ({
+    ...event(
+      "function_call",
+      { name: "wait_agent", call_id, arguments: "{}" },
+      time,
+    ),
+    type: "response_item",
+  });
+  const item = { type: "CollabAgentToolCall", id: "backward", tool: "wait" };
+  const result = assemble([
+    [
+      root,
+      [
+        start("t", null, 0),
+        request("backward", 5),
+        event("item_started", { item }, 2),
+        event("item_completed", { item }, 3),
+        request("shared", 6),
+        tool("begin", 7),
+        tool("end", 8),
+        complete("t", 10),
+      ],
+    ],
+  ]);
+  const stats = metrics(scope(result));
+  assert.equal(stats.refs.tools[0].conflict, true);
+  assert.equal(stats.waits.threads, null);
+  assert.equal(stats.toolTime.sum, null);
+  assert.equal(stats.refs.tools.length, 1);
+  assert.ok(stats.conflicts > 1);
 });
 test("百线程密集事件按窗口聚合，缩放后可逐个定位", (t) => {
   const agents = Array.from({ length: 100 }, (_, i) =>

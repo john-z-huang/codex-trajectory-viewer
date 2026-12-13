@@ -73,11 +73,22 @@ export function useAnalysis(snapshot: AggregateSnapshot, filters: Filters) {
       tokens: analysis.tokens,
     };
     const scope = filters.agent ? selectAgent(base, filters.agent) : base;
+    // 来源筛选控制时间线和计次。泳道还需要其他线程记录的委派与回报。
+    const ids = new Set(scope.items.map((s) => s.row.id));
+    const laneItems = filters.agent
+      ? items.filter(
+          (item) =>
+            ids.has(item.row.id) ||
+            (item.target ?? item.replyTo)?.threadId === filters.agent,
+        )
+      : items;
     return {
       ...analysis,
       scope,
+      ids,
+      laneItems,
+      laneIds: filters.agent ? new Set(laneItems.map((s) => s.row.id)) : ids,
       totals: metrics(scope),
-      ids: new Set(scope.items.map((s) => s.row.id)),
     };
   }, [analysis, filters]);
 }
