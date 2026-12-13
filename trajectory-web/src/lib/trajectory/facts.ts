@@ -2,6 +2,7 @@ import { property, isRecord } from "../json-fields.ts";
 import { stringify } from "../sqlite-history/fields.ts";
 import { projectSubAgentActivity } from "../sqlite-history/subagent-activity.ts";
 import type { Facts } from "./types.ts";
+import { tokenFields } from "./token-fields.ts";
 
 export function identifier(value: unknown): string | undefined {
   return typeof value === "string" && value.trim() ? value : undefined;
@@ -159,6 +160,7 @@ function detailFacts(type: string, payload: unknown, outer: unknown): Facts {
         identifier(property(item, "call_id")),
       ),
     ...fields(value),
+    ...tokenFields(type, payload),
     ...timing(payload, value),
     ...activityIds(payload, value, run),
     body: item ? itemBody(item) : undefined,

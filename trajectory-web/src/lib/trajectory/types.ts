@@ -1,4 +1,5 @@
 import type { SqliteSourceDto } from "../../types/api.ts";
+import type { TokenObservation } from "./token-fields.ts";
 import type {
   TimelineDisplayFields,
   ContentPart,
@@ -27,6 +28,10 @@ export type Phase =
 export type Boundary = "start" | "end" | "interrupt" | "summary";
 export interface Facts {
   type: string;
+  model?: string;
+  reasoningEffort?: string;
+  token?: TokenObservation;
+  inheritedContext?: boolean;
   itemType?: string;
   threadId?: string;
   turnId?: string;
@@ -79,6 +84,7 @@ export interface EvidenceEvent {
   boundary?: Boundary;
   relations: EvidenceRelation[];
   activityKey?: string;
+  ambiguousIdentity?: boolean;
 }
 export interface Lifecycle {
   startedAt: string | null;

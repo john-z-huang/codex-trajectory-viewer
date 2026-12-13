@@ -118,6 +118,24 @@ test("百个子线程只在进入聚合时读取，取消后可继续，限制�
   assert.match(status(), /101 \/ 101 个代理已读完 · 101 个活动/);
   const count = panel.querySelectorAll(".aggregate-card").length;
   assert.ok(count > 0 && count <= 60);
+  const before = performance.now();
+  await click(panel.querySelectorAll(".analysis-tabs button")[1]);
+  const mounted = panel.querySelectorAll(".lane-row[data-thread]");
+  assert.ok(mounted.length > 0 && mounted.length <= 24);
+  assert.equal(mounted[0].dataset.thread, "root");
+  t.diagnostic(
+    JSON.stringify({
+      loaded: 101,
+      mounted: mounted.length,
+      maxRequests: max,
+      switchMs: performance.now() - before,
+    }),
+  );
+  await click(mounted[0].querySelector("button"));
+  assert.ok(panel.querySelector(".agent-swimlane .metric-pages"));
+  await click(panel.querySelector(".metric-pages button"));
+  assert.ok(panel.querySelector(".lane-selection"));
+  await click(panel.querySelector(".analysis-tabs button"));
   await click(tabs[0]);
   await click(tabs[3]);
   assert.equal(calls.length, 101);
@@ -191,6 +209,10 @@ test("JSONL 版本过期保留首屏，SQLite 单独继续读完，刷新后重�
   const content = () => panel.querySelector(".session-aggregate").textContent;
   assert.match(content(), /轮次 3 \/ 3/);
   assert.match(content(), /来源数据已变化/);
+  assert.match(
+    panel.querySelector(".aggregate-metrics summary").textContent,
+    /部分统计/,
+  );
   assert.match(content(), /v1-worker/);
   revision = "v2";
   await render(props([worker]));

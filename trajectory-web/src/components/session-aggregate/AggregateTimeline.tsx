@@ -1,5 +1,9 @@
 import { useCallback, useLayoutEffect, useRef, useMemo, useState } from "react";
 import { useVirtualWindow } from "../../hooks/useVirtualWindow.ts";
+import type { AggregateSnapshot } from "./store.ts";
+import { useAnalysis, instant } from "./analysis.ts";
+import { AggregateSummary } from "./AggregateSummary.tsx";
+import { AgentSwimlane } from "./AgentSwimlane.tsx";
 import {
   initialFilters,
   kinds,
@@ -13,7 +17,10 @@ import {
   GroupCard,
   type CardActions,
 } from "./AggregateCard.tsx";
-type Props = Pick<CardActions, "active" | "model" | "onOpenSession" | "tabId">;
+type Props = Pick<
+  CardActions,
+  "active" | "model" | "onOpenSession" | "tabId"
+> & { snapshot: AggregateSnapshot };
 
 interface ControlProps {
   model: Props["model"];
@@ -86,15 +93,8 @@ function Controls({ model, filters, change }: ControlProps) {
     </div>
   );
 }
-function useReading(props: Props) {
-  const [filters, setFilters] = useState(initialFilters);
+function useCollapsedGroups() {
   const [collapsed, setCollapsed] = useState(new Set<string>());
-  const [selected, setSelected] = useState("");
-  const target = useRef<string | null>(null);
-  const items = useMemo(
-    () => filtered(props.model.groups, filters, collapsed),
-    [props.model, filters, collapsed],
-  );
   const toggle = (id: string) =>
     setCollapsed((old) => {
       const next = new Set(old);
@@ -102,23 +102,52 @@ function useReading(props: Props) {
       else next.add(id);
       return next;
     });
+  return { collapsed, toggle };
+}
+function useReading(props: Props) {
+  const [filters, setFilters] = useState(initialFilters);
+  const [lanes, setLanes] = useState(false);
+  const analysis = useAnalysis(props.snapshot, filters);
+  const { collapsed, toggle } = useCollapsedGroups();
+  const [selected, setSelected] = useState("");
+  const [target, setTarget] = useState<{ id: string } | null>(null);
+  const items = useMemo(
+    () => filtered(props.model.groups, analysis.ids, collapsed),
+    [props.model, analysis.ids, collapsed],
+  );
   const actions: CardActions = {
     ...props,
     selected,
     select: (id) => setSelected((old) => (old === id ? "" : id)),
     jump: (id) => {
-      target.current = id;
+      setTarget({ id });
+      setLanes(false);
       setSelected(id);
       if (!items.some((item) => item.id === id)) {
-        const group = props.model.groups.find((g) =>
-          g.rows.some((r) => r.id === id),
-        );
-        if (group && collapsed.has(group.id)) toggle(group.id);
-        setFilters(initialFilters);
+        const group = analysis.byId.get(id)?.groupId;
+        if (group && collapsed.has(group)) toggle(group);
+        if (!analysis.ids.has(id))
+          setFilters(
+            analysis.laneIds.has(id)
+              ? { ...filters, agent: "" }
+              : initialFilters,
+          );
       }
     },
   };
-  return { target, filters, setFilters, collapsed, toggle, items, actions };
+  return {
+    target,
+    setTarget,
+    filters,
+    setFilters,
+    collapsed,
+    toggle,
+    items,
+    actions,
+    analysis,
+    lanes,
+    setLanes,
+  };
 }
 type Reading = ReturnType<typeof useReading>;
 function Row({ item, state }: { item: Item; state: Reading }) {
@@ -149,70 +178,102 @@ function useRows(state: Reading) {
     maxItems: 60,
   });
   useLayoutEffect(() => {
-    if (!state.target.current || !state.actions.active) return;
-    const index = itemKeys.indexOf(state.target.current);
+    if (!state.target || !state.actions.active) return;
+    const index = itemKeys.indexOf(state.target.id);
     if (index < 0) return;
     // 等待筛选前的测量锚点恢复完毕，再滚到新列表的目标位置。
     let frame = requestAnimationFrame(() => {
       view.scrollToIndex(index);
       frame = requestAnimationFrame(() => {
         const button = panel.current?.querySelector<HTMLButtonElement>(
-          '[data-virtual-index="' + index + '"] .aggregate-open',
+          '[data-virtual-index="' +
+            index +
+            '"] :is(.aggregate-open, .aggregate-group > button)',
         );
-        state.target.current = null;
+        state.setTarget(null);
         button?.focus({ preventScroll: true });
         button?.scrollIntoView({ block: "center" });
       });
     });
     return () => cancelAnimationFrame(frame);
-  }, [
-    itemKeys,
-    state.actions.selected,
-    state.actions.active,
-    view.scrollToIndex,
-  ]);
+  }, [itemKeys, state.target, state.actions.active, view.scrollToIndex]);
   return { panel, view };
+}
+function TimelineList({ state }: { state: Reading }) {
+  const { panel, view } = useRows(state);
+  const { start, end, offsetTop, offsetBottom } = view.range;
+  useLayoutEffect(() => {
+    if (!state.target) view.scrollToTop();
+  }, [state.filters, view.scrollToTop]);
+  return (
+    <div
+      ref={panel}
+      className="aggregate-viewport"
+      tabIndex={0}
+      aria-label="跨代理时间线"
+      role="region"
+    >
+      <section ref={view.listRef} role="list">
+        <div aria-hidden="true" style={{ height: offsetTop }} />
+        {state.items.slice(start, end).map((item, i) => (
+          <div
+            role="listitem"
+            data-virtual-index={start + i}
+            data-virtual-key={item.id}
+            ref={(node) => view.registerItem(item.id, node)}
+            key={item.id}
+          >
+            <Row item={item} state={state} />
+          </div>
+        ))}
+        <div aria-hidden="true" style={{ height: offsetBottom }} />
+      </section>
+      {!state.items.length && <p>当前已读取的记录中没有符合筛选条件的活动。</p>}
+    </div>
+  );
+}
+function ViewControls({ state }: { state: Reading }) {
+  const { filters, setFilters, lanes, setLanes, actions, analysis } = state;
+  const id = actions.selected;
+  const timeline = () =>
+    id && analysis.laneIds.has(id) ? actions.jump(id) : setLanes(false);
+  return (
+    <div className="analysis-tabs" role="group" aria-label="轨迹视图">
+      <button type="button" aria-pressed={!lanes} onClick={timeline}>
+        全局时间线
+      </button>
+      <button type="button" aria-pressed={lanes} onClick={() => setLanes(true)}>
+        并行泳道
+      </button>
+      {filters.range && (
+        <button
+          type="button"
+          onClick={() => setFilters({ ...filters, range: undefined })}
+        >
+          {instant(filters.range.start)} 至 {instant(filters.range.end)} ·
+          清除时间选区 ×
+        </button>
+      )}
+    </div>
+  );
 }
 export function AggregateTimeline(props: Props) {
   const state = useReading(props);
-  const { panel, view } = useRows(state);
-  const { start, end, offsetTop, offsetBottom } = view.range;
+  const { analysis, actions, filters, setFilters } = state;
   return (
     <>
-      <Controls
-        model={props.model}
-        filters={state.filters}
-        change={(filters) => {
-          view.scrollToTop();
-          state.setFilters(filters);
-        }}
-      />
-      <div
-        ref={panel}
-        className="aggregate-viewport"
-        tabIndex={0}
-        aria-label="跨代理时间线"
-        role="region"
-      >
-        <section ref={view.listRef} role="list">
-          <div aria-hidden="true" style={{ height: offsetTop }} />
-          {state.items.slice(start, end).map((item, i) => (
-            <div
-              role="listitem"
-              data-virtual-index={start + i}
-              data-virtual-key={item.id}
-              ref={(node) => view.registerItem(item.id, node)}
-              key={item.id}
-            >
-              <Row item={item} state={state} />
-            </div>
-          ))}
-          <div aria-hidden="true" style={{ height: offsetBottom }} />
-        </section>
-        {!state.items.length && (
-          <p>当前已读取的记录中没有符合筛选条件的活动。</p>
-        )}
-      </div>
+      <Controls model={props.model} filters={filters} change={setFilters} />
+      <AggregateSummary analysis={analysis} actions={actions} />
+      <ViewControls state={state} />
+      {state.lanes ? (
+        <AgentSwimlane
+          analysis={analysis}
+          actions={actions}
+          selectRange={(range) => setFilters({ ...filters, range })}
+        />
+      ) : (
+        <TimelineList state={state} />
+      )}
     </>
   );
 }

@@ -9,6 +9,7 @@ import { matchingTurns, withinWindow } from "../delegations.ts";
 import type { Agent } from "./agent-graph.ts";
 
 export interface Placement {
+  crossesRoots?: boolean;
   rootId?: string;
   delegationId?: string;
   parentId?: string;
@@ -204,6 +205,8 @@ export function placement(base: Lineage, event?: EvidenceEvent): Placement {
   if (base.anchors.some((a) => a.run.scope.split) && event)
     return { warning: "无法确认本次交互的时间范围" };
   return {
+    crossesRoots:
+      !event && new Set(base.anchors.map((a) => a.row.rootId)).size > 1,
     rootId: base.rootId,
     parentId: base.parentId,
     warning: placementWarning(base.anchors.length, matches.length),

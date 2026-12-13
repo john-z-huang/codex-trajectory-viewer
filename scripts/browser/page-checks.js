@@ -26,6 +26,7 @@ export function checksFor(target) {
     "session task tree and nested subagents",
     "tree nodes with JSONL and SQLite evidence",
     "aggregated turns, filters, evidence and single-session navigation",
+    "parallel lanes, shared selection, range, zoom, pan and metric groups",
     "API HTTP 200",
     "browser log persisted",
     "console",

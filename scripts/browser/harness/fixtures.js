@@ -166,11 +166,11 @@ async function createStateDatabase(sqliteHome, sessions) {
 async function createHistoryDatabase(sqliteHome, session) {
   await createDatabase(
     path.join(sqliteHome, "thread_history_1.sqlite"),
-    "CREATE TABLE thread_turns (thread_id TEXT, turn_id TEXT, rollout_ordinal INTEGER, summary TEXT, first_user_item_id TEXT, final_agent_item_id TEXT);" +
+    "CREATE TABLE thread_turns (thread_id TEXT, turn_id TEXT, rollout_ordinal INTEGER, summary TEXT, first_user_item_id TEXT, final_agent_item_id TEXT, started_at TEXT, completed_at TEXT);" +
       "CREATE TABLE thread_items (thread_id TEXT, turn_id TEXT, rollout_ordinal INTEGER, item_type TEXT, item_json TEXT, content TEXT, item_id TEXT);",
     [
       {
-        sql: "INSERT INTO thread_turns (thread_id, turn_id, rollout_ordinal, summary, first_user_item_id, final_agent_item_id) VALUES (?, ?, ?, ?, 'user-1', 'agent-1')",
+        sql: "INSERT INTO thread_turns (thread_id, turn_id, rollout_ordinal, summary, first_user_item_id, final_agent_item_id, started_at, completed_at) VALUES (?, ?, ?, ?, 'user-1', 'agent-1','2026-11-02T10:55:00.000Z','2026-11-02T10:55:52.000Z')",
         values: [
           session.id,
           "synthetic-turn-1",

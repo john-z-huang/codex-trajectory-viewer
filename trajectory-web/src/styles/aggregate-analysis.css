@@ -1,0 +1,250 @@
+.aggregate-metrics {
+  border: 1px solid #dce3ef;
+  border-radius: 9px;
+  padding: 10px 14px;
+  background: #f7f9fd;
+}
+.analysis-numbers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(85px, 1fr));
+  gap: 8px;
+  margin: 0 0 8px;
+}
+.analysis-numbers dt {
+  color: #5b6c87;
+  font-size: 11px;
+}
+.analysis-numbers dd {
+  font-weight: 650;
+  color: #223867;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  margin: 0;
+}
+.metric-details {
+  max-height: 46vh;
+  overflow: auto;
+  border-top: 1px solid #dce3ef;
+  padding: 10px 0;
+}
+.metric-details p {
+  margin: 5px 0;
+}
+.metric-details select {
+  max-width: min(100%, 280px);
+  text-overflow: ellipsis;
+  margin-bottom: 6px;
+}
+.metric-evidence {
+  margin: 8px 0;
+}
+.metric-pages {
+  list-style: none;
+  margin: 6px 0;
+  padding: 0;
+}
+.metric-pages li {
+  padding: 4px;
+  border-bottom: 1px solid #e4e8f0;
+  font-size: 11px;
+}
+.analysis-tabs,
+.lane-controls,
+.lane-exact form,
+.lane-legend {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 10px 0;
+}
+.analysis-tabs button[aria-pressed="true"] {
+  background: #355282;
+  color: white;
+  border-color: #355282;
+}
+.lane-controls button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.lane-controls input[type="range"] {
+  accent-color: #4268a1;
+  flex: 1;
+  min-width: 68px;
+  max-width: 320px;
+}
+.lane-exact input {
+  width: 110px;
+  border: 1px solid #ccd7e7;
+  border-radius: 5px;
+  padding: 4px;
+}
+.lane-bounds,
+.lane-ruler {
+  font-variant-numeric: tabular-nums;
+  color: #53647f;
+  font-size: 11px;
+}
+.agent-swimlane {
+  --label: clamp(100px, 23%, 218px);
+  --turn: #3f5d9c;
+  --run: #17715d;
+  --tool: #73509b;
+  --wait: #985616;
+}
+.lane-legend {
+  color: #596982;
+  font-size: 11px;
+}
+.lane-legend span:before {
+  content: "";
+  display: inline-block;
+  width: 10px;
+  height: 8px;
+  border-radius: 2px;
+  margin-right: 4px;
+  background: var(--turn);
+}
+.lane-legend span:nth-child(2):before {
+  background: var(--run);
+}
+.lane-legend span:nth-child(3):before {
+  background: var(--tool);
+}
+.lane-legend span:nth-child(4):before {
+  background: var(--wait);
+}
+.lane-viewport {
+  overflow: auto;
+  max-height: clamp(270px, 45vh, 640px);
+  border: 1px solid #dbe3ef;
+  overflow-anchor: none;
+}
+.lane-row {
+  display: grid;
+  grid-template-columns: var(--label) minmax(0, 1fr);
+  border-bottom: 1px solid #dfe5ef;
+  background: white;
+}
+.lane-ruler {
+  background: #eff3fa;
+  border-radius: 7px 7px 0 0;
+}
+.lane-ruler > * {
+  padding: 5px 8px;
+}
+.lane-ruler div {
+  display: flex;
+  justify-content: space-between;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.lane-name {
+  padding: 10px 6px;
+  background: #f7f9fc;
+  border-right: 1px solid #dbe3ef;
+}
+.lane-name strong,
+.lane-name small {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lane-name small {
+  color: #566580;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.lane-name button {
+  padding: 2px 4px;
+  margin-top: 4px;
+}
+.lane-track {
+  height: 109px;
+  position: relative;
+  margin: 0 9px;
+  background: linear-gradient(90deg, #e7eaf1 1px, transparent 1px) left / 25%
+    100%;
+}
+.lane-track > span {
+  display: block;
+  padding: 12px;
+  color: #6e7482;
+}
+.lane-track .lane-mark {
+  position: absolute;
+  min-width: 14px;
+  max-width: 100%;
+  height: 18px;
+  line-height: 16px;
+  padding: 0 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 11px;
+  border: 0;
+  border-radius: 4px;
+  color: white;
+  background: #5c6e87;
+  transform: translateX(-50%);
+}
+.lane-track .span {
+  container-type: inline-size;
+  transform: none;
+  min-width: 3px;
+  padding: 0;
+  text-align: left;
+}
+@container (width < 56px) {
+  .lane-track .span > span {
+    display: none;
+  }
+}
+.lane-track [data-kind="turn"] {
+  background: var(--turn);
+}
+.lane-track [data-kind="delegation"] {
+  background: var(--run);
+}
+.lane-track :is([data-kind="tool"], [data-kind="hook"], [data-kind="file"]) {
+  background: var(--tool);
+}
+.lane-track [data-kind="wait"] {
+  background: var(--wait);
+}
+.lane-track :is([data-status="失败"], [data-status="已中断"]) {
+  background: #a33444;
+}
+.lane-track .cluster {
+  background: #31415e;
+  border-radius: 9px;
+  min-width: 18px;
+}
+.lane-track .lane-mark:is(:hover, :focus-visible, [aria-pressed="true"]) {
+  background: #152f52;
+  outline: 2px solid #2c84db;
+  outline-offset: 1px;
+  z-index: 1;
+}
+.lane-selection {
+  margin: 10px 0;
+  border: 1px solid #d8e1ee;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.lane-selection > div:first-child {
+  background: #f4f7fc;
+  padding: 7px;
+}
+@media (max-width: 800px) {
+  .lane-ruler span:nth-child(2) {
+    display: none;
+  }
+  .analysis-numbers {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .aggregate-filters {
+    grid-template-columns: 1fr 1fr;
+  }
+}

@@ -1,4 +1,9 @@
-import type { LogicalTurn, LogicalActivity, Trajectory } from "../index.ts";
+import type {
+  LogicalTurn,
+  LogicalActivity,
+  Trajectory,
+  Delegation,
+} from "../index.ts";
 import type { Agent, AgentGraph } from "./agent-graph.ts";
 import {
   anchorsFor,
@@ -112,6 +117,32 @@ function firstExecutions(rows: Map<string, AggregateRow>) {
   }
   return executions;
 }
+function runIndex(context: Context) {
+  const runs = new Map<string, Delegation>();
+  for (const model of context.models.values()) {
+    for (const run of model.delegations) {
+      const first = run.events[0];
+      const row = context.refs.evidence.get(first.id);
+      if (row) runs.set(row.id, run);
+    }
+  }
+  return runs;
+}
+function commands(refs: RelationIndex) {
+  const byCall = new Map<string, AggregateRow[]>();
+  for (const [id, row] of refs.evidence) {
+    const first = row.activity?.events[0];
+    if (first?.id !== id || !first.facts.delegation || first.ambiguousIdentity)
+      continue;
+    const cause = first.relations.find((r) => r.kind === "cause");
+    const source = cause && refs.evidence.get(cause.targetId);
+    if (!source) continue;
+    const list = byCall.get(source.id) ?? [];
+    list.push(row);
+    byCall.set(source.id, list);
+  }
+  return byCall;
+}
 export function aggregateTrajectory(
   graph: AgentGraph,
   models: ReadonlyMap<string, Trajectory>,
@@ -144,6 +175,8 @@ export function aggregateTrajectory(
     rows,
     evidence: context.refs.evidence,
     executions: firstExecutions(rows),
+    runs: runIndex(context),
+    commands: commands(context.refs),
     activityCount,
     warnings: [...context.warnings],
   };
