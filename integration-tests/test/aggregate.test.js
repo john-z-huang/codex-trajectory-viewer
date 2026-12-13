@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { createAppServer } from "../../trajectory-server/server-dist/index.js";
@@ -79,6 +79,15 @@ test("缺 rollout 时仅允许已发现祖先的明确关联授权，按两张�
     .map((e) => JSON.stringify(e))
     .join("\n");
   await writeFile(file, raw);
+  const archived = join(home, "archived_sessions");
+  await mkdir(archived);
+  await writeFile(
+    join(archived, "archived.jsonl"),
+    JSON.stringify({
+      type: "session_meta",
+      payload: { id: "archived", parent_thread_id: "child" },
+    }),
+  );
   await writeFile(
     join(directory, "other.jsonl"),
     JSON.stringify({ type: "session_meta", payload: { id: "other" } }),
@@ -167,7 +176,10 @@ test("缺 rollout 时仅允许已发现祖先的明确关联授权，按两张�
   assert.equal(status("guard").agent.guardian, true);
   assert.equal(status("guard").agent.archived, true);
   assert.equal(status("from-state").agent.identity.role, "worker");
+  assert.equal(status("archived")?.agent.parentThreadId, "child");
+  assert.equal(status("archived").agent.archived, true);
   assert.deepEqual([...model.graph.agents.keys()].sort(), [
+    "archived",
     "bad",
     "child",
     "from-state",
@@ -183,7 +195,7 @@ test("缺 rollout 时仅允许已发现祖先的明确关联授权，按两张�
       .tables.map((t) => t.rows.length),
     [51, 51],
   );
-  assert.equal(requests.length, 6);
+  assert.equal(requests.length, 7);
   assert.equal(
     requests
       .find((r) => r.searchParams.has("historyPage"))

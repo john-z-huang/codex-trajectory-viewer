@@ -22,14 +22,12 @@ function sessionIdentityMetadata(
   metadata: JsonRecord | null,
 ): Pick<Session, "_agent" | "_guardian" | "parentThreadId"> {
   const guardian = isGuardianSession(metadata);
-  const parentThreadId = guardian
-    ? stringValue(metadata?.parent_thread_id)
-    : undefined;
+  const parentThreadId = stringValue(metadata?.parent_thread_id);
   return {
     _agent: subagentMetadataFromSession(metadata),
     _guardian: guardian,
-    // Guardian 的父级关系独立于普通子代理身份保留。
-    ...(parentThreadId ? { parentThreadId } : {}),
+    // 显式父线程关系不依赖角色、昵称或 Guardian 身份。
+    ...(parentThreadId?.trim() ? { parentThreadId } : {}),
   };
 }
 

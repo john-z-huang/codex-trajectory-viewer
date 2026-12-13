@@ -128,6 +128,7 @@ test("没有时间的子轮次标题不遮蔽活动时间，冲突的完成 ID �
       [
         start("child", "a"),
         message("early", 2),
+        event("task_complete", { turn_id: "child" }, 8),
         start("contradiction", "b", 4),
         message("unsafe", 5),
       ],
@@ -272,4 +273,113 @@ test("冲突或缺失的轮次归属不以时间猜测，完成 ID 能独立确�
   );
   assert.ok(rows[0].delegationId);
   assert.match(rows[2].warning, /冲突/);
+});
+
+test("元数据和其他父线程活动相互矛盾时停止关联整个冲突分支", () => {
+  const graph = buildAgentGraph(
+    sessionIndex(root, [root, worker, nested, guardian]),
+    new Map([["guardian", { activities: new Map([["worker", null]]) }]]),
+  );
+  assert.deepEqual([...graph.agents.keys()], ["root", "guardian"]);
+  assert.match(graph.warnings.join(), /worker.*冲突/);
+});
+
+test("连续三轮指挥同一子轮次，按命令边界定位中间轮次并保留全部证据", () => {
+  const result = assemble([
+    [
+      root,
+      [
+        start("first"),
+        delegate("started", "one", 1),
+        start("second"),
+        delegate("interacted", "two", 3),
+        start("third"),
+        delegate("interacted", "three", 5),
+        delegate("completed", "subagent-completed-job", 7),
+      ],
+    ],
+    [
+      worker,
+      [
+        start("job", "first", 1),
+        message("a", 2),
+        message("b", 3),
+        message("c", 5),
+        message("late", 8),
+      ],
+    ],
+  ]);
+  const messages = [...result.rows.values()].filter(
+    (r) => r.activity?.kind === "assistant",
+  );
+  assert.deepEqual(
+    messages.map((r) => [
+      r.activity.display.text,
+      result.rows.get(r.delegationId)?.turn.turnId,
+      result.groups.find((g) => g.id === r.rootId)?.root?.turnId,
+    ]),
+    [
+      ["a", "first", "first"],
+      ["b", "second", "second"],
+      ["c", "third", "third"],
+      ["late", undefined, undefined],
+    ],
+  );
+});
+
+test("追加命令缺失时间时不把未知范围内的消息全部归到首轮", () => {
+  const result = assemble([
+    [
+      root,
+      [
+        start("first"),
+        delegate("started", "one", 1),
+        start("second"),
+        delegate("interacted", "two"),
+        delegate("completed", "subagent-completed-job", 7),
+      ],
+    ],
+    [worker, [start("job", "first", 1), message("ambiguous", 4)]],
+  ]);
+  const record = [...result.rows.values()].find(
+    (r) => r.activity?.display.text === "ambiguous",
+  );
+  assert.equal(record.delegationId, undefined);
+  assert.equal(record.rootId, undefined);
+  assert.match(record.warning, /时间范围/);
+});
+
+test("同一父轮次的两次独立委派只关联范围内的活动，间隔记录保留已知父轮次", () => {
+  const result = assemble([
+    [
+      root,
+      [
+        start("a"),
+        delegate("started", "one", 1),
+        delegate("interrupted", "stop", 3),
+        delegate("interacted", "two", 5),
+        delegate("completed", "subagent-completed-job", 8),
+      ],
+    ],
+    [
+      worker,
+      [
+        start("job", "a", 1),
+        message("a", 2),
+        message("gap", 4),
+        message("b", 6),
+      ],
+    ],
+  ]);
+  const messages = result.groups[0].rows.filter(
+    (r) => r.activity?.kind === "assistant",
+  );
+  assert.deepEqual(
+    messages.map(
+      (r) =>
+        result.rows.get(r.delegationId)?.activity.events[0].facts.delegation.id,
+    ),
+    ["one", undefined, "two"],
+  );
+  assert.match(messages[1].warning, /范围/);
 });

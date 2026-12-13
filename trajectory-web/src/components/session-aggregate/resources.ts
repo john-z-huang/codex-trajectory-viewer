@@ -23,6 +23,7 @@ import {
 } from "../session-evidence/index.ts";
 import {
   enqueueSessionView,
+  SessionViewError,
   STALE_SESSION_RESPONSE,
 } from "../../lib/session-view-requests.ts";
 
@@ -141,6 +142,13 @@ export function windowResource(input: AggregateInput): Resource {
   });
 }
 
+class AgentIdentityError extends Error {}
+export function identityConflict(error: unknown) {
+  return (
+    error instanceof AgentIdentityError ||
+    (error instanceof SessionViewError && error.code === "agent_conflict")
+  );
+}
 async function openHistory(agent: Agent, batch: Batch) {
   const route = agent.history!;
   const task = enqueueSessionView(
@@ -151,7 +159,7 @@ async function openHistory(agent: Agent, batch: Batch) {
   const value = await awaitTask(task, batch.signal);
   if (value === STALE_SESSION_RESPONSE) return;
   if (value.threadId !== agent.threadId || !value.supplementRevision)
-    throw new Error("SQLite 子线程身份或版本不匹配");
+    throw new AgentIdentityError("SQLite 子线程身份或版本不匹配");
   const data = initialEvidenceData({
     ...value,
     id: route.sessionId,
@@ -167,7 +175,9 @@ function verifyState(agent: Agent, data: EvidenceData) {
     (rows?.length ?? 0) > 1 ||
     parents.some((parent) => parent && parent !== agent.parentThreadId)
   )
-    throw new Error("SQLite 线程身份或父线程冲突，已停止自动关联。");
+    throw new AgentIdentityError(
+      "SQLite 线程身份或父线程冲突，已停止自动关联。",
+    );
 }
 function verifyWindow(agent: Agent, value: SessionMetadataDto) {
   const parent = value.parentThreadId ?? value.agent?.parentThreadId;
@@ -177,7 +187,9 @@ function verifyWindow(agent: Agent, value: SessionMetadataDto) {
     value.agent?.conflict ||
     (parent && parent !== agent.parentThreadId)
   )
-    throw new Error("会话或父线程标识冲突，已停止自动关联。请刷新会话。");
+    throw new AgentIdentityError(
+      "会话或父线程标识冲突，已停止自动关联。请刷新会话。",
+    );
 }
 export async function readAgent(agent: Agent, batch: Batch) {
   if (!agent.sessionId) return openHistory(agent, batch);

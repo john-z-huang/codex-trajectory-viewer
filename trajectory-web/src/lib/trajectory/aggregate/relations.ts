@@ -51,6 +51,27 @@ function candidates(index: ReturnType<typeof turnIndex>, run: Delegation) {
   // 完成 ID 与父轮次矛盾时仍交给归属检查，不能静默退回到另一个父轮次。
   return childTurnId ? (turns ?? []) : matchingTurns(turns ?? [], run.scope);
 }
+// 同一子轮次可能横跨多条追加命令。仅当两端都确认是该轮次时，
+// 才补全中间没有独立轮次 ID 的命令，不能仅按时间选择子轮次。
+function linkInteractions(
+  runs: Delegation[],
+  index: ReturnType<typeof turnIndex>,
+) {
+  const turns = runs.map((run) => candidates(index, run)[0]);
+  let previous = -1;
+  for (const [i, run] of runs.entries()) {
+    const turn = turns[i];
+    if (!turn && index.byParent.has(run.scope.parentTurnId ?? ""))
+      previous = -1;
+    if (turn) {
+      if (previous >= 0 && turns[previous] === turn)
+        turns.fill(turn, previous + 1, i);
+      previous = i;
+    }
+    if (!run.scope.untilExclusive) previous = -1;
+  }
+  return turns;
+}
 export function anchorsFor(
   child: { agent: Agent; model: Trajectory },
   parent: Trajectory | undefined,
@@ -59,15 +80,17 @@ export function anchorsFor(
   const matches = new Map<string, Anchor[]>();
   if (!parent) return matches;
   const index = turnIndex(child.model.turns);
-  for (const run of parent.delegations) {
-    if (run.threadId !== child.agent.threadId) continue;
+  const runs = parent.delegations.filter(
+    (run) => run.threadId === child.agent.threadId,
+  );
+  const turns = linkInteractions(runs, index);
+  for (const [i, run] of runs.entries()) {
+    const turn = turns[i];
     const row = refs.evidence.get(run.events[0].id);
-    if (!row) continue;
-    for (const turn of candidates(index, run)) {
-      const list = matches.get(turn.id) ?? [];
-      list.push({ run, row });
-      matches.set(turn.id, list);
-    }
+    if (!row || !turn) continue;
+    const list = matches.get(turn.id) ?? [];
+    list.push({ run, row });
+    matches.set(turn.id, list);
   }
   return matches;
 }
@@ -127,7 +150,18 @@ export function lineage(
 
 function inSegment(anchor: Anchor, event: EvidenceEvent) {
   const { scope } = anchor.run;
-  return !scope.split || (!!scope.from && withinWindow(event, scope));
+  if (scope.split) return !!scope.from && withinWindow(event, scope);
+  if (!event.timestamp) return true;
+  // 单独记录的完成活动只提供上界，不能把返回时刻当作命令开始。
+  if (anchor.run.events[0].phase === "end")
+    return (
+      !scope.until || Date.parse(event.timestamp) <= Date.parse(scope.until)
+    );
+  return withinWindow(event, scope);
+}
+function placementWarning(total: number, matched: number) {
+  if (matched > 1) return "委派位置不唯一";
+  if (total && !matched) return "不在已确认的委派时间范围内";
 }
 function fromAnchor(anchor: Anchor, base: Lineage): Placement {
   const { row, run } = anchor;
@@ -162,6 +196,6 @@ export function placement(base: Lineage, event?: EvidenceEvent): Placement {
   return {
     rootId: base.rootId,
     parentId: base.parentId,
-    warning: matches.length > 1 ? "委派位置不唯一" : undefined,
+    warning: placementWarning(base.anchors.length, matches.length),
   };
 }

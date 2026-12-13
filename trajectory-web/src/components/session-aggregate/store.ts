@@ -8,6 +8,7 @@ import { sourceWarnings } from "../../lib/trajectory/warnings.ts";
 import { loadError, type EvidenceData } from "../session-evidence/index.ts";
 import {
   windowResource,
+  identityConflict,
   readAgent,
   readMore,
   type AggregateInput,
@@ -45,8 +46,18 @@ function warnings(source: Resource) {
     ]),
   ];
 }
-function done(source?: Resource) {
-  return !!source && source.data.rolloutComplete && source.data.historyComplete;
+function progress(agent: Agent, data?: EvidenceData) {
+  const finished = !!data && data.rolloutComplete && data.historyComplete;
+  const hasHistory = data?.sources.some(
+    (s) =>
+      s.database === "thread_history_1.sqlite" &&
+      s.tables.some((t) => t.rows.length > 0),
+  );
+  return {
+    finished,
+    hasHistory,
+    done: finished && !!(agent.sessionId || hasHistory),
+  };
 }
 function canContinue(data?: EvidenceData) {
   if (!data?.sourceErrors) return false;
@@ -65,7 +76,10 @@ export class AggregateStore {
   private readonly index;
   private readonly tabId;
   private readonly sources = new Map<string, Resource>();
-  private readonly failures = new Map<string, string>();
+  private readonly failures = new Map<
+    string,
+    { message: string; conflict: boolean }
+  >();
   private readonly listeners = new Set<() => void>();
   private controller?: AbortController;
   private bytes = 0;
@@ -96,11 +110,20 @@ export class AggregateStore {
     this.records += added.length;
     this.sources.set(data.threadId, source);
   }
+  // 先验证父窗口再调度后代。普通读取失败仍可利用已确认的列表关系。
+  private canExpand(agent: Agent) {
+    return (
+      !canRead(agent) ||
+      this.sources.has(agent.threadId) ||
+      this.failures.get(agent.threadId)?.conflict === false
+    );
+  }
   private project() {
     const all = [...this.sources];
     const graph = buildAgentGraph(
       this.index,
       new Map(all.map(([id, s]) => [id, s.links])),
+      (agent) => this.canExpand(agent),
     );
     const model = aggregateTrajectory(
       graph,
@@ -112,15 +135,17 @@ export class AggregateStore {
         agent,
         data: source?.data,
         warnings: source ? warnings(source) : [],
-        done: done(source),
+        ...progress(agent, source?.data),
         error:
-          this.failures.get(agent.threadId) ?? source?.data.error ?? undefined,
+          this.failures.get(agent.threadId)?.message ??
+          source?.data.error ??
+          undefined,
         continuing:
           !this.failures.has(agent.threadId) && canContinue(source?.data),
       };
     });
     const pending = agents.filter(
-      (s) => canRead(s.agent) && !s.done && (!s.error || s.continuing),
+      (s) => canRead(s.agent) && !s.finished && (!s.error || s.continuing),
     );
     return { model, agents, pending, limit: this.limit, records: this.records };
   }
@@ -187,7 +212,10 @@ export class AggregateStore {
       if (next && batch.isCurrent()) this.accept(next);
     } catch (error) {
       if (batch.isCurrent())
-        this.failures.set(agent.threadId, loadError(error));
+        this.failures.set(agent.threadId, {
+          message: loadError(error),
+          conflict: identityConflict(error),
+        });
     }
   }
 }

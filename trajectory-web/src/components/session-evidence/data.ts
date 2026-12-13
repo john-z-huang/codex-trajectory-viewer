@@ -7,6 +7,7 @@ import type {
   SessionMetadataDto,
   SqliteSourceDto,
   SqliteTableDto,
+  SqlitePaginationDto,
   AgentHistoryGrant,
 } from "../../types/api.ts";
 import type { TimelineProps } from "../timeline/index.ts";
@@ -130,6 +131,19 @@ function safeRecord(raw: string, safe: boolean): unknown {
   }
 }
 
+function validHistoryPage(page: SqliteTableDto, previous: SqlitePaginationDto) {
+  if (!page.pagination) return false;
+  const { pageSize, totalRows, hasMore } = page.pagination;
+  const offset = (page.pagination.page - 1) * pageSize;
+  const expected = Math.min(pageSize, totalRows - offset);
+  const more = offset + expected < totalRows;
+  return (
+    totalRows === previous.totalRows &&
+    pageSize === previous.pageSize &&
+    page.rows.length === expected &&
+    hasMore === more
+  );
+}
 export function appendHistoryPage(
   current: EvidenceData,
   sources: readonly SqliteSourceDto[],
@@ -144,8 +158,7 @@ export function appendHistoryPage(
       if (
         !page?.available ||
         page.pagination?.page !== current.nextHistoryPage ||
-        page.pagination.totalRows !== table.pagination.totalRows ||
-        page.pagination.pageSize !== table.pagination.pageSize
+        !validHistoryPage(page, table.pagination)
       )
         throw new Error("SQLite 历史分页位置或版本不匹配，请刷新会话。");
       return {

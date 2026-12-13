@@ -13,7 +13,7 @@ function Progress({ status }: { status: AgentStatus }) {
   const history = data.sources.find(
     (s) => s.database === "thread_history_1.sqlite",
   );
-  const missing = history?.tables.some((t) => t.rows.length)
+  const missing = status.hasHistory
     ? "仅 SQLite · 缺少 rollout"
     : "缺少 rollout · 未找到 SQLite 历史";
   return (

@@ -29,6 +29,11 @@ function AgentSelector({ model, filters, change }: ControlProps) {
         onChange={(e) => change({ ...filters, agent: e.target.value })}
       >
         <option value="">全部代理</option>
+        {filters.agent && !model.graph.agents.has(filters.agent) && (
+          <option value={filters.agent}>
+            已选代理暂不可用 · {filters.agent}
+          </option>
+        )}
         {[...model.graph.agents.values()].map((a) => (
           <option key={a.threadId} value={a.threadId}>
             {a.label.endsWith(a.threadId)
@@ -65,6 +70,9 @@ function Controls({ model, filters, change }: ControlProps) {
           onChange={(e) => change({ ...filters, turn: e.target.value })}
         >
           <option value="">全部轮次</option>
+          {filters.turn && !model.groups.some((g) => g.id === filters.turn) && (
+            <option value={filters.turn}>已选轮次暂不可用</option>
+          )}
           {model.groups.map((g) => (
             <option key={g.id} value={g.id}>
               {groupLabel(g)}

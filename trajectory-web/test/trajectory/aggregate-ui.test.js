@@ -138,6 +138,27 @@ function history(page) {
     },
   ];
 }
+test("子代理窗口的父身份发生冲突时停止读取后代，重试确认后再恢复", async (t) => {
+  const { render, panel } = await timelineFixture(t, "SessionDetail");
+  const worker = session("worker", "root");
+  const nested = session("nested", "worker");
+  const requests = [];
+  mock(async (id) => {
+    requests.push(id);
+    if (requests.length === 1)
+      return Response.json(page(session("worker", "other")));
+    return Response.json(page(id === worker.id ? worker : nested));
+  });
+  await render(props([worker, nested]));
+  await openAggregate(panel);
+  const text = () => panel.querySelector(".session-aggregate").textContent;
+  assert.match(text(), /父线程标识冲突/);
+  assert.doesNotMatch(text(), /v1-nested/);
+  assert.deepEqual(requests, [worker.id]);
+  await click(panel.querySelector('[data-agent="worker"] button'));
+  assert.deepEqual(requests, [worker.id, worker.id, nested.id]);
+  assert.match(text(), /v1-nested/);
+});
 test("JSONL 版本过期保留首屏，SQLite 单独继续读完，刷新后重建子线程版本", async (t) => {
   const { render, panel } = await timelineFixture(t, "SessionDetail");
   const worker = session("worker", "root");
@@ -176,6 +197,31 @@ test("JSONL 版本过期保留首屏，SQLite 单独继续读完，刷新后重�
   assert.match(content(), /v2-worker/);
   assert.doesNotMatch(content(), /v1-worker|来源数据已变化/);
 });
+test("不可用的 SQLite-only 代理保留缺失占位，不计入已读完或重复请求", async (t) => {
+  const { render, panel } = await timelineFixture(t, "SessionDetail");
+  const input = props([]);
+  input.detail.agentHistory = [{ threadId: "missing", token: "token" }];
+  let reads = 0;
+  mock(async () => {
+    reads++;
+    return Response.json({
+      threadId: "missing",
+      supplementRevision: "sql",
+      supplement: [],
+    });
+  });
+  await render(input);
+  await openAggregate(panel);
+  assert.equal(reads, 1);
+  assert.match(
+    panel.querySelector(".aggregate-summary").textContent,
+    /1 \/ 2 个代理已读完.*部分结果/,
+  );
+  assert.match(
+    panel.querySelector('[data-agent="missing"]').textContent,
+    /缺少 rollout.*未找到 SQLite 历史/,
+  );
+});
 test("聚合轮次证据按 thread_turns 自己的页码打开单来源原始记录", async (t) => {
   const { render, panel, window } = await timelineFixture(t, "SessionDetail");
   const input = props([]);
@@ -208,5 +254,47 @@ test("聚合轮次证据按 thread_turns 自己的页码打开单来源原始记
     window.document.activeElement.closest(
       '[data-table="thread_turns"] details[open]',
     ),
+  );
+});
+
+test("刷新后暂时缺少已选代理时保留可见的筛选，清除后恢复根活动", async (t) => {
+  const { render, panel, window } = await timelineFixture(t, "SessionDetail");
+  const worker = session("worker", "root");
+  mock(async () => Response.json(page(worker)));
+  await render(props([worker]));
+  await openAggregate(panel);
+  const select = () => panel.querySelector(".aggregate-filters select");
+  await act(async () => {
+    select().value = worker.sessionId;
+    select().dispatchEvent(new window.Event("change", { bubbles: true }));
+  });
+  await render(props([]));
+  assert.equal(select().value, worker.sessionId);
+  assert.match(select().selectedOptions[0].textContent, /暂不可用/);
+  await click(panel.querySelector(".aggregate-filters button"));
+  assert.match(
+    panel.querySelector(".aggregate-viewport").textContent,
+    /v1-root/,
+  );
+});
+
+test("SQLite 页缺行时保留已读证据并停止，不将缺页标记为完成", async (t) => {
+  const { render, panel } = await timelineFixture(t, "SessionDetail");
+  const input = props([]);
+  input.detail.supplement = history(1);
+  const pages = [];
+  mock(async (id, query) => {
+    const n = Number(query.get("historyPage"));
+    pages.push(n);
+    const supplement = history(n);
+    if (n === 2) supplement[0].tables[0].rows = [];
+    return Response.json({ supplement });
+  });
+  await render(input);
+  await openAggregate(panel);
+  assert.deepEqual(pages, [2]);
+  assert.match(
+    panel.querySelector(".session-aggregate").textContent,
+    /轮次 1 \/ 3.*分页位置或版本不匹配/,
   );
 });

@@ -30,7 +30,6 @@ function rowFor(
   activity?: LogicalActivity,
 ): AggregateRow {
   const item = activity ?? turn;
-  const events = activity?.events ?? turn.boundaries;
   return {
     agent,
     turn,
@@ -41,7 +40,11 @@ function rowFor(
       item.endedAt &&
       Date.parse(item.startedAt) > Date.parse(item.endedAt)
     ),
-    time: item.startedAt ?? events.find((e) => e.timestamp)?.timestamp ?? null,
+    // 子轮次没有开始时间时，不能用结束时间把整轮活动排到后面。
+    time:
+      item.startedAt ??
+      activity?.events.find((e) => e.timestamp)?.timestamp ??
+      null,
   };
 }
 function place(context: Context, row: AggregateRow, location: Placement) {

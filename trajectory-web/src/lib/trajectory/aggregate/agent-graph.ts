@@ -139,11 +139,17 @@ function externalEdges(links: ReadonlyMap<string, AgentLinks>) {
   }
   return edges;
 }
-function conflicts(edges: Edges) {
+function conflicts(edges: Edges, index: Index) {
   const first = new Map<string, Edge>();
   for (const list of edges.values())
     for (const e of list.values()) {
-      const other = first.get(e.child);
+      // 会话列表中的边在遍历时才展开，但必须和活动证据一起检查。
+      const session = index.records.get(e.child);
+      const parent = session && parentOf(session);
+      const other =
+        parent && parent !== e.parent
+          ? edge(edges, parent, e.child)
+          : first.get(e.child);
       if (other) other.blocked = e.blocked = "多个父线程的关联证据冲突";
       first.set(e.child, e);
     }
@@ -240,6 +246,7 @@ function addAgent(state: GraphState, parent: Agent, e: Edge) {
   agents.set(e.child, childAgent(parent, e, session));
 }
 interface GraphState {
+  canExpand: (agent: Agent) => boolean;
   index: Index;
   ancestors: Set<string>;
   agents: Map<string, Agent>;
@@ -248,7 +255,8 @@ interface GraphState {
 function visit(state: GraphState, edges: Edges) {
   const { index, agents } = state;
   for (const parent of agents.values()) {
-    if (index.duplicates.has(parent.threadId)) continue;
+    if (index.duplicates.has(parent.threadId) || !state.canExpand(parent))
+      continue;
     for (const child of index.children.get(parent.threadId) ?? []) {
       edge(edges, parent.threadId, thread(child)).evidence.add(
         "parent_thread_id",
@@ -261,6 +269,7 @@ function visit(state: GraphState, edges: Edges) {
 export function buildAgentGraph(
   index: Index,
   links: ReadonlyMap<string, AgentLinks> = new Map(),
+  canExpand: (agent: Agent) => boolean = () => true,
 ): AgentGraph {
   const rootThreadId = thread(index.root);
   const agents = new Map([[rootThreadId, rootAgent(index.root)]]);
@@ -268,8 +277,8 @@ export function buildAgentGraph(
   const ancestors = new Set<string>();
   const rootSessionId = findRoot(index, warnings, ancestors);
   const edges = externalEdges(links);
-  conflicts(edges);
-  visit({ index, agents, warnings, ancestors }, edges);
+  conflicts(edges, index);
+  visit({ index, agents, warnings, ancestors, canExpand }, edges);
   for (const [id, agent] of agents)
     agents.set(id, withMetadata(agent, links.get(id)?.metadata));
   return { rootThreadId, agents, warnings: [...warnings], rootSessionId };

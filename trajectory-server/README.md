@@ -31,6 +31,8 @@ Server 默认只监听 `127.0.0.1:4317`，可通过 `PORT` 指定端口。端口
 
 ### 聚合轨迹的 SQLite 降级
 
+发现活动及归档会话时，保留 `session_meta.parent_thread_id` 中的明确父线程 ID，即使该记录没有代理角色、昵称或路径。Guardian 仍使用独立身份。父线程关系与身份字段相互冲突时，聚合页会提示并停止自动关联。
+
 `view=window` 在已有的私有只读快照中查找 `threads.parent_thread_id` 或序列化 `source` 中明确指向当前线程的 `thread_spawn.parent_thread_id`，只附带直接后代的 ID（最多 257 个，供前端识别上限）。父线程 rollout 或历史页中的明确子代理活动也可提供关联。窗口和历史页可返回 `agentHistory`，其中每个缺失 rollout 的子线程对应一个由本进程签发的令牌。
 
 读取时使用已发现祖先的 `/api/sessions/:id?view=history&agentToken=…`，首个响应提供子线程 ID、独立的 `supplementRevision`、补充来源和下一层关联。后续页须携带该版本和 `historyPage`。令牌绑定来源目录、祖先会话和直接父子线程，不能用任意线程 ID 或文件路径请求数据。身份冲突、令牌失效或已发现对应 rollout 时返回 409，刷新窗口后重新解析。只读范围仍限原有三个数据库，MCP 接口保持不变。

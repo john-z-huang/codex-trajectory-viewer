@@ -110,7 +110,7 @@ export function withinWindow(
   if (!event.timestamp) return false;
   const time = Date.parse(event.timestamp);
   if (scope.from && time < Date.parse(scope.from)) return false;
-  if (!scope.until) return true;
+  if (!scope.until) return !scope.untilExclusive;
   return scope.untilExclusive
     ? time < Date.parse(scope.until)
     : time <= Date.parse(scope.until);
