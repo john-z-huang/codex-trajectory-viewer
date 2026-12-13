@@ -111,6 +111,15 @@ function contradictsParent(turn: LogicalTurn, anchors: Anchor[]) {
       scope.parentTurnId !== turn.parentTurnId,
   );
 }
+// 一次子轮次可能跨多个根轮次。孙代理的直接委派活动能确定执行片段，
+// 轮次标题只代表起始位置，不能覆盖该活动的归属。
+function parentSegment(parent: AggregateRow | undefined, anchors: Anchor[]) {
+  if (!parent) return;
+  const commands = anchors.filter(({ row }) => row.turn === parent.turn);
+  if (!commands.length) return parent;
+  const roots = new Set(commands.map(({ row }) => row.rootId));
+  if (roots.size === 1) return commands[0].row;
+}
 function lineageConflict(
   turn: LogicalTurn,
   root?: AggregateRow,
@@ -131,16 +140,17 @@ export function lineage(
   },
 ): Lineage {
   const parent = parents.direct?.get(turn.parentTurnId ?? "");
+  const segment = parentSegment(parent, anchors);
   const root = parents.root.get(turn.rootTurnId ?? "");
   const conflict =
-    lineageConflict(turn, root, parent) || contradictsParent(turn, anchors);
+    lineageConflict(turn, root, segment) || contradictsParent(turn, anchors);
   const stop = turn.boundaries.find(
     (e) =>
       e.source === "jsonl" &&
       (e.boundary === "end" || e.boundary === "interrupt"),
   );
   return {
-    rootId: root?.id ?? parent?.rootId,
+    rootId: root?.id ?? segment?.rootId,
     parentId: parent?.id,
     conflict: !!conflict,
     anchors,

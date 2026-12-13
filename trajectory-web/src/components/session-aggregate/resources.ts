@@ -8,11 +8,7 @@ import type {
   Agent,
   AgentLinks,
 } from "../../lib/trajectory/aggregate/agent-graph.ts";
-import type {
-  SessionMetadataDto,
-  SessionListItem,
-  SubagentDto,
-} from "../../types/api.ts";
+import type { SessionMetadataDto, SessionListItem } from "../../types/api.ts";
 import type { TimelineDisplayFields } from "../../types/timeline.ts";
 import type { TimelineProps } from "../timeline/index.ts";
 import {
@@ -72,25 +68,41 @@ function sourceData(input: AggregateInput) {
   }
   return data;
 }
-function linksFor(
+function childActivities(
   model: Trajectory,
-  data: EvidenceData,
-  subagents?: readonly SubagentDto[],
-): AgentLinks {
+  threadId: string,
+  parentThreadId?: string | null,
+) {
   const activities = new Map<string, string | null>();
   for (const group of model.groups)
     for (const event of group.events) {
       const child = event.facts.delegation;
-      if (event.facts.identityConflict || event.threadId !== data.threadId)
+      if (event.facts.identityConflict || event.threadId !== threadId) continue;
+      if (
+        child?.kind === "interacted" &&
+        child.agentThreadId === parentThreadId
+      )
         continue;
       if (child?.agentThreadId)
         activities.set(child.agentThreadId, child.agentPath);
     }
+  return activities;
+}
+function linksFor(
+  model: Trajectory,
+  data: EvidenceData,
+  previous: AgentLinks,
+): AgentLinks {
+  const { parentThreadId, subagents } = previous;
+  const activities = childActivities(model, data.threadId, parentThreadId);
   const state = data.sources.find((s) => s.database === "state_5.sqlite");
   return {
+    parentThreadId,
     activities,
     subagents,
-    grants: data.agentHistory,
+    grants: data.agentHistory.filter(
+      (g) => g.threadId !== parentThreadId || activities.has(g.threadId),
+    ),
     children: state?.childThreadIds,
     metadata: stateMetadata(data),
   };
@@ -131,13 +143,17 @@ function resource(
   return {
     data,
     model,
-    links: linksFor(model, data, source.links.subagents),
+    links: linksFor(model, data, source.links),
     warnings: source.warnings,
   };
 }
 export function windowResource(input: AggregateInput): Resource {
   return resource(withoutTurnMessages(sourceData(input)), {
-    links: { subagents: input.detail.subagents },
+    links: {
+      subagents: input.detail.subagents,
+      parentThreadId:
+        input.detail.parentThreadId ?? input.detail.agent?.parentThreadId,
+    },
     warnings: input.rollout?.warnings ?? [],
   });
 }
@@ -165,7 +181,10 @@ async function openHistory(agent: Agent, batch: Batch) {
     id: route.sessionId,
     sessionId: agent.threadId,
   });
-  return resource(withoutTurnMessages(data), { links: {}, warnings: [] });
+  return resource(withoutTurnMessages(data), {
+    links: { parentThreadId: agent.parentThreadId },
+    warnings: [],
+  });
 }
 function verifyState(agent: Agent, data: EvidenceData) {
   const rows = threadRows(data);

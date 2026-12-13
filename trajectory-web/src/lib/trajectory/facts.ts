@@ -213,6 +213,29 @@ function rowIdentity(row: unknown, table: string, facts: Facts) {
 function disagrees(a?: string, b?: string) {
   return Boolean(a && b && a !== b);
 }
+// SQLite 委派必须先验证所有别名，再选取值。活动自身的 id 不代表历史 item_id。
+function sqliteAgentIdentity(row: unknown, item: unknown, facts: Facts) {
+  const records = [
+    row,
+    item,
+    property(row, "turn_attribution"),
+    property(item, "turn_attribution"),
+  ].filter(isRecord);
+  let conflict = !!facts.identityConflict;
+  function id(...keys: string[]) {
+    const values = records
+      .flatMap((record) => keys.map((key) => record[key]))
+      .filter((value) => value != null);
+    if (new Set(values).size > 1) conflict = true;
+    return identifier(values[0]);
+  }
+  id("agent_thread_id", "agentThreadId");
+  const threadId = id("thread_id", "threadId", "thread_id_str", "thread_uuid");
+  const turnId = id("turn_id", "turnId", "thread_turn_id", "threadTurnId");
+  const itemId = id("item_id", "itemId") ?? identifier(property(row, "id"));
+  const callId = id("call_id", "callId");
+  return { threadId, turnId, itemId, callId, identityConflict: conflict };
+}
 export function sqliteFacts(row: unknown, table: string): Facts {
   const item = table === "thread_items";
   const value = item ? payloadOf(row) : row;
@@ -221,11 +244,11 @@ export function sqliteFacts(row: unknown, table: string): Facts {
       identifier(property(row, "item_type")))
     : table;
   const facts = detailFacts(type ?? "unknown", value, row);
-  // subAgentActivity.id 标识委派事件，只有显式 item_id 能与历史行比较。
-  if (facts.delegation) facts.itemId = identifier(property(value, "item_id"));
   return {
     ...facts,
-    ...rowIdentity(row, table, facts),
+    ...(facts.delegation
+      ? sqliteAgentIdentity(row, value, facts)
+      : rowIdentity(row, table, facts)),
     startedAt: time(row, "started") ?? facts.startedAt,
     endedAt: time(row, "completed") ?? facts.endedAt,
     durationMs: duration(row) ?? facts.durationMs,

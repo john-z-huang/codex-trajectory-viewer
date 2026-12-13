@@ -383,3 +383,62 @@ test("同一父轮次的两次独立委派只关联范围内的活动，间隔�
   );
   assert.match(messages[1].warning, /范围/);
 });
+
+test("父代理跨根轮次继续执行时，孙代理按实际委派位置归属，明确矛盾仍告警", () => {
+  for (const rootId of ["second", undefined, "first"]) {
+    const result = assemble([
+      [
+        root,
+        [
+          start("first"),
+          delegate("started", "one", 1),
+          start("second"),
+          delegate("interacted", "two", 4),
+          delegate("completed", "subagent-completed-child", 11),
+        ],
+      ],
+      [
+        worker,
+        [
+          start("child", "first", 2),
+          message("prior", 3),
+          delegate("started", "spawn", 6, "nested"),
+          delegate("completed", "subagent-completed-grand", 9, "nested"),
+        ],
+      ],
+      [nested, [start("grand", "child", 7, rootId), message("review", 8)]],
+    ]);
+    const rows = [...result.rows.values()].filter(
+      (r) => r.agent.threadId === "nested",
+    );
+    assert.equal(rows.length, 2);
+    for (const row of rows) {
+      if (rootId === "first") {
+        assert.equal(row.rootId, undefined);
+        assert.match(row.warning, /冲突/);
+      } else {
+        assert.equal(row.rootId, result.groups[1].id);
+        assert.equal(
+          result.rows.get(row.delegationId).agent.threadId,
+          "worker",
+        );
+      }
+    }
+  }
+});
+
+test("同线程时间缺失不掩盖后续倒退，保留局部顺序且不补写时间", () => {
+  const result = assemble([
+    [
+      root,
+      [start("a"), message("one", 9), message("unknown"), message("two", 3)],
+    ],
+  ]);
+  const rows = result.groups[0].rows;
+  assert.deepEqual(
+    rows.map((row) => row.activity.display.text),
+    ["one", "unknown", "two"],
+  );
+  assert.equal(rows[1].time, null);
+  assert.equal(rows[2].timeConflict, true);
+});

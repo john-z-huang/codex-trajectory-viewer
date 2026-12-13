@@ -19,6 +19,7 @@ function before(first: Node | undefined, then: Node) {
 function graph(rows: AggregateRow[]) {
   const nodes = new Map<string, Node>();
   const previous = new Map<string, Node>();
+  const lastTimed = new Map<string, number>();
   rows.forEach((row, index) => {
     const node: Node = {
       row,
@@ -29,6 +30,11 @@ function graph(rows: AggregateRow[]) {
       next: new Set(),
     };
     const thread = row.agent.threadId;
+    if (Number.isFinite(node.time)) {
+      if (node.time < (lastTimed.get(thread) ?? -Infinity))
+        row.timeConflict = true;
+      lastTimed.set(thread, node.time);
+    }
     before(previous.get(thread), node);
     previous.set(thread, node);
     nodes.set(row.id, node);

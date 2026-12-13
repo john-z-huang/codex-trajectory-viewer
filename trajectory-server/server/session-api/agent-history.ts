@@ -1,6 +1,7 @@
 import { createHmac, randomBytes } from "node:crypto";
 import { subagentMetadataFromSession } from "../subagents.js";
 import { isJsonRecord, type JsonRecord } from "../types.js";
+import { THREAD_KEYS } from "../sqlite-reader/catalog.js";
 import {
   readSessionSupplementSnapshot,
   SupplementRevisionError,
@@ -36,24 +37,40 @@ function itemPayload(row: JsonRecord): unknown {
     ? JSON.parse(row.item_json)
     : row.item_json;
 }
-function matchesParent(item: JsonRecord, row: JsonRecord, parent: string) {
-  const turn = item.turn_id ?? item.turnId;
+function matchesActivity(item: JsonRecord, row: JsonRecord, parent: string) {
+  // 与 Web 的 SQLite 投影核对同一组标识。活动 id 与历史条目 item_id 互相独立。
+  const records = [
+    row,
+    item,
+    row.turn_attribution,
+    item.turn_attribution,
+  ].filter(isJsonRecord);
+  function agrees(keys: readonly string[], expected?: string) {
+    const ids = records
+      .flatMap((record) => keys.map((key) => record[key]))
+      .filter((id) => id != null);
+    if (expected !== undefined) ids.push(expected);
+    return new Set(ids).size <= 1;
+  }
   return (
-    (item.thread_id ?? item.threadId ?? parent) === parent &&
-    (!turn || !row.turn_id || turn === row.turn_id)
+    agrees(THREAD_KEYS, parent) &&
+    agrees(["turn_id", "turnId", "thread_turn_id", "threadTurnId"]) &&
+    agrees(["item_id", "itemId"]) &&
+    agrees(["call_id", "callId"]) &&
+    agrees(["agent_thread_id", "agentThreadId"])
   );
 }
 function itemAgent(row: JsonRecord, parent: string) {
   try {
     const item = itemPayload(row);
-    if (!isJsonRecord(item) || (row.thread_id ?? parent) !== parent) return;
-    if (!matchesParent(item, row, parent)) return;
+    if (!isJsonRecord(item)) return;
     if (
       !["subAgentActivity", "sub_agent_activity", "SubAgentActivity"].includes(
         String(item.type ?? row.item_type),
       )
     )
       return;
+    if (!matchesActivity(item, row, parent)) return;
     return item.agentThreadId ?? item.agent_thread_id;
   } catch {
     return;

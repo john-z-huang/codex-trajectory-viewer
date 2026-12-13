@@ -23,6 +23,7 @@ export interface Agent {
   reason?: string;
 }
 export interface AgentLinks {
+  parentThreadId?: string | null;
   metadata?: SessionIdentity;
   children?: readonly string[];
   subagents?: readonly SubagentDto[];
