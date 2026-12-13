@@ -106,6 +106,7 @@ export function SessionAggregate(props: Props) {
         actions={{ retry, onOpenSession: props.onOpenSession }}
       />
       <AggregateTimeline
+        snapshot={snapshot}
         model={snapshot.model}
         active={props.active}
         tabId={props.tabId}

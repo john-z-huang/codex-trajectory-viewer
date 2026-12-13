@@ -143,6 +143,9 @@ const PLAYWRIGHT_PAGE_SCRIPT = `async page => {
   const activePanel = page.locator('.session-tab-panel:not([hidden])');
   await activePanel.getByRole('tab', {name:'聚合轨迹'}).click();
   await activePanel.locator('.session-aggregate').screenshot({path:'session-aggregate.png'});
+  await activePanel.getByRole('button', {name:'并行泳道',exact:true}).click();
+  await activePanel.locator('.lane-row[data-thread]').first().waitFor();
+  await activePanel.locator('.session-aggregate').screenshot({path:'agent-swimlane.png'});
   await activePanel.getByRole('tab', {name:'会话树'}).click();
   const browserLogs = await page.evaluate(${BROWSER_LOG_SCRIPT});
   return JSON.stringify({

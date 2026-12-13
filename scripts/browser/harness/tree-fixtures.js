@@ -17,6 +17,7 @@ export function treeSessionFixtures(parentId) {
       treeRecords: [
         { type: "turn_context", payload: { turn_id: "child-turn" } },
         {
+          timestamp: "2026-11-02T10:55:09.000Z",
           type: "event_msg",
           payload: {
             type: "task_started",
@@ -32,11 +33,29 @@ export function treeSessionFixtures(parentId) {
           },
         },
         {
+          timestamp: "2026-11-02T10:55:12.000Z",
+          type: "token_usage_record",
+          payload: {
+            thread_id: "synthetic-agent-thread",
+            turn_id: "child-turn",
+            response_id: "synthetic-response",
+            usage: {
+              input_tokens: 100,
+              cached_input_tokens: 60,
+              output_tokens: 20,
+              reasoning_output_tokens: 8,
+              total_tokens: 120,
+            },
+          },
+        },
+        {
+          timestamp: "2026-11-02T10:55:44.000Z",
           type: "event_msg",
           payload: { type: "task_complete", turn_id: "child-turn" },
         },
         { type: "turn_context", payload: { turn_id: "child-followup-turn" } },
         {
+          timestamp: "2026-11-02T10:56:05.000Z",
           type: "event_msg",
           payload: {
             type: "task_started",
@@ -60,6 +79,7 @@ export function treeSessionFixtures(parentId) {
           },
         },
         {
+          timestamp: "2026-11-02T10:56:31.000Z",
           type: "event_msg",
           payload: { type: "task_complete", turn_id: "child-followup-turn" },
         },
@@ -82,6 +102,7 @@ export function treeSessionFixtures(parentId) {
       treeRecords: [
         { type: "turn_context", payload: { turn_id: "review-turn" } },
         {
+          timestamp: "2026-11-02T10:55:18.000Z",
           type: "event_msg",
           payload: {
             type: "task_started",
@@ -94,6 +115,7 @@ export function treeSessionFixtures(parentId) {
           payload: { type: "agent_message", message: "独立复核完成。" },
         },
         {
+          timestamp: "2026-11-02T10:55:32.000Z",
           type: "event_msg",
           payload: { type: "task_complete", turn_id: "review-turn" },
         },
@@ -131,6 +153,7 @@ export function treeHistoryRows(parentId) {
       {
         type: "subAgentActivity",
         id: "review-start",
+        occurred_at: "2026-11-02T10:55:17.000Z",
         kind: "started",
         agentThreadId: "synthetic-grandchild-thread",
         agentPath: "/root/synthetic-browser-worker/reviewer",
@@ -143,6 +166,7 @@ export function treeHistoryRows(parentId) {
       {
         type: "subAgentActivity",
         id: "subagent-completed-review-turn",
+        occurred_at: "2026-11-02T10:55:33.000Z",
         kind: "completed",
         agentThreadId: "synthetic-grandchild-thread",
         agentPath: "/root/synthetic-browser-worker/reviewer",
@@ -155,6 +179,7 @@ export function treeHistoryRows(parentId) {
       {
         type: "subAgentActivity",
         id: "followup-start",
+        occurred_at: "2026-11-02T10:56:04.000Z",
         kind: "interacted",
         agentThreadId: "synthetic-agent-thread",
         agentPath: "/root/synthetic-browser-worker",
@@ -167,6 +192,7 @@ export function treeHistoryRows(parentId) {
       {
         type: "subAgentActivity",
         id: "subagent-completed-child-followup-turn",
+        occurred_at: "2026-11-02T10:56:32.000Z",
         kind: "completed",
         agentThreadId: "synthetic-agent-thread",
         agentPath: "/root/synthetic-browser-worker",

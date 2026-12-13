@@ -7,6 +7,9 @@ export function subagentHistoryRows(sessionId) {
       "synthetic-subagent-" + kind,
       JSON.stringify({
         type: "subAgentActivity",
+        occurred_at: index
+          ? "2026-11-02T10:55:45.000Z"
+          : "2026-11-02T10:55:08.000Z",
         id:
           kind === "completed"
             ? "subagent-completed-child-turn"

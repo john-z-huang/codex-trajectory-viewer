@@ -1,10 +1,16 @@
 import type { ActivityKind } from "../../lib/trajectory/index.ts";
+import {
+  inRange,
+  type Segment,
+} from "../../lib/trajectory/analysis/segments.ts";
+import type { Interval } from "../../lib/trajectory/analysis/intervals.ts";
 import type {
   AggregateGroup,
   AggregateRow,
 } from "../../lib/trajectory/aggregate/model.ts";
-type Kind = ActivityKind | "event/token-usage" | "event/communication";
+type Kind = ActivityKind | "event/token-usage" | "event/communication" | "turn";
 export const kinds: Record<Kind, string> = {
+  turn: "轮次",
   "event/token-usage": "Token 记录",
   "event/communication": "代理间通信",
   user: "用户消息",
@@ -29,33 +35,31 @@ export interface Filters {
   agent: string;
   kind: string;
   turn: string;
+  range?: Interval;
 }
 export const initialFilters: Filters = { agent: "", kind: "", turn: "" };
 export type Item =
   | { id: string; header: AggregateGroup; count: number }
   | { id: string; row: AggregateRow };
-function ownTurn(group: AggregateGroup, filters: Filters) {
-  return (
-    group.root &&
-    !filters.kind &&
-    (!filters.agent || filters.agent === group.agent.threadId)
-  );
+function matchesKind(item: Segment, query: string) {
+  const kind = item.row.activity ? eventKind(item.row.activity) : "turn";
+  return query === kind || (query === "tool" && !!item.tool);
+}
+export function matches(item: Segment, filters: Filters) {
+  if (filters.agent && item.row.agent.threadId !== filters.agent) return false;
+  if (filters.turn && item.groupId !== filters.turn) return false;
+  if (filters.kind && !matchesKind(item, filters.kind)) return false;
+  return !filters.range || inRange(item, filters.range);
 }
 export function filtered(
   groups: AggregateGroup[],
-  filters: Filters,
+  ids: Set<string>,
   collapsed: Set<string>,
 ) {
   const items: Item[] = [];
   for (const group of groups) {
-    if (filters.turn && filters.turn !== group.id) continue;
-    const visible = group.rows.filter(
-      (row) =>
-        (!filters.agent || row.agent.threadId === filters.agent) &&
-        (!filters.kind ||
-          (row.activity && eventKind(row.activity) === filters.kind)),
-    );
-    const own = ownTurn(group, filters);
+    const visible = group.rows.filter((row) => ids.has(row.id));
+    const own = ids.has(group.id);
     if (!visible.length && !own) continue;
     items.push({
       id: group.id,

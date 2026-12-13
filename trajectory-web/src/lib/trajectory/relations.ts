@@ -154,9 +154,10 @@ export function activityGroups(group: TurnGroup, warnings: string[]) {
   const buckets = groupByIdentity(events, warnings);
   const result: EvidenceEvent[][] = [];
   for (const [key, bucket] of buckets) {
-    if (ambiguous(bucket, warnings))
+    if (ambiguous(bucket, warnings)) {
+      for (const event of bucket) event.ambiguousIdentity = true;
       result.push(...bucket.map((event) => [event]));
-    else {
+    } else {
       for (const event of bucket) event.activityKey = key;
       relate(bucket, warnings);
       result.push(bucket);

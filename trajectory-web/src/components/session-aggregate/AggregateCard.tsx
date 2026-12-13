@@ -234,6 +234,24 @@ function RowHeading({ row }: { row: AggregateRow }) {
     </>
   );
 }
+function Commands({
+  row,
+  actions,
+}: {
+  row: AggregateRow;
+  actions: CardActions;
+}) {
+  return actions.model.commands.get(row.id)?.map((target) => (
+    <button
+      type="button"
+      className="aggregate-link"
+      key={target.id}
+      onClick={() => actions.jump(target.id)}
+    >
+      ↘ 协作记录 · {preview(target)}
+    </button>
+  ));
+}
 export function AggregateCard({
   row,
   actions,
@@ -266,6 +284,7 @@ export function AggregateCard({
       )}
       <Connection row={row} actions={actions} />
       <Cause row={row} actions={actions} />
+      <Commands row={row} actions={actions} />
       <Execution row={row} actions={actions} />
       {open && (
         <>
