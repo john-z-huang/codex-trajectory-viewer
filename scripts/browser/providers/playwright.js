@@ -133,7 +133,7 @@ const PLAYWRIGHT_PAGE_SCRIPT = `async page => {
   const subagents = await page.evaluate(${SUBAGENT_PAGE_SCRIPT});
   await page.screenshot({ path: 'sqlite-subagent.png' });
   const tree = await page.evaluate(${TREE_PAGE_SCRIPT});
-  await page.screenshot({ path: 'session-tree.png' });
+  await page.screenshot({ path: 'session-tree-conversation.png' });
   const aggregate = await page.evaluate(${AGGREGATE_PAGE_SCRIPT});
   const activePanel = page.locator('.session-tab-panel:not([hidden])');
   await activePanel.getByRole('tab', {name:'聚合轨迹'}).click();

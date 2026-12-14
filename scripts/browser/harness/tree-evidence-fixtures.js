@@ -1,4 +1,6 @@
 export function treeEvidenceRecords(session) {
+  const prompt =
+    "Synthetic second turn message" + "\n\n检查会话树中的合成记录。".repeat(10);
   if (session.title !== "CLI smoke detail target") return [];
 
   return [
@@ -65,6 +67,8 @@ export function treeEvidenceRecords(session) {
         turn_id: "synthetic-turn-2",
         run_id: "synthetic-run",
         attempt_id: "synthetic-attempt",
+        model: "synthetic-codex",
+        effort: "high",
       },
     },
     {
@@ -73,7 +77,7 @@ export function treeEvidenceRecords(session) {
       payload: {
         type: "user_message",
         turn_id: "synthetic-turn-2",
-        message: "Synthetic second turn message",
+        message: prompt,
       },
     },
     {
@@ -85,8 +89,19 @@ export function treeEvidenceRecords(session) {
         internal_chat_message_metadata_passthrough: {
           turn_id: "synthetic-turn-2",
         },
+        content: [{ type: "input_text", text: prompt }],
+      },
+    },
+    {
+      timestamp: "2026-11-02T10:56:01.500Z",
+      type: "response_item",
+      payload: {
+        type: "message",
+        role: "assistant",
+        phase: "commentary",
+        turn_id: "synthetic-turn-2",
         content: [
-          { type: "input_text", text: "Synthetic second turn message" },
+          { type: "output_text", text: "Checking **synthetic progress**." },
         ],
       },
     },
