@@ -36,6 +36,16 @@ React + Vite 展示端，独立维护依赖、类型检查、测试及静态构�
 
 首次进入标签时才加载[会话树](src/components/session-tree/)。[Codex 事件适配](src/lib/session-tree/codex-adapter.ts)先按线程、版本和调用标识定位迟到的命令结果及增量，再用公共模型处理轮次与活动。[执行树模型](src/lib/session-tree/model.ts)负责构建任务、尝试、原生轮次、执行节点和来源条目。只有明确的 `run_id` 和 `attempt_id` 才会合并相邻的同一任务或尝试。标识缺失的记录按原轮次展示。
 
+### 阅读对话与查看证据
+
+- 进入会话树后按轮次连续阅读。顶部的“跳转轮次”按请求摘要定位，限于当前会话的已加载轮次。点击轮次标题可以收起正文，仍可看到请求摘要、状态和耗时。展开时显示记录中的模型和推理强度。
+- 用户请求靠右展示，长请求可展开和收起。助手消息在对话中渲染 Markdown。消息旁的“复制”复制正文原文，保留 Markdown 标记。超长正文沿用分段翻页。
+- [对话分组](src/lib/session-tree/conversation.ts)在每次请求内单独判断最终答复。已完成答复前的思考、进度消息和工具活动可折叠查看。异步通知和简短收尾前的完整答复仍可直接阅读。失败、中断、交互请求、计划更新和子代理入口保留在对话里。耗时取自记录的时长或可确认的起止时间。
+- [工作记录](src/lib/session-tree/work-log.ts)按逻辑调用计数。展开活动组可查看命令、文件路径、搜索词或工具名，继续展开单条记录可核对输入、输出和退出码。命令输出按纯文本显示。计划展开后逐项显示进度，子代理仍可从对应委派处展开。
+- “轮次详情”收纳任务、尝试、轮次标识和上下文。点击“证据”可查看节点路径、原生标识、JSONL 行号或 SQLite 历史序号，再按需查看原文。按 Esc 关闭证据面板并返回触发按钮。会话树只回放历史，不发送消息、执行命令或恢复任务。
+
+### 来源与归属
+
 - [继承历史](../server/README.md#会话树的继承历史)按文件独立展开，保留各自的原始行号和版本。选择“查看旧分支”可跳到原文件中被截掉的第一行。文件内的 `thread_rolled_back.num_turns` 将对应轮次移到“已回退的轮次”。无法确认范围时保留原记录并提示。回退后只有 SQLite 证据的轮次单独列出，等同一轮 JSONL 加载后再确认归属。
 - 在同一轮中，仅合并明确标记为 `final_answer`、已完成且正文相同的最终答复。节点详情保留所有条目 ID 和原始证据。普通答复与过程消息分别展示。`promptDropped` 提示只采用来源中的显式值。
 - 命令缺少结束事件且轮次已中断、失败或取消时，节点标出推断状态和依据位置。后续加载到命令自身的结束记录后重新计算。子代理按原生线程登记，在对应委派位置展示明确的执行片段。多个候选无法区分时保留活动证据和说明。
@@ -45,12 +55,16 @@ React + Vite 展示端，独立维护依赖、类型检查、测试及静态构�
 
 依据 T3 Code `ed917ee4b86d` 的 Codex 实现移植和改写。[MIT 许可](public/third-party/t3code-LICENSE.txt)随静态构建提供。服务端移植代码在源文件中保留许可。运行时只使用查看器的本地只读 API。
 
-| T3 Code 源码                                                                 | 本项目中的用途                                                                                                |
-| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `apps/server/src/project/AgentSessionScanner.ts`                             | 复用 rollout 文件名匹配规则，改写历史基准追溯和用户消息的两遍识别                                             |
-| `apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.ts`                | 移植原生引用和后台命令摘要，按本地记录适配子代理注册、命令终态和最终答复追踪                                  |
-| `apps/server/src/provider/CodexTurnTokenUsage.ts` 与 `Drivers/codexUsage.ts` | 沿用线程基线、按轮归属和响应 ID 优先的设计，保留查看器已有的差值校验                                          |
-| `packages/effect-codex-app-server/src/replay.ts`                             | [合成回放测试](test/session-tree/codex-replay.js)复用稳定序列化并校验出站顺序，将轮次和条目通知映射为合成事件 |
+| T3 Code 源码                                                                                                              | 本项目中的用途                                                                                                |
+| ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `apps/web/src/components/chat/MessagesTimeline.logic.ts`、`TimelineWorkGroupRows.tsx` 与 `WorkLog.tsx`                    | 将 macOS 桌面窗口使用的对话分组、过程折叠和活动展开规则适配为本地只读回放                                     |
+| `apps/web/src/components/chat/TimelineUserMessageRow.tsx` 与 `TimelineAssistantRows.tsx`                                  | 对照长请求折叠、回复正文、时间和复制操作，实现[对话消息](src/components/session-tree/ConversationMessage.tsx) |
+| `packages/shared/src/turnFoldReplies.ts` 与 `orchestrationV2Timeline.ts`                                                  | [保留答复](src/lib/session-tree/turn-replies.ts)时区分简短收尾、异步通知、进度说明和追加请求                  |
+| `packages/client-runtime/src/work-log/{presentation,commandLabel}.ts` 与 `packages/shared/src/orchestrationTimingCopy.ts` | 按操作类型整理工具标签与摘要，显示有来源的耗时                                                                |
+| `apps/server/src/project/AgentSessionScanner.ts`                                                                          | 复用 rollout 文件名匹配规则，改写历史基准追溯和用户消息的两遍识别                                             |
+| `apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.ts`                                                             | 移植原生引用和后台命令摘要，按本地记录适配子代理注册、命令终态和最终答复追踪                                  |
+| `apps/server/src/provider/CodexTurnTokenUsage.ts` 与 `Drivers/codexUsage.ts`                                              | 沿用线程基线、按轮归属和响应 ID 优先的设计，保留查看器已有的差值校验                                          |
+| `packages/effect-codex-app-server/src/replay.ts`                                                                          | [合成回放测试](test/session-tree/codex-replay.js)复用稳定序列化并校验出站顺序，将轮次和条目通知映射为合成事件 |
 
 [中断回放与乱序回归](test/session-tree/codex-execution.test.js)只在测试中运行。回放不会启动 Codex、录制真实会话或重新执行命令。
 
