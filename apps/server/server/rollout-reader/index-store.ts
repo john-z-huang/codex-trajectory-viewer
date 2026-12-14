@@ -2,7 +2,7 @@ import path from "node:path";
 import { IndexBuildGate } from "./build-gate.js";
 import { asReadError, staleRevision, throwIfAborted } from "./errors.js";
 import { applyRevision, assertStable, openFile } from "./file-access.js";
-import { buildIndex } from "./index-builder.js";
+import { buildIndex, hashSnapshot } from "./index-builder.js";
 import { cacheLineSpan } from "./index-data.js";
 import {
   ROLLOUT_INDEX_CACHE_MAX_FILES,
@@ -46,6 +46,7 @@ export class RolloutIndexStore {
     let opened: OpenedFile | undefined;
     try {
       opened = await openFile(this.home, request.filePath);
+      opened.previousRevision = request.previousRevision;
       if (request.revision !== undefined)
         applyRevision(opened, request.revision);
       const index = await this.getIndex(opened, request.signal);
@@ -97,6 +98,12 @@ export class RolloutIndexStore {
     ) {
       opened.digest = cached.digest;
       opened.revision = cached.revision;
+      // 另一个窗口可能已先建好新索引，仍需独立确认本次请求的旧前缀。
+      if (
+        opened.previousRevision &&
+        opened.previousRevision !== cached.revision
+      )
+        await hashSnapshot(opened, signal);
       await assertStable(this.home, opened, signal);
       if (this.cache.get(opened.filePath) === cached) {
         this.cache.delete(opened.filePath);

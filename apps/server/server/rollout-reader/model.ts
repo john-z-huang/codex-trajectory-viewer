@@ -10,6 +10,7 @@ export interface RolloutLineRecord {
 
 export interface RolloutMetadata {
   revision: string;
+  continuation?: { revision: string; recheckLastLine: boolean };
   totalLines: number;
   startLine: number;
   endLine: number;
@@ -106,11 +107,14 @@ export interface OpenedFile {
   size: number;
   identity: string;
   digest?: string;
+  previousRevision?: string;
+  continuation?: RolloutMetadata["continuation"];
 }
 
 export interface ReadRequest {
   filePath: string;
   revision?: string;
+  previousRevision?: string;
   signal?: AbortSignal;
 }
 export interface IndexedRead {

@@ -213,11 +213,25 @@ test("各会话窗口及原文视图保持有界且只接受已发现 ID", async
   );
   assert.equal(await oldDownload.text(), lines.at(-1));
   const refreshed = await fetch(
-    `${base}/api/sessions/${session.id}?view=window&line=999`,
+    `${base}/api/sessions/${session.id}?view=window&line=999&previousRevision=${window.rollout.revision}`,
   );
   const refreshedWindow = await refreshed.json();
   assert.equal(refreshedWindow.rollout.totalLines, lines.length + 1);
   assert.equal(refreshedWindow.lines.at(-1).raw, "synthetic appended row");
+  assert.deepEqual(refreshedWindow.rollout.continuation, {
+    revision: window.rollout.revision,
+    recheckLastLine: false,
+  });
+  const delta = await fetch(
+    `${base}/api/sessions/${session.id}?view=page&revision=${refreshedWindow.rollout.revision}&line=${lines.length + 1}&exact=1`,
+  );
+  const next = await delta.json();
+  assert.equal(next.rollout.startLine, lines.length + 1);
+  assert.deepEqual(
+    next.lines.map((line) => line.raw),
+    ["synthetic appended row"],
+  );
+  assert.equal(next.rollout.continuation, undefined);
 });
 
 /**

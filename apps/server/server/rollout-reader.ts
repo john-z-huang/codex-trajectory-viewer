@@ -82,11 +82,17 @@ export class RolloutReaderStore {
     filePath: string,
     line = 1,
     signal?: AbortSignal,
+    previousRevision?: string,
   ): Promise<RolloutPageData & { activities: SubagentActivity[] }> {
-    return this.indexes.withIndex({ filePath, signal }, async (context) => ({
-      ...(await readPage(context, line)),
-      activities: [...context.index.activities.values()],
-    }));
+    return this.indexes.withIndex(
+      { filePath, signal, previousRevision },
+      async (context) => {
+        const page = await readPage(context, line);
+        if (context.opened.continuation)
+          page.rollout.continuation = context.opened.continuation;
+        return { ...page, activities: [...context.index.activities.values()] };
+      },
+    );
   }
 
   async readPage(
@@ -94,9 +100,10 @@ export class RolloutReaderStore {
     revision: string,
     line: number,
     signal?: AbortSignal,
+    exact = false,
   ): Promise<RolloutPageData> {
     return this.indexes.withIndex({ filePath, revision, signal }, (context) =>
-      readPage(context, line),
+      readPage(context, line, exact),
     );
   }
 

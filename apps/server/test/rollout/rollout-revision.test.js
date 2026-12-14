@@ -5,6 +5,48 @@ import path from "node:path";
 import { RolloutReaderStore } from "../../server-dist/rollout-reader.js";
 import { createRolloutHome } from "./fixtures/rollout-reader.js";
 
+test("刷新跨块校验旧前缀，补写尾行时重读，改写或替换文件时拒绝接续", async (t) => {
+  const { home, directory } = await createRolloutHome(t);
+  const file = path.join(directory, "refresh.jsonl");
+  const original = "old\n".repeat(16400) + "partial";
+  await writeFile(file, original);
+  const reader = new RolloutReaderStore(home);
+  const { revision } = (await reader.readWindow(file)).rollout;
+  await appendFile(file, "-completed\nnext\n");
+  const refresh = () => reader.readWindow(file, 1, undefined, revision);
+  const next = await refresh();
+  assert.deepEqual(next.rollout.continuation, {
+    revision,
+    recheckLastLine: true,
+  });
+  // 另一标签先建立新索引时也验证本次请求的版本，不污染无前缀请求。
+  assert.deepEqual(
+    (await refresh()).rollout.continuation,
+    next.rollout.continuation,
+  );
+  assert.equal((await reader.readWindow(file)).rollout.continuation, undefined);
+  const page = await reader.readPage(
+    file,
+    next.rollout.revision,
+    16401,
+    undefined,
+    true,
+  );
+  assert.deepEqual(
+    page.lines.map((line) => line.raw),
+    ["partial-completed", "next"],
+  );
+
+  await writeFile(file, original.replace("old", "new") + "-completed\nmore\n");
+  assert.equal((await refresh()).rollout.continuation, undefined);
+  const replacement = path.join(directory, "replacement.jsonl");
+  await writeFile(replacement, original + "\nmore\n");
+  await rename(replacement, file);
+  assert.equal((await refresh()).rollout.continuation, undefined);
+  await writeFile(file, "short\n");
+  assert.equal((await refresh()).rollout.continuation, undefined);
+});
+
 /**
  * 追加保持旧窗口可读，刷新包含新增且改写仍失效。
  */

@@ -30,7 +30,12 @@ export async function sendWindow(context: RolloutContext, line: number) {
   } = context;
   const [window, threads, { supplement, supplementRevision }] =
     await Promise.all([
-      reader.readWindow(session._path, line, signal),
+      reader.readWindow(
+        session._path,
+        line,
+        signal,
+        context.url.searchParams.get("previousRevision") ?? undefined,
+      ),
       readThreadSummaries(
         sqliteHome,
         [session],

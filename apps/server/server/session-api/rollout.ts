@@ -96,6 +96,7 @@ async function sendVersionedView(context: RolloutContext, view: string) {
     revision,
     line,
     context.signal,
+    context.url.searchParams.get("exact") === "1",
   );
   sendJson(context.response, 200, page);
 }

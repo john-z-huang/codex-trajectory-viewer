@@ -128,21 +128,23 @@ export function overviewMetadata(index: RolloutIndex): RolloutMetadata {
 export async function readPage(
   context: IndexedRead,
   requestedLine: number,
+  exact = false,
 ): Promise<RolloutPageData> {
   const { index } = context;
   const normalized =
     index.totalLines === 0
       ? 0
       : Math.min(Math.max(1, requestedLine), index.totalLines);
-  const startLine =
+  const pageStart =
     normalized === 0
       ? 0
       : Math.floor((normalized - 1) / ROLLOUT_PAGE_SIZE) * ROLLOUT_PAGE_SIZE +
         1;
+  const startLine = exact ? normalized : pageStart;
   const endLine =
-    startLine === 0
+    pageStart === 0
       ? 0
-      : Math.min(index.totalLines, startLine + ROLLOUT_PAGE_SIZE - 1);
+      : Math.min(index.totalLines, pageStart + ROLLOUT_PAGE_SIZE - 1);
   const lines =
     startLine === 0 ? [] : await readLines(context, startLine, endLine);
   return {
