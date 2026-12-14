@@ -23,6 +23,12 @@ Server 默认只监听 `127.0.0.1:4317`，可通过 `PORT` 指定端口。端口
 
 [Web 逻辑轨迹模型](../web/README.md#逻辑轨迹模型) 在读取后组合轮次与活动。HTTP 请求仍使用发现列表中的会话 ID，JSONL 页、搜索和原文使用原始行号及 `revision`，SQLite 历史使用原始分页位置及 `supplementRevision`。活动 ID 仅用于展示层关联。
 
+### 会话树的增量刷新
+
+刷新时可向 `view=window` 传入上次的 `previousRevision`。当前版本不变时可直接保留已读行。版本变化时，服务端核对文件身份、旧字节长度和该范围内的 SHA-256，验证通过才返回 `rollout.continuation`。其中 `revision` 标识可接续的旧版本，`recheckLastLine` 表示文件增长前末行没有换行符，客户端需从该行重新读取。旧版本无效时仍返回最新窗口。
+
+会话树用新版本请求 `view=page&exact=1`，从 `line` 指定的物理行读到本页末尾。省略 `exact` 时仍返回该行所在的整页。SQLite 历史独立按 `supplementRevision` 校验。
+
 ### 会话树的继承历史
 
 当选定的 `session_meta` 含有 `history_base` 时，`view=window` 增加可选的 `treeHistory`。[历史链解析](server/session-api/history-base.ts)用文件名的最后一个 UUID 匹配 `history_base.thread_id`，只在已发现的活动和归档 JSONL 中查询。双 UUID 文件的第一个 UUID 仍标识逻辑线程。只沿继承范围内的元数据向前追溯。

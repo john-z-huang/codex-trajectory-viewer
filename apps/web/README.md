@@ -38,6 +38,8 @@ React + Vite 展示端，独立维护依赖、类型检查、测试及静态构�
 
 ### 阅读对话与查看证据
 
+- 点击“展开并读取整棵树”后，右上角的“刷新”会在原处更新当前会话和展开的子任务。已读到末尾时跟随新增内容，中途阅读时保留当前位置。刷新不会关闭自动补全，也不会重新展开手动收起的轮次。
+- [增量读取](src/components/session-evidence/resume.ts)沿用服务端确认未改变的 JSONL 前缀。上次尚未换行的末行会在新数据到达时替换。文件改写、截断或替换时重新读取该文件。SQLite 历史按自己的快照版本更新，读取失败时可以重试。
 - 进入会话树后按轮次连续阅读。顶部的“跳转轮次”按请求摘要定位，限于当前会话的已加载轮次。点击轮次标题可以收起正文，仍可看到请求摘要、状态和耗时。展开时显示记录中的模型和推理强度。
 - 用户请求靠右展示，长请求可展开和收起。助手消息在对话中渲染 Markdown。消息旁的“复制”复制正文原文，保留 Markdown 标记。超长正文沿用分段翻页。
 - [对话分组](src/lib/session-tree/conversation.ts)在每次请求内单独判断最终答复。已完成答复前的思考、进度消息和工具活动可折叠查看。异步通知和简短收尾前的完整答复仍可直接阅读。失败、中断、交互请求、计划更新和子代理入口保留在对话里。耗时取自记录的时长或可确认的起止时间。
@@ -57,6 +59,7 @@ React + Vite 展示端，独立维护依赖、类型检查、测试及静态构�
 
 | T3 Code 源码                                                                                                              | 本项目中的用途                                                                                                |
 | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `packages/client-runtime/src/state/threadHistoryMerge.ts` 与 `apps/web/src/components/chat/ReadOnlyThreadTimeline.tsx`    | 保留已加载记录，按校验过的物理行接续更新，在用户读到末尾时跟随新内容                                          |
 | `apps/web/src/components/chat/MessagesTimeline.logic.ts`、`TimelineWorkGroupRows.tsx` 与 `WorkLog.tsx`                    | 将 macOS 桌面窗口使用的对话分组、过程折叠和活动展开规则适配为本地只读回放                                     |
 | `apps/web/src/components/chat/TimelineUserMessageRow.tsx` 与 `TimelineAssistantRows.tsx`                                  | 对照长请求折叠、回复正文、时间和复制操作，实现[对话消息](src/components/session-tree/ConversationMessage.tsx) |
 | `packages/shared/src/turnFoldReplies.ts` 与 `orchestrationV2Timeline.ts`                                                  | [保留答复](src/lib/session-tree/turn-replies.ts)时区分简短收尾、异步通知、进度说明和追加请求                  |
