@@ -26,11 +26,33 @@ npm run dev
 - `mode` 可选 `jsonl`、`sqlite` 或默认的 `both`。传入未筛选的 `entries`（JSONL 投影）和 `sources`（SQLite 表），历史时间线可用 `historyEntries` 和 `historyPageSize` 替换 `thread_items` 的投影。传入 `revision`、`supplementRevision` 和各自的 `rolloutComplete`、`historyComplete`，便于保留原文位置和提示缺页。
 - 结果中的 `turns` 含轮次归属、`parentTurnId`、`rootTurnId`、边界 `boundaries` 和有序 `activities`。活动提供 `input`、`output`、`display`、`returned`、`executionEnded`、状态、起止时间、耗时及冲突提示。每条 `events` 证据保留来源、阶段、时间、展示投影和 `locator`。定位以 1 起算，JSONL 用物理行号，SQLite 用表内位置及历史页号。
 - 同一线程和轮次内，按活动语义和明确的条目、调用、运行标识分组。关系分为重复表示 `representation`、生命周期阶段 `phase` 和因果 `cause`。时间、正文、目录均不能单独确定活动身份。无可靠归属时保留在 `unassigned`，来源和关联问题见 `warnings`。有明确 ID 时分页补全沿用活动 ID，歧义时各条证据独立展示。
-- 连续的 JSONL 用户记录中，若唯一的 `user_message` 与一条携带 `internal_chat_message_metadata_passthrough.turn_id` 的响应正文完全一致，且轮次和条目标识相容，逻辑视图将两条证据放在一起。同段中仅含已知环境或指令块的响应显示为上下文。遇到缺页、重复候选或标识冲突时不按正文合并。
+- 同段 JSONL 中，先索引 `user_message` 和携带 `internal_chat_message_metadata_passthrough.turn_id` 的用户响应，再按去掉首尾空白后的正文逐一匹配。每对候选都必须唯一，轮次和条目标识必须相容。中间允许出现轮次上下文和用量记录。匹配后，同段中仅含已知环境或指令块的响应显示为上下文。缺页、重复候选或标识冲突会阻止按正文合并。
 - 轮次中断时，尚无结束记录的执行中命令会显示「轮次已中断，命令结束未记录」。退出码、结束时间和耗时仍以命令记录为准。补齐迟到的结果后重新计算状态。
 - `delegations` 按每次委派提供子线程和执行范围。将子会话模型和该范围传给 `scopeTrajectory`，仅投影可确认的子轮次和片段。缺少可靠边界时返回空片段。
 
 单来源时间线按物理位置筛选和分页，普通浏览保留最近四页投影，显式补全每批最多读取八页 JSONL 或一页 SQLite。未加载的缺口会截断隐式轮次归属。快照版本变化后重新构建，旧页不能补入新版本。原文模式继续使用原有读取、搜索、复制与下载流程。
+
+## 会话树
+
+首次进入标签时才加载[会话树](src/components/session-tree/)。[Codex 事件适配](src/lib/session-tree/codex-adapter.ts)先按线程、版本和调用标识定位迟到的命令结果及增量，再用公共模型处理轮次与活动。[执行树模型](src/lib/session-tree/model.ts)负责构建任务、尝试、原生轮次、执行节点和来源条目。只有明确的 `run_id` 和 `attempt_id` 才会合并相邻的同一任务或尝试。标识缺失的记录按原轮次展示。
+
+- [继承历史](../trajectory-server/README.md#会话树的继承历史)按文件独立展开，保留各自的原始行号和版本。选择“查看旧分支”可跳到原文件中被截掉的第一行。文件内的 `thread_rolled_back.num_turns` 将对应轮次移到“已回退的轮次”。无法确认范围时保留原记录并提示。回退后只有 SQLite 证据的轮次单独列出，等同一轮 JSONL 加载后再确认归属。
+- 在同一轮中，仅合并明确标记为 `final_answer`、已完成且正文相同的最终答复。节点详情保留所有条目 ID 和原始证据。普通答复与过程消息分别展示。`promptDropped` 提示只采用来源中的显式值。
+- 命令缺少结束事件且轮次已中断、失败或取消时，节点标出推断状态和依据位置。后续加载到命令自身的结束记录后重新计算。子代理按原生线程登记，在对应委派位置展示明确的执行片段。多个候选无法区分时保留活动证据和说明。
+- 每轮用量沿用[Token 用量规则](../docs/token-usage.md)，在单个物理文件内先按线程校验和去重，再归到各轮。缓存输入与推理 Token 分别包含在输入与输出中。继承片段独立展示，不跨文件累加快照。
+
+### T3 Code 代码来源
+
+依据 T3 Code `ed917ee4b86d` 的 Codex 实现移植和改写。[MIT 许可](public/third-party/t3code-LICENSE.txt)随静态构建提供。服务端移植代码在源文件中保留许可。运行时只使用查看器的本地只读 API。
+
+| T3 Code 源码                                                                 | 本项目中的用途                                                                                                |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `apps/server/src/project/AgentSessionScanner.ts`                             | 复用 rollout 文件名匹配规则，改写历史基准追溯和用户消息的两遍识别                                             |
+| `apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.ts`                | 移植原生引用和后台命令摘要，按本地记录适配子代理注册、命令终态和最终答复追踪                                  |
+| `apps/server/src/provider/CodexTurnTokenUsage.ts` 与 `Drivers/codexUsage.ts` | 沿用线程基线、按轮归属和响应 ID 优先的设计，保留查看器已有的差值校验                                          |
+| `packages/effect-codex-app-server/src/replay.ts`                             | [合成回放测试](test/session-tree/codex-replay.js)复用稳定序列化并校验出站顺序，将轮次和条目通知映射为合成事件 |
+
+[中断回放与乱序回归](test/session-tree/codex-execution.test.js)只在测试中运行。回放不会启动 Codex、录制真实会话或重新执行命令。
 
 ## 聚合轨迹
 

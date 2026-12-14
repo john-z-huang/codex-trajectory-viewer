@@ -31,6 +31,14 @@ Server 默认只监听 `127.0.0.1:4317`，可通过 `PORT` 指定端口。端口
 
 [Web 逻辑轨迹模型](../trajectory-web/README.md#逻辑轨迹模型) 在读取后组合轮次与活动。HTTP 请求仍使用发现列表中的会话 ID，JSONL 页、搜索和原文使用原始行号及 `revision`，SQLite 历史使用原始分页位置及 `supplementRevision`。活动 ID 仅用于展示层关联。
 
+### 会话树的继承历史
+
+当选定的 `session_meta` 含有 `history_base` 时，`view=window` 增加可选的 `treeHistory`。[历史链解析](server/session-api/history-base.ts)用文件名的最后一个 UUID 匹配 `history_base.thread_id`，只在已发现的活动和归档 JSONL 中查询。双 UUID 文件的第一个 UUID 仍标识逻辑线程。只沿继承范围内的元数据向前追溯。
+
+`prefixes` 从最早的文件开始排列。每段返回来源摘要 `source`、该文件的分页元数据 `rollout`、原始字节截止位置 `endByteOffset` 和最后一个保留的物理行号 `lineLimit`。截止位置不含该位置上的字节，按 UTF-8 字节和原换行符计算。偏移为零时不继承任何行。客户端按原文件 ID 和版本分页，最后一页可能跨过截止位置，投影前须裁掉多余的行。
+
+每条链最多继承 12 个文件，累计截止偏移最多 64 MiB。该限制针对继承部分，建立原文件分页索引时仍可能扫描整份文件。当前发现范围仅含未压缩的 `.jsonl`。若基准缺失、重复、循环、无法读取、偏移越界或超限，保留已验证片段并返回 `treeHistory.warning`。当前文件仍可浏览。
+
 ### 聚合轨迹的 SQLite 降级
 
 发现活动及归档会话时，保留 `session_meta.parent_thread_id` 中的明确父线程 ID，即使该记录没有代理角色、昵称或路径。Guardian 仍使用独立身份。父线程关系与身份字段相互冲突时，聚合页会提示并停止自动关联。
