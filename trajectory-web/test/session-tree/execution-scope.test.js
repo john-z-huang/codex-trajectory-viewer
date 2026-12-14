@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { parseRolloutText } from "../../src/lib/rollout.ts";
-import { buildSessionEvidence } from "../../src/components/session-evidence/model.ts";
-import { buildTaskTree } from "../../src/components/session-tree/model.ts";
-import { scopeTaskTree as scopeModel } from "../../src/components/session-tree/execution-scope.ts";
+import { buildTreeEvidence } from "../../src/lib/session-tree/codex-adapter.ts";
+import {
+  buildTaskTree,
+  scopeTaskTree as scopeModel,
+} from "../../src/lib/session-tree/model.ts";
 
 const record = (type, payload, seconds = null) => ({
   type,
@@ -41,7 +43,7 @@ const activity = (parent, kind, id, child = "child", seconds = null) => ({
   }),
 });
 function tree(records, rows = []) {
-  const model = buildSessionEvidence({
+  const model = buildTreeEvidence({
     entries: parseRolloutText(
       records.map((value) => JSON.stringify(value)).join("\n"),
     ),

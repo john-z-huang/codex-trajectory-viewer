@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { parseRolloutText } from "../../src/lib/rollout.ts";
-import { buildSessionEvidence } from "../../src/components/session-evidence/model.ts";
-import { buildTaskTree } from "../../src/components/session-tree/model.ts";
+import { buildTreeEvidence } from "../../src/lib/session-tree/codex-adapter.ts";
+import { buildTaskTree } from "../../src/lib/session-tree/model.ts";
 
 function project(records, rows = [], subagents = []) {
   const input = {
@@ -23,7 +23,7 @@ function project(records, rows = [], subagents = []) {
     rolloutComplete: true,
     historyComplete: true,
   };
-  return buildTaskTree(buildSessionEvidence(input), subagents);
+  return buildTaskTree(buildTreeEvidence(input), subagents);
 }
 const record = (type, payload) => ({
   type,

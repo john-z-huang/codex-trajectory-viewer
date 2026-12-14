@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { parseRolloutText } from "../../src/lib/rollout.ts";
-import { buildSessionEvidence } from "../../src/components/session-evidence/model.ts";
-import { buildTaskTree } from "../../src/components/session-tree/model.ts";
+import { buildTreeEvidence } from "../../src/lib/session-tree/codex-adapter.ts";
+import { buildTaskTree } from "../../src/lib/session-tree/model.ts";
 
 const event = (type, fields = {}) => ({
   type: "event_msg",
@@ -19,7 +19,7 @@ function nodes(records, rows = []) {
       .join("\n"),
   );
   return buildTaskTree(
-    buildSessionEvidence({
+    buildTreeEvidence({
       entries,
       sources: [
         {
@@ -174,7 +174,7 @@ test("重复hook run.id不合并，SQLite跨轮次子代理completed也不错误
     }),
   }));
   const tree = buildTaskTree(
-    buildSessionEvidence({
+    buildTreeEvidence({
       entries,
       sources: [
         {
