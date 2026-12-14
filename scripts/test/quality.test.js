@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  rename,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -44,8 +51,14 @@ test("质量入口收集暂存/未暂存/未跟踪文件，保留含空格文件
   await writeFile(path.join(root, "tracked.js"), 'const value = "original";\n');
   await writeFile(path.join(root, "new file.js"), "const next=1\n");
   await writeFile(path.join(root, "synthetic.jsonl"), '{"untouched":true}\n');
+  await writeFile(
+    path.join(root, "pnpm-lock.yaml"),
+    "lockfileVersion: '9.0'\n",
+  );
   for (const folder of [
     "node_modules",
+    ".pnpm-store",
+    "archive",
     "dist",
     "server-dist",
     "host-dist",
@@ -88,4 +101,34 @@ test("format:check失败返回非零，format只写改动范围且保留源JSONL
     runQuality("format:check", { root }),
     /Unexpected token/,
   );
+});
+
+test("迁移目录时保留同名同内容文件的格式，继续检查有改动的文件", async (t) => {
+  const { root, git } = await fixture(t);
+  const original = path.join(root, "before.js");
+  const content = "const previous=1\n";
+  await writeFile(original, content);
+  await git(["add", "before.js"]);
+  await git([
+    "-c",
+    "user.name=Synthetic",
+    "-c",
+    "user.email=synthetic@example.invalid",
+    "-c",
+    "commit.gpgSign=false",
+    "commit",
+    "--quiet",
+    "--no-verify",
+    "-m",
+    "before move",
+  ]);
+  await mkdir(path.join(root, "apps"));
+  const moved = path.join(root, "apps/before.js");
+  await rename(original, moved);
+  assert.equal(await runQuality("format", { root }), 0);
+  assert.equal(await readFile(moved, "utf8"), content);
+  await git(["add", "-A"]);
+  assert.equal(await runQuality("format:check", { root }), 0);
+  await writeFile(moved, "const next=2\n");
+  assert.equal(await runQuality("format:check", { root }), 1);
 });

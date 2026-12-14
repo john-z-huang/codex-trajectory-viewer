@@ -8,6 +8,9 @@ const exec = promisify(execFile);
 export const repositoryRoot = fileURLToPath(new URL("../", import.meta.url));
 const forbidden = new Set([
   "node_modules",
+  ".pnpm-store",
+  "archive",
+  "pnpm-lock.yaml",
   "dist",
   "server-dist",
   "host-dist",
@@ -134,11 +137,61 @@ async function processFormatFile(relative, context) {
   return { checked: 1, failed: valid ? 0 : 1 };
 }
 
+// 目录迁移在暂存前显示为删除和未跟踪。仅当文件名和 Git 内容都相同时保留原格式。
+async function unchangedMoves(root, files) {
+  const { stdout } = await exec(
+    "git",
+    [
+      "-C",
+      root,
+      "diff",
+      "--raw",
+      "--no-abbrev",
+      "-z",
+      "--no-renames",
+      "--diff-filter=D",
+      "HEAD",
+      "--",
+    ],
+    { maxBuffer: 16 * 1024 * 1024 },
+  );
+  const entries = stdout.split("\0");
+  const removed = new Set();
+  for (let i = 0; i + 1 < entries.length; i += 2) {
+    const hash = entries[i].split(" ")[2];
+    const oldPath = entries[i + 1];
+    if (isAllowedSourcePath(oldPath))
+      removed.add(hash + "/" + path.basename(oldPath));
+  }
+  const moved = new Set();
+  if (!removed.size) return moved;
+  for (let start = 0; start < files.length; start += 100) {
+    const group = files.slice(start, start + 100);
+    const { stdout: hashes } = await exec("git", [
+      "-C",
+      root,
+      "hash-object",
+      "--no-filters",
+      "--",
+      ...group,
+    ]);
+    hashes
+      .trim()
+      .split("\n")
+      .forEach((hash, index) => {
+        const file = group[index];
+        if (removed.delete(hash + "/" + path.basename(file))) moved.add(file);
+      });
+  }
+  return moved;
+}
+
 async function runFormatting(mode, root) {
   const { prettier } = await import("../tooling/runtime.js");
   const { default: options } = await import("../tooling/prettier.config.js");
   const all = mode.endsWith(":all");
   const files = await collectQualityFiles({ all, root });
+  const moved = all ? new Set() : await unchangedMoves(root, files);
   const context = {
     root,
     prettier,
@@ -148,6 +201,7 @@ async function runFormatting(mode, root) {
   let checked = 0;
   let failed = 0;
   for (const relative of files) {
+    if (moved.has(relative)) continue;
     const result = await processFormatFile(relative, context);
     checked += result.checked;
     failed += result.failed;
