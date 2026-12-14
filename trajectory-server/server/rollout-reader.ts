@@ -1,7 +1,11 @@
 /** rollout 公共接口；内部按文件快照、索引缓存与读取能力分责。 */
 import type { SubagentActivity } from "./types.js";
 import { RolloutIndexStore } from "./rollout-reader/index-store.js";
-import { overviewMetadata, readPage } from "./rollout-reader/lines.js";
+import {
+  overviewMetadata,
+  readPage,
+  historyPrefix,
+} from "./rollout-reader/lines.js";
 import { readRawChunk, streamLine } from "./rollout-reader/raw.js";
 import { scanWindow } from "./rollout-reader/scan.js";
 import { searchBytes } from "./rollout-reader/search.js";
@@ -43,6 +47,16 @@ export class RolloutReaderStore {
 
   getDiagnostics(): RolloutReaderDiagnostics {
     return this.indexes.getDiagnostics();
+  }
+
+  async readHistoryPrefix(
+    filePath: string,
+    offset: number,
+    signal?: AbortSignal,
+  ) {
+    return this.indexes.withIndex({ filePath, signal }, (context) =>
+      historyPrefix(context, offset),
+    );
   }
 
   async readOverview(

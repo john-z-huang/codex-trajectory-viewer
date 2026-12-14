@@ -17,6 +17,7 @@ function stringValue(value: unknown): string | undefined {
 }
 interface HeadRecords {
   metadata: JsonRecord | null;
+  metadataLine: number;
   initialMessage: string;
   preview: string;
   firstTimestamp: string | null;
@@ -100,25 +101,33 @@ function firstPrompt(records: JsonRecord[], start: number) {
   return fallback;
 }
 
-function parseHead(content: string, filenameId: string | null): HeadRecords {
+function decodeHeadLines(content: string) {
   const records: JsonRecord[] = [];
+  const positions: number[] = [];
   let firstTimestamp: string | null = null;
-  for (const line of content.split(/\r?\n/, 64)) {
+  for (const [index, line] of content.split(/\r?\n/, 64).entries()) {
     try {
       const parsed: unknown = JSON.parse(line);
       if (!isJsonRecord(parsed)) continue;
       firstTimestamp ??= stringValue(parsed.timestamp) ?? null;
       records.push(parsed);
+      positions.push(index + 1);
     } catch {
       /* 损坏行仍保留在详情轨迹中，发现摘要时跳过。 */
     }
   }
+  return { records, positions, firstTimestamp };
+}
+
+function parseHead(content: string, filenameId: string | null): HeadRecords {
+  const { records, positions, firstTimestamp } = decodeHeadLines(content);
   // 分叉可能复制祖先的 session_meta。身份与预览必须来自同一段。
   const index = metadataIndex(records, filenameId);
   const payload = records[index]?.payload;
   const initialMessage = index < 0 ? "" : previewText(records[index]);
   return {
     metadata: isJsonRecord(payload) ? payload : null,
+    metadataLine: positions[index] ?? 0,
     initialMessage,
     preview: initialMessage || firstPrompt(records, index + 1),
     firstTimestamp,
@@ -147,6 +156,9 @@ function sessionFromHead(
     _metadataName: stringValue(metadata.name),
     _metadataTitle: stringValue(metadata.title),
     _initialUserMessage: head.initialMessage,
+    ...(metadata.history_base != null && {
+      _historyBase: { line: head.metadataLine, value: metadata.history_base },
+    }),
   };
 }
 

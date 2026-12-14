@@ -122,7 +122,14 @@ export interface AgentHistoryGrant {
   threadId: string;
   token: string;
 }
+export interface TreeHistoryPrefix {
+  source: SessionSummaryDto;
+  rollout: RolloutMetadataDto;
+  lineLimit: number;
+  endByteOffset: number;
+}
 export interface SessionMetadataDto extends SessionSummaryDto {
+  treeHistory?: { prefixes: TreeHistoryPrefix[]; warning?: string };
   agentHistory?: AgentHistoryGrant[];
   supplement: SqliteSourceDto[];
   subagents: SubagentDto[];

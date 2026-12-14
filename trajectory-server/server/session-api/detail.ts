@@ -11,6 +11,7 @@ import type { RolloutContext, SessionDetailContext } from "./context.js";
 import { buildSubagentProjection } from "./projections.js";
 import { sendJson } from "./http.js";
 import { historyGrants } from "./agent-history.js";
+import { readCodexHistoryBase } from "./history-base.js";
 
 export function logReaderIndex(
   context: SessionDetailContext,
@@ -74,6 +75,7 @@ export async function sendWindow(context: RolloutContext, line: number) {
       children: window.activities.map((a) => a.threadId),
     }),
     subagents,
+    treeHistory: await readCodexHistoryBase(context),
     rollout: withRolloutWarnings(window.rollout),
     lines: window.lines,
   });

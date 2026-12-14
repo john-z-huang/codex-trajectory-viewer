@@ -28,6 +28,32 @@ async function* physicalLines(
   if (tail) yield tail;
 }
 
+/** Offsets are exclusive, in bytes including CR and LF. Never decode a partial line. */
+export async function historyPrefix(context: IndexedRead, offset: number) {
+  const { index } = context;
+  if (!Number.isSafeInteger(offset) || offset < 0 || offset > index.totalBytes)
+    return;
+  const rollout = overviewMetadata(index);
+  if (offset === 0) return { rollout, lineLimit: 0 };
+  if (offset === index.totalBytes)
+    return { rollout, lineLimit: index.totalLines };
+  const start = beforeOffset(index, offset);
+  for await (const line of physicalLines(context, start, Infinity)) {
+    const end = line.startOffset + line.byteLength + 1;
+    if (end === offset) return { rollout, lineLimit: line.lineNumber };
+    if (end > offset) break;
+  }
+}
+
+function beforeOffset(index: RolloutIndex, offset: number) {
+  let start = 1;
+  for (const point of index.checkpoints) {
+    if (point.byteOffset >= offset) break;
+    start = point.lineNumber;
+  }
+  return start;
+}
+
 export async function readLines(
   context: IndexedRead,
   firstLine: number,

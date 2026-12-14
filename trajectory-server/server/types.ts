@@ -33,6 +33,7 @@ export interface Session {
   _metadataName: string | undefined;
   _metadataTitle: string | undefined;
   _initialUserMessage: string | undefined;
+  _historyBase?: { line: number; value: unknown };
 }
 
 export type SessionSummary = Omit<
@@ -44,6 +45,7 @@ export type SessionSummary = Omit<
   | "_metadataName"
   | "_metadataTitle"
   | "_initialUserMessage"
+  | "_historyBase"
 > & {
   title: string;
   model: unknown;
