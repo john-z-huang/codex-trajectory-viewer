@@ -133,6 +133,22 @@ function activityIds(payload: unknown, value: unknown, run: unknown) {
     ),
   };
 }
+function executionFields(type: string, payload: unknown, value: unknown) {
+  const attribution = property(payload, "turn_attribution");
+  const field = (key: string) =>
+    identifier(property(payload, key) ?? property(attribution, key));
+  return {
+    messagePhase: identifier(property(value, "phase")),
+    executionRunId: type.startsWith("hook_") ? undefined : field("run_id"),
+    attemptId: field("attempt_id"),
+    rolledBackTurns:
+      type === "thread_rolled_back"
+        ? numeric(property(payload, "num_turns"))
+        : undefined,
+    promptDropped:
+      read(payload, "promptDropped", "prompt_dropped") === true || undefined,
+  };
+}
 function detailFacts(type: string, payload: unknown, outer: unknown): Facts {
   const item = ["item_started", "item_completed"].includes(type)
     ? property(payload, "item")
@@ -160,6 +176,7 @@ function detailFacts(type: string, payload: unknown, outer: unknown): Facts {
         identifier(property(item, "call_id")),
       ),
     ...fields(value),
+    ...executionFields(type, payload, value),
     ...tokenFields(type, payload),
     ...timing(payload, value),
     ...activityIds(payload, value, run),

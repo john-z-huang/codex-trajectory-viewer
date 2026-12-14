@@ -29,6 +29,11 @@ export type Boundary = "start" | "end" | "interrupt" | "summary";
 export interface Facts {
   type: string;
   taggedUserMessage?: boolean;
+  messagePhase?: string;
+  executionRunId?: string;
+  attemptId?: string;
+  rolledBackTurns?: number;
+  promptDropped?: boolean;
   model?: string;
   reasoningEffort?: string;
   token?: TokenObservation;
@@ -86,6 +91,7 @@ export interface EvidenceEvent {
   relations: EvidenceRelation[];
   activityKey?: string;
   userProjectionKey?: string;
+  routedCommand?: boolean;
   ambiguousIdentity?: boolean;
 }
 export interface Lifecycle {
@@ -106,6 +112,7 @@ export interface LogicalActivity extends Lifecycle {
   error: string | null;
   returned: boolean;
   executionEnded: boolean;
+  inference?: { status: string; basis: EvidenceEvent[] };
   events: EvidenceEvent[];
   relations: EvidenceRelation[];
   display: TimelineDisplayFields;

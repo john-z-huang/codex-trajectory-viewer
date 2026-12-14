@@ -1,16 +1,17 @@
-import type {
-  AggregateRow,
-  AggregatedSessionTrajectory,
-} from "../aggregate/model.ts";
+import type { AggregatedSessionTrajectory } from "../aggregate/model.ts";
 import {
   fields,
-  isModelBoundary,
   isSessionMeta,
   verifiedDelta,
   type TokenObservation,
   type TokenValues,
 } from "../token-fields.ts";
-import type { EvidenceEvent } from "../types.ts";
+import {
+  collectTokenPoint,
+  discontinuity,
+  type Point,
+  type ThreadEvents,
+} from "./token-points.ts";
 
 export interface TokenSnapshot extends TokenValues {
   rowId: string;
@@ -28,11 +29,6 @@ export interface Contribution {
   warning?: string;
 }
 export type TokenIndex = ReadonlyMap<string, Contribution>;
-interface Point {
-  row: AggregateRow;
-  event: EvidenceEvent;
-  position: number;
-}
 interface Reading extends Point {
   token: TokenObservation;
 }
@@ -53,28 +49,6 @@ interface Thread {
   seen: Set<string>;
   hasResponses: boolean;
 }
-function discontinuity({ entry, facts, boundary }: EvidenceEvent) {
-  return (
-    !!boundary ||
-    entry.warning ||
-    entry.kind === "invalid" ||
-    entry.projectionLimited ||
-    entry.oversized ||
-    isSessionMeta(facts.type) ||
-    isModelBoundary(facts.type) ||
-    [
-      "turn_context",
-      "compacted",
-      "context_compacted",
-      "thread_rolled_back",
-      "session_configured",
-    ].includes(facts.type)
-  );
-}
-interface ThreadEvents {
-  revisions: Set<EvidenceEvent["locator"]["revision"]>;
-  points: Point[];
-}
 function threadEvents(model: AggregatedSessionTrajectory) {
   const threads = new Map<string, ThreadEvents>();
   // evidence 包括根轮次的边界。每个逻辑活动只访问一次，版本校验覆盖所有 JSONL 证据。
@@ -87,12 +61,7 @@ function threadEvents(model: AggregatedSessionTrajectory) {
       group = { revisions: new Set(), points: [] };
       threads.set(threadId, group);
     }
-    for (const event of events) {
-      if (event.source !== "jsonl") continue;
-      group.revisions.add(event.locator.revision);
-      if (event.facts.token || discontinuity(event))
-        group.points.push({ row, event, position: event.locator.position });
-    }
+    for (const event of events) collectTokenPoint(group, row, event);
   }
   return threads;
 }
@@ -243,7 +212,7 @@ function observe(state: Thread, point: Reading): Contribution {
   else counter(state, point, item);
   return item;
 }
-function indexThread(
+export function indexThread(
   { points, revisions }: ThreadEvents,
   index: Map<string, Contribution>,
   rootThreadId?: string,

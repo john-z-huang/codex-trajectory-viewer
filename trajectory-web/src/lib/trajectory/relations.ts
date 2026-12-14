@@ -35,7 +35,7 @@ function callKey(
   if (aliases.has(itemId)) return aliases.get(itemId);
   // Codex 的执行投影用 call_id 作为条目 ID。返回消息自身的 ID 不具有这种含义。
   if (
-    /^(commandExecution|fileChange|dynamicToolCall|mcpToolCall|collabAgentToolCall)$/i.test(
+    /^(command_?execution|fileChange|dynamicToolCall|mcpToolCall|collabAgentToolCall)$/i.test(
       itemType ?? type,
     )
   )
@@ -61,6 +61,7 @@ function identity(
 }
 function slot(event: EvidenceEvent) {
   const { phase, source, facts } = event;
+  if (facts.type === "exec_command_output_delta") return event.id;
   const role = phase === "content" || facts.delegation ? facts.type : phase;
   return `${source}:${role}`;
 }
@@ -72,7 +73,10 @@ function family(event: EvidenceEvent) {
     return "collaboration";
   if (token.startsWith("mcp")) return "mcp";
   if (token.startsWith("dynamic")) return "dynamic";
-  if (/^(commandexecution|exec_command)/.test(token) || name === "exec_command")
+  if (
+    /^(command_?execution|exec_command)/.test(token) ||
+    name === "exec_command"
+  )
     return "command";
 }
 function isWaitRequest({ facts }: EvidenceEvent) {

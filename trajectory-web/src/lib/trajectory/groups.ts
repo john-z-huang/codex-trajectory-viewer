@@ -47,6 +47,7 @@ function explicitTurn(state: TurnState, event: EvidenceEvent) {
   if (
     current &&
     !current.turnId &&
+    !event.routedCommand &&
     !state.ended.has(current) &&
     event.boundary !== "start"
   ) {
@@ -86,12 +87,15 @@ function userGroup(state: TurnState, event: EvidenceEvent, current: TurnGroup) {
 function attach(state: TurnState, group: TurnGroup, event: EvidenceEvent) {
   event.turnId ??= group.turnId;
   group.events.push(event);
-  if (event.kind === "user") state.users.add(group);
+  // A background notification cannot change the owner of the next prompt.
+  if (event.routedCommand) return;
   if (event.boundary === "end" || event.boundary === "interrupt")
     state.ended.add(group);
-  if (group !== state.current || event.kind !== "context")
+  if (event.kind === "user") {
+    state.users.add(group);
+    state.lastUser = event;
+  } else if (group !== state.current || event.kind !== "context")
     state.lastUser = undefined;
-  if (event.kind === "user") state.lastUser = event;
   if (!state.ended.has(group) || group === state.current) state.current = group;
 }
 function unbound(events: EvidenceEvent[], title: string) {

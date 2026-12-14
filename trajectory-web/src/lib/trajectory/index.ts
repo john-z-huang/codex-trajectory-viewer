@@ -1,8 +1,9 @@
+import { terminalizeRunningCommandItems } from "./commands.ts";
 import { groupEvents } from "./groups.ts";
 import { jsonlEvents, sqliteEvents } from "./records.ts";
 import { activityGroups } from "./relations.ts";
 import { sourceWarnings } from "./warnings.ts";
-import { consistent, distinct, lifecycle } from "./lifecycle.ts";
+import { consistent, lifecycle } from "./lifecycle.ts";
 import { activity } from "./activity.ts";
 import { delegationRuns, matchingTurns, withinWindow } from "./delegations.ts";
 import type {
@@ -34,7 +35,7 @@ function projectTurn(
     if (run.events[0] !== events[0]) return [];
     return [activity(run.events, group.id)];
   });
-  if (time.status === "已中断") markInterruptedCommands(activities);
+  terminalizeRunningCommandItems(activities, time.status, boundaries);
   return {
     ...group,
     ...time,
@@ -45,24 +46,6 @@ function projectTurn(
   };
 }
 
-// 轮次停止后进程仍可能返回，不能用轮次的终点补造退出码、命令结束时间或耗时。
-function markInterruptedCommands(activities: LogicalTurn["activities"]) {
-  for (const entry of activities) {
-    if (
-      entry.executionEnded ||
-      !["进行中", "状态未记录"].includes(entry.status)
-    )
-      continue;
-    if (
-      entry.events.some(
-        ({ facts }) =>
-          facts.type === "exec_command_begin" ||
-          (facts.itemType ?? facts.type).toLowerCase() === "commandexecution",
-      )
-    )
-      entry.status = "轮次已中断，命令结束未记录";
-  }
-}
 function mergeableRuns(delegations: Delegation[]) {
   const runs = new Map<string, Delegation>();
   for (const run of delegations) {
@@ -116,19 +99,18 @@ function scopedInput(input: EvidenceInput) {
 }
 
 /** 输入只读投影与快照标识。JSONL 保持物理顺序，SQLite 仅凭确定的身份参与关联。 */
-export function buildTrajectory(input: EvidenceInput) {
+export function buildTrajectory(
+  input: EvidenceInput,
+  prepare?: (events: EvidenceEvent[]) => void,
+) {
   input = scopedInput(input);
   const warnings: string[] = [];
   if (!input.rolloutComplete || !input.historyComplete)
     warnings.push("当前仅关联已加载记录，加载更多后将继续补全轮次与因果关系。");
   const jsonl = jsonlEvents(input);
   const sqlite = sqliteEvents(input);
-  const threads = distinct(
-    [...jsonl, ...sqlite].map((event) => event.threadId),
-  );
-  const threadId = input.threadId ?? threads[0];
-  if (threadId)
-    for (const event of [...jsonl, ...sqlite]) event.threadId ??= threadId;
+  const threadId = resolveThread([...jsonl, ...sqlite], input.threadId);
+  prepare?.(jsonl);
   const groups = groupEvents({ jsonl, sqlite, threadId }, warnings);
   const model = project(groups, warnings);
   if (input.mode !== "jsonl")
@@ -136,6 +118,15 @@ export function buildTrajectory(input: EvidenceInput) {
   if (!jsonl.length && input.mode !== "sqlite")
     model.warnings.push("暂无可用 JSONL 记录，按已知 SQLite 轮次展示。");
   return model;
+}
+
+function resolveThread(events: EvidenceEvent[], expected?: string) {
+  const threadId =
+    expected ??
+    events.find((event) => event.threadId != null)?.threadId ??
+    undefined;
+  if (threadId) for (const event of events) event.threadId ??= threadId;
+  return threadId;
 }
 
 export type Trajectory = ReturnType<typeof buildTrajectory>;

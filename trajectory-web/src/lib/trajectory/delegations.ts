@@ -46,13 +46,35 @@ function finish(run: Delegation, events: EvidenceEvent[]) {
     run.scope.childTurnId = id.slice("subagent-completed-".length) || null;
   if (run.events[0] !== event) run.events.push(...events);
 }
+// The parent may register a subagent after receiving its first completion.
+// Only a shared, unambiguous call within this parent turn can bridge the order.
+function registeredOrder(groups: EvidenceEvent[][]) {
+  const ordered = groups.sort(compare);
+  for (let i = 1; i < ordered.length; i++) {
+    const start = ordered[i][0],
+      end = ordered[i - 1][0];
+    if (sameRegistration(start, end))
+      [ordered[i - 1], ordered[i]] = [ordered[i], ordered[i - 1]];
+  }
+  return ordered;
+}
+function sameRegistration(begin: EvidenceEvent, end: EvidenceEvent) {
+  if (begin.phase !== "begin" || end.phase !== "end") return false;
+  if (begin.ambiguousIdentity || end.ambiguousIdentity || !begin.turnId)
+    return false;
+  return (
+    begin.turnId === end.turnId &&
+    !!end.facts.callId &&
+    end.facts.callId === begin.facts.delegation?.id
+  );
+}
 function threadRuns(
   groups: EvidenceEvent[][],
   index: Map<string, EvidenceEvent>,
 ) {
   const runs: Delegation[] = [];
   let current: Delegation | undefined;
-  for (const events of groups.sort(compare)) {
+  for (const events of registeredOrder(groups)) {
     const event = events[0];
     if (event.phase === "begin") {
       const next = start(events, index);

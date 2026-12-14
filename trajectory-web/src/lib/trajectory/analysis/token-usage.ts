@@ -1,4 +1,4 @@
-import type { AggregateRow } from "../aggregate/model.ts";
+import type { TokenRow } from "./token-points.ts";
 import { fields, type TokenValues } from "../token-fields.ts";
 import {
   type TokenIndex,
@@ -89,7 +89,7 @@ function rememberSnapshot(
 }
 function contribution(
   index: TokenIndex,
-  row: AggregateRow,
+  row: TokenRow,
 ): Contribution | undefined {
   const item = index.get(row.id);
   if (!item || item.revision === row.activity?.events[0]?.locator.revision)
@@ -102,7 +102,7 @@ function contribution(
 /** 仅累计选中的活动。基线仅作佐证，快照不参与任何汇总。 */
 export function tokenUsage(
   index: TokenIndex,
-  rows: Iterable<AggregateRow>,
+  rows: Iterable<TokenRow>,
 ): TokenSummary {
   const summary = empty();
   const warnings = new Set<string>();
