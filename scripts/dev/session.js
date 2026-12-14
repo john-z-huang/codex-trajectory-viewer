@@ -7,8 +7,6 @@ const projectRoot = fileURLToPath(new URL("../../", import.meta.url));
 const compilerReady = /Found 0 errors\. Watching for file changes\./;
 const serverReady =
   /^Codex trajectory viewer listening on http:\/\/127\.0\.0\.1:\d+$/;
-const logServerReady =
-  /^Codex log server listening on http:\/\/127\.0\.0\.1:\d+$/;
 const webReady = /\bLocal:\s+(http:\/\/127\.0\.0\.1:\d+\/\S*)/;
 
 function compilerStage(cwd, label, config) {
@@ -38,15 +36,9 @@ class DevelopmentSession {
 
   constructor(options) {
     this.options = options;
-    this.serverRoot = path.join(
-      options.root,
-      options.logs ? "log-server" : "trajectory-server",
-    );
-    this.webRoot = path.join(
-      options.root,
-      options.logs ? "log-web" : "trajectory-web",
-    );
-    this.sharedRoot = path.join(options.root, "shared");
+    this.serverRoot = path.join(options.root, "apps/server");
+    this.webRoot = path.join(options.root, "apps/web");
+    this.sharedRoot = path.join(options.root, "packages/rollout-preview");
     this.ready = new Promise((resolve, reject) => {
       this.resolveReady = resolve;
       this.rejectReady = reject;
@@ -60,30 +52,25 @@ class DevelopmentSession {
   }
 
   async start() {
-    const { logs, serverOnly } = this.options;
+    const { serverOnly } = this.options;
     try {
-      if (!logs)
-        await this.launch(
-          compilerStage(this.sharedRoot, "shared", "tsconfig.json"),
-        );
       await this.launch(
-        compilerStage(
-          this.serverRoot,
-          logs ? "logs-types" : "server-types",
-          "tsconfig.server.json",
-        ),
+        compilerStage(this.sharedRoot, "shared", "tsconfig.json"),
+      );
+      await this.launch(
+        compilerStage(this.serverRoot, "server-types", "tsconfig.server.json"),
       );
       await this.launch({
         kind: "api",
-        label: logs ? "logs-api" : "api",
+        label: "api",
         cwd: this.serverRoot,
-        readiness: logs ? logServerReady : serverReady,
+        readiness: serverReady,
         args: ["--watch", "--watch-preserve-output", "server-dist/index.js"],
       });
       if (!serverOnly)
         await this.launch({
           kind: "web",
-          label: logs ? "logs-web" : "web",
+          label: "web",
           cwd: this.webRoot,
           readiness: webReady,
           args: [
@@ -128,9 +115,7 @@ class DevelopmentSession {
 
   announceWeb() {
     if (!this.stopping && this.webUrl)
-      this.options.stdout.write(
-        `[dev] ${this.options.logs ? "日志" : "轨迹"} Web 已就绪：${this.webUrl}\n`,
-      );
+      this.options.stdout.write(`[dev] 轨迹 Web 已就绪：${this.webUrl}\n`);
   }
 
   fail(message, code = 1) {
@@ -192,7 +177,6 @@ class DevelopmentSession {
 export function startDevelopment({
   root = projectRoot,
   serverOnly = false,
-  logs = false,
   environment = process.env,
   spawnProcess = spawn,
   signalSource = process,
@@ -202,7 +186,6 @@ export function startDevelopment({
   const session = new DevelopmentSession({
     root,
     serverOnly,
-    logs,
     environment,
     spawnProcess,
     signalSource,

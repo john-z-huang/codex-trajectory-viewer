@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { historyGrants } from "../../trajectory-server/server-dist/session-api/agent-history.js";
-import { AggregateStore } from "../../trajectory-web/src/components/session-aggregate/store.ts";
-import { linkSubagents } from "../../trajectory-server/server-dist/subagents.js";
-import { projectRolloutLines } from "../../trajectory-web/src/lib/rollout.ts";
+import { historyGrants } from "@codex-trajectory/server/server-dist/session-api/agent-history.js";
+import { AggregateStore } from "@codex-trajectory/web/src/components/session-aggregate/store.ts";
+import { linkSubagents } from "@codex-trajectory/server/server-dist/subagents.js";
+import { projectRolloutLines } from "@codex-trajectory/web/src/lib/rollout.ts";
 
 function project(rows) {
   const session = { id: "opaque-root", sessionId: "root" };

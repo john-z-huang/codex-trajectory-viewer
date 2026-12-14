@@ -3,10 +3,10 @@ import test from "node:test";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { createAppServer } from "../../trajectory-server/server-dist/index.js";
-import { createRolloutHome } from "../../trajectory-server/test/rollout/fixtures/rollout-reader.js";
-import { AggregateStore } from "../../trajectory-web/src/components/session-aggregate/store.ts";
-import { projectRolloutLines } from "../../trajectory-web/src/lib/rollout.ts";
+import { createAppServer } from "@codex-trajectory/server";
+import { createRolloutHome } from "@codex-trajectory/server/test/rollout/fixtures/rollout-reader.js";
+import { AggregateStore } from "@codex-trajectory/web/src/components/session-aggregate/store.ts";
+import { projectRolloutLines } from "@codex-trajectory/web/src/lib/rollout.ts";
 
 function historyFixture(file) {
   const db = new DatabaseSync(file);
