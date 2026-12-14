@@ -3,6 +3,10 @@ import test from "node:test";
 import { projectRolloutLines } from "../../src/lib/rollout.ts";
 import { buildTreeEvidence } from "../../src/lib/session-tree/codex-adapter.ts";
 import { buildTaskTree } from "../../src/lib/session-tree/model.ts";
+import {
+  conversationRows,
+  formatDuration,
+} from "../../src/lib/session-tree/conversation.ts";
 import { replay } from "./codex-replay.js";
 
 const event = (type, fields = {}) => ({
@@ -279,4 +283,193 @@ test("子代理先报告完成再注册，按同一线程、父轮次和调用�
   const ambiguous = project(records, [link, { ...link, id: "other" }]);
   assert.equal(ambiguous.children[0].link.available, false);
   assert.match(ambiguous.children[0].link.reason, /多个候选/);
+});
+
+const call = (name, args) => ({
+  type: "response_item",
+  payload: {
+    type: "function_call",
+    name,
+    call_id: name,
+    arguments: JSON.stringify(args),
+  },
+});
+const returned = (call_id, output = "ok") => ({
+  type: "response_item",
+  payload: { type: "function_call_output", call_id, output },
+});
+
+test("已完成轮次只折叠请求与答复间的工作，按逻辑调用汇总，展开顺序与原始证据可回查", () => {
+  const [turn] = project([
+    start("one"),
+    event("user_message", { message: "检查目录" }),
+    message("progress", "commentary"),
+    call("read_file", { path: "/repo/src/a.ts" }),
+    returned("read_file"),
+    event("exec_command_begin", {
+      call_id: "cmd",
+      command: ["/bin/bash", "-lc", "echo sample"],
+    }),
+    event("exec_command_end", {
+      call_id: "cmd",
+      exit_code: 0,
+      aggregated_output: "**plain**",
+    }),
+    call("grep", { pattern: "needle" }),
+    returned("grep"),
+    message("done", "final_answer"),
+    event("task_complete", { turn_id: "one", duration_ms: 62500 }),
+  ]).turns;
+  const { rows } = conversationRows(turn, "/repo");
+  assert.deepEqual(
+    rows.map((r) => r.kind),
+    ["message", "group", "message"],
+  );
+  const group = rows[1];
+  assert.equal(group.elapsed, "1 分 3 秒");
+  assert.equal(group.summary, "读取文件 × 1 · 执行命令 × 1 · 另有 1 类操作");
+  assert.deepEqual(
+    group.entries.slice(1).map((e) => e.label),
+    ["src/a.ts", "echo sample", "needle"],
+  );
+  const command = group.entries[2].node;
+  assert.deepEqual(
+    command.events.map((e) => e.locator.position),
+    [6, 7],
+  );
+  assert.equal(command.activity.output[0].kind, "plain");
+  assert.deepEqual(
+    [rows[0].node, ...group.entries.map((e) => e.node), rows[2].node],
+    turn.nodes,
+  );
+  assert.equal(formatDuration(59500), "1 分");
+  assert.equal(formatDuration(null), undefined);
+});
+
+test("轮内追加请求前的答复、失败和中断均保留在对话中，未结束的命令不虚构结果", () => {
+  const [first, second] = project([
+    start("one"),
+    event("user_message", { message: "先运行" }),
+    message("prior"),
+    event("user_message", { message: "再检查", turn_id: "one" }),
+    event("exec_command_begin", { call_id: "error", command: "false" }),
+    event("exec_command_end", { call_id: "error", exit_code: 1 }),
+    message("done", "final_answer"),
+    event("task_complete", { turn_id: "one" }),
+    start("two"),
+    message("progress", "commentary"),
+    event("exec_command_begin", { call_id: "pending", command: "sleep 5" }),
+    event("turn_aborted", { turn_id: "two" }),
+  ]).turns;
+  const { rows } = conversationRows(first);
+  assert.deepEqual(
+    rows.map((r) => r.kind),
+    ["message", "message", "message", "entry", "message"],
+  );
+  assert.equal(rows[3].entry.node.activity.exitCode, 1);
+  const unfinished = conversationRows(second).rows;
+  assert.deepEqual(
+    unfinished.map((r) => r.kind),
+    ["message", "entry"],
+  );
+  assert.match(unfinished[1].entry.node.inference.status, /已中断/);
+  assert.equal(unfinished[1].entry.node.activity.exitCode, null);
+});
+
+test("系统与开发者消息只归入轮次详情，搜索、MCP 和计划使用原生字段", () => {
+  const [turn] = project([
+    start("one"),
+    ...["system", "developer"].map((role) => ({
+      type: "response_item",
+      payload: {
+        type: "message",
+        role,
+        content: [{ type: "input_text", text: "**配置**" }],
+      },
+    })),
+    {
+      type: "response_item",
+      payload: {
+        type: "web_search_call",
+        action: { type: "search", query: "local" },
+      },
+    },
+    event("mcp_tool_call_begin", {
+      call_id: "mcp",
+      invocation: { server: "test", tool: "list_items", arguments: {} },
+    }),
+    event("mcp_tool_call_end", { call_id: "mcp", result: { content: [] } }),
+    call("update_plan", {
+      plan: [
+        { step: "检查来源", status: "completed" },
+        { step: "核对结果", status: "in_progress" },
+      ],
+    }),
+    returned("update_plan"),
+    message("done", "final_answer"),
+    event("task_complete", { turn_id: "one" }),
+  ]).turns;
+  const { rows, context } = conversationRows(turn);
+  assert.deepEqual(
+    context.map((n) => n.title),
+    ["系统指令", "开发者指令"],
+  );
+  assert.ok(context.every((n) => !n.activity.display.markdown));
+  assert.deepEqual(
+    rows.map((r) => r.kind),
+    ["group", "entry", "message"],
+  );
+  assert.deepEqual(
+    rows[0].entries.map((e) => e.label),
+    ["local", "list_items"],
+  );
+  assert.equal(rows[1].entry.action, "plan");
+  assert.deepEqual(
+    rows[1].entry.plan.map((step) => step.status),
+    ["已完成", "进行中"],
+  );
+});
+
+test("简短收尾前的完整答复和异步通知保持可见，过程说明仍可折叠", () => {
+  const answer = message("full");
+  answer.payload.content[0].text =
+    "## 验收结果\n\n" + "这是合成的完整说明。".repeat(20);
+  const notification = message("notice", "commentary");
+  notification.payload.delivery = "async";
+  const [turn] = project([
+    start("one"),
+    message("progress", "commentary"),
+    answer,
+    notification,
+    message("done", "final_answer"),
+    event("task_complete", { turn_id: "one" }),
+  ]).turns;
+  const { rows } = conversationRows(turn);
+  assert.deepEqual(
+    rows.map((r) => r.kind),
+    ["group", "message", "message", "message"],
+  );
+  assert.deepEqual(
+    rows.slice(1).map((r) => r.node.nativeItemRefs[0].nativeId),
+    ["full", "notice", "done"],
+  );
+});
+
+test("文件更新汇总去重且只缩短当前 cwd 下的路径，命令数组去除外层 shell", () => {
+  const [turn] = project([
+    start("edit"),
+    call("apply_patch", {
+      patch:
+        "*** Begin Patch\n*** Update File: /repo/doc.md\n*** Add File: /repo-other/test.ts\n*** Update File: doc.md\n*** End Patch",
+    }),
+    returned("apply_patch"),
+    call("shell", { command: ["/bin/zsh", "-lc", "echo ok"] }),
+    returned("shell"),
+    message("done", "final_answer"),
+    event("task_complete", { turn_id: "edit" }),
+  ]).turns;
+  const [group] = conversationRows(turn, "/repo").rows;
+  assert.equal(group.summary, "修改文件 × 1 · 执行命令 × 1");
+  assert.deepEqual(group.entries[0].files, ["doc.md", "/repo-other/test.ts"]);
+  assert.equal(group.entries[1].label, "echo ok");
 });

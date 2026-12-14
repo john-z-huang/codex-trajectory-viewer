@@ -108,9 +108,20 @@ function contiguous(event: EvidenceEvent, previous?: EvidenceEvent) {
   );
 }
 
+function prepareItem(event: EvidenceEvent) {
+  const { messageRole, type } = event.facts;
+  if (messageRole === "developer" || messageRole === "system") {
+    event.kind = "context";
+    const title = messageRole === "developer" ? "开发者指令" : "系统指令";
+    event.entry = { ...event.entry, kind: "event", title, markdown: false };
+  }
+  if (type === "web_search_call") event.kind = "tool";
+}
+
 export function prepareCodexEvents(events: EvidenceEvent[]) {
   const settledTurns = commandOwners(events);
   for (const event of events) {
+    prepareItem(event);
     if (!commandOutput(event) || event.facts.identityConflict) continue;
     if (event.facts.type === "exec_command_output_delta" && event.facts.callId)
       event.kind = "tool";

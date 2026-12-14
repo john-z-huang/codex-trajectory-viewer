@@ -74,15 +74,18 @@ function itemBody(value: unknown) {
 function fields(value: unknown) {
   const success = property(value, "success");
   const result = property(value, "result");
+  const invocation = property(value, "invocation");
   return {
-    name: identifier(read(value, "name", "tool", "event_name")),
+    name: identifier(
+      read(value, "name", "tool", "event_name") ??
+        read(invocation, "tool", "name"),
+    ),
     status: identifier(property(value, "status")),
     exitCode: numeric(read(value, "exit_code", "exitCode")),
     success: typeof success === "boolean" ? success : undefined,
     error: text(property(value, "error") ?? property(result, "Err")),
     arguments: text(
-      read(value, "arguments", "input") ??
-        property(property(value, "invocation"), "arguments"),
+      read(value, "arguments", "input") ?? property(invocation, "arguments"),
     ),
     command: text(property(value, "command")),
     changes: text(read(value, "changes", "diff")),
@@ -139,6 +142,7 @@ function executionFields(type: string, payload: unknown, value: unknown) {
     identifier(property(payload, key) ?? property(attribution, key));
   return {
     messagePhase: identifier(property(value, "phase")),
+    messageDelivery: identifier(property(value, "delivery")),
     executionRunId: type.startsWith("hook_") ? undefined : field("run_id"),
     attemptId: field("attempt_id"),
     rolledBackTurns:
@@ -194,19 +198,22 @@ export function rolloutFacts(record: unknown): Facts {
   const type = identifier(property(payload, "type"));
   if (type) {
     const facts = detailFacts(type, payload, record);
-    if (
-      family === "response_item" &&
-      type === "message" &&
-      property(payload, "role") === "user"
-    )
-      applyUserTurn(facts, payload);
+    if (family === "response_item" && type === "message")
+      applyMessage(facts, payload);
+    if (type === "web_search_call")
+      facts.searchQuery = identifier(
+        property(property(payload, "action"), "query"),
+      );
     return facts;
   }
   const key = Object.keys(Object(payload))[0] ?? "";
   return detailFacts(key, property(payload, key), record);
 }
 
-function applyUserTurn(facts: Facts, payload: unknown) {
+function applyMessage(facts: Facts, payload: unknown) {
+  const role = property(payload, "role");
+  if (role === "developer" || role === "system") facts.messageRole = role;
+  if (role !== "user") return;
   const metadata = property(
     payload,
     "internal_chat_message_metadata_passthrough",

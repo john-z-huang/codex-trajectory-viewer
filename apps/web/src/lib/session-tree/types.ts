@@ -26,6 +26,7 @@ export interface TaskNode {
   callIds: string[];
   inference?: LogicalActivity["inference"];
   replayed?: number;
+  backgroundCommand?: boolean;
   children: ChildTask[];
 }
 export interface TaskTurn {

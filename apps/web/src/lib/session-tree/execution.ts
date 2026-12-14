@@ -44,7 +44,8 @@ function nativeRefs(events: EvidenceEvent[]) {
   };
 }
 
-function commandPreview(activity: LogicalActivity, turn: LogicalTurn) {
+function backgroundCommand(activity: LogicalActivity, turn: LogicalTurn) {
+  if (!commandActivity(activity)) return;
   const events = activity.events;
   const end = turn.boundaries.find(
     (e) =>
@@ -58,7 +59,7 @@ function commandPreview(activity: LogicalActivity, turn: LogicalTurn) {
         e.locator.position > end.locator.position &&
         (e.phase === "end" || e.phase === "complete"),
     );
-  if (late && commandActivity(activity))
+  if (late)
     return codexBackgroundCommandDetail({
       command:
         events.find((e) => e.facts.command)?.facts.command ??
@@ -66,12 +67,15 @@ function commandPreview(activity: LogicalActivity, turn: LogicalTurn) {
       exitCode: activity.exitCode,
       aggregatedOutput: late.facts.output,
     });
+}
+
+function commandPreview(activity: LogicalActivity) {
   const result = activity.returned ? "调用 → 结果已返回" : "工具活动";
   const ended = activity.executionEnded ? " · 执行已结束" : "";
   return result + ended + " · " + activity.status;
 }
 
-function preview(activity: LogicalActivity, turn: LogicalTurn) {
+function preview(activity: LogicalActivity) {
   const entry = activity.display;
   if (entry.subagentActivity)
     return (
@@ -80,7 +84,7 @@ function preview(activity: LogicalActivity, turn: LogicalTurn) {
       (entry.subagentActivity.agentPath ?? "子代理")
     );
   if (activity.kind === "tool" || activity.kind === "file")
-    return commandPreview(activity, turn);
+    return commandPreview(activity);
   if (typeof entry.text === "string" && entry.text)
     return entry.text.slice(0, 180);
   return [...activity.input, ...activity.output]
@@ -116,6 +120,7 @@ function executionNode(
   ordinal: number,
 ): TaskNode {
   const kind = kindMap[activity.kind];
+  const background = backgroundCommand(activity, turn);
   return {
     id: activity.id,
     kind,
@@ -123,7 +128,8 @@ function executionNode(
     activity,
     inference: activity.inference,
     title: titleOf(kind, activity),
-    preview: preview(activity, turn),
+    preview: background ?? preview(activity),
+    backgroundCommand: Boolean(background),
     ...nativeRefs(activity.events),
     events: [...activity.events].sort(sourceOrder),
     children: [],

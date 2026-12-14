@@ -48,6 +48,7 @@ function outputParts(events: EvidenceEvent[], result?: string) {
   const execution = events.some(
     (event) =>
       event.facts.name === "exec_command" ||
+      event.facts.name === "functions.exec_command" ||
       event.facts.type === "exec_command_end" ||
       event.facts.type === "commandExecution" ||
       event.facts.itemType === "CommandExecution",

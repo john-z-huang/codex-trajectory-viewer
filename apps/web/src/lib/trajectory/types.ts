@@ -30,6 +30,9 @@ export interface Facts {
   type: string;
   taggedUserMessage?: boolean;
   messagePhase?: string;
+  messageRole?: string;
+  messageDelivery?: string;
+  searchQuery?: string;
   executionRunId?: string;
   attemptId?: string;
   rolledBackTurns?: number;
