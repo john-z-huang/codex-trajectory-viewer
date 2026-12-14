@@ -6,6 +6,7 @@ import { loadEvidenceBatch } from "./loading.ts";
 
 export interface EvidenceDataOptions {
   deferred?: boolean;
+  lineLimit?: number;
   detail: SessionMetadataDto;
   rollout?: TimelineProps["rollout"];
   active: boolean;
@@ -24,13 +25,23 @@ function sourceKey(options: EvidenceDataOptions) {
     options.detail.id,
     options.rollout?.revision,
     options.detail.supplementRevision,
+    options.lineLimit,
   ]);
 }
 
+function initialData(options: EvidenceDataOptions) {
+  const data = initialEvidenceData(options.detail, options.rollout);
+  if (options.lineLimit === undefined) return data;
+  return {
+    ...data,
+    totalLines: options.lineLimit,
+    rolloutComplete: options.lineLimit === 0,
+  };
+}
 function createRuntime(options: EvidenceDataOptions): EvidenceRuntime {
   return {
     key: sourceKey(options),
-    data: initialEvidenceData(options.detail, options.rollout),
+    data: initialData(options),
     started: false,
   };
 }
@@ -39,9 +50,7 @@ export function useSessionEvidence(options: EvidenceDataOptions) {
   const optionsRef = useRef(options);
   optionsRef.current = options;
   const runtimeRef = useRef<EvidenceRuntime | null>(null);
-  const [data, setData] = useState(() =>
-    initialEvidenceData(options.detail, options.rollout),
-  );
+  const [data, setData] = useState(() => initialData(options));
   const key = sourceKey(options);
   const loadMore = useCallback(() => {
     const input = optionsRef.current;
@@ -71,9 +80,7 @@ export function useSessionEvidence(options: EvidenceDataOptions) {
   }, [key, options.active, loadMore]);
   // effect 重置前也不能将旧记录交给携带新 revision 的原文读取子树。
   const visibleData =
-    runtimeRef.current?.key === key
-      ? data
-      : initialEvidenceData(options.detail, options.rollout);
+    runtimeRef.current?.key === key ? data : initialData(options);
   return { ...visibleData, loadMore };
 }
 

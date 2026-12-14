@@ -1,5 +1,10 @@
 import { useEffect } from "react";
-import type { TaskNode, TaskTreeModel, TreeSessionProps } from "./types.ts";
+import type {
+  TaskNode,
+  TaskTreeModel,
+  TaskTurn,
+  TreeSessionProps,
+} from "./types.ts";
 
 function initialNode(nodes: TaskNode[]) {
   return (
@@ -9,18 +14,38 @@ function initialNode(nodes: TaskNode[]) {
   );
 }
 
+function allTurns(tree: TaskTreeModel) {
+  return [...tree.turns, ...tree.rolledBack, ...tree.supplemental];
+}
+
 function selectionNode(tree: TaskTreeModel, session: TreeSessionProps) {
   const selected = session.selection;
   if (selected && selected.instanceId !== session.instanceId) return undefined;
   if (!selected && session.ancestors.length > 1) return undefined;
+  const turns = selected ? allTurns(tree) : tree.turns;
   const nodes = [
-    ...tree.turns.flatMap((turn) => turn.nodes),
+    ...turns.flatMap((turn) => turn.nodes),
     ...tree.context,
-    ...tree.turns.flatMap((turn) => (turn.boundary ? [turn.boundary] : [])),
+    ...turns.flatMap((turn) => (turn.boundary ? [turn.boundary] : [])),
   ];
   return (
-    nodes.find((node) => node.id === selected?.node.id) ?? initialNode(nodes)
+    nodes.find((node) => node.id === selected?.node.id) ??
+    nodes.find((node) =>
+      node.events.some((e) => e.id === selected?.node.events[0]?.id),
+    ) ??
+    initialNode(nodes)
   );
+}
+
+function turnPath(turn: TaskTurn | undefined, tree: TaskTreeModel) {
+  if (!turn) return ["会话上下文与未归属记录"];
+  const labels = [];
+  if (tree.rolledBack.includes(turn)) labels.push("已回退的轮次");
+  if (tree.supplemental.includes(turn))
+    labels.push("SQLite 补充轮次 · 当前分支未确认");
+  if (turn.runId) labels.push("任务 " + turn.runId);
+  if (turn.attemptId) labels.push("尝试 " + turn.attemptId);
+  return [...labels, turn.title];
 }
 
 /** 分页补全或分支重新挂载后，更新证据快照与路径，不改变所选会话。 */
@@ -38,14 +63,10 @@ export function useTreeSelection(
         session.onSelect(null);
       return;
     }
-    const turn = tree.turns.find(
+    const turn = allTurns(tree).find(
       (turn) => turn.nodes.includes(node) || turn.boundary === node,
     );
-    const path = [
-      ...session.path,
-      turn?.title ?? "会话上下文与未归属记录",
-      node.title,
-    ];
+    const path = [...session.path, ...turnPath(turn, tree), node.title];
     const selected = session.selection;
     if (
       node !== selected?.node ||

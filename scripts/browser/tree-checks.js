@@ -12,10 +12,19 @@ export const TREE_PAGE_SCRIPT = `async () => {
   };
   const source = await waitFor(() => panel.querySelector('.session-source-panel:not([hidden]) .session-tree'), 'visible tree');
   const second = await waitFor(() => source.querySelector('[data-turn-id="synthetic-turn-2"]'), 'two turns');
+  if (!second.closest('[data-run-id="synthetic-run"] [data-attempt-id="synthetic-attempt"]')) throw new Error('Missing native run or attempt');
   const requests = [...second.querySelectorAll('[data-tree-kind="request"] > button')].filter(node => node.textContent.includes('Synthetic second turn message'));
   if (requests.length !== 1) throw new Error('Expected one logical request from both JSONL projections');
   requests[0].click();
   await waitFor(() => source.querySelectorAll('.task-tree-inspector .evidence-event[data-source="jsonl"]').length === 2, 'both user message records');
+  const answers = [...second.querySelectorAll('[data-tree-kind="answer"] > button')].filter(node => node.textContent.includes('Synthetic final retry'));
+  if (answers.length !== 1) throw new Error('Expected one final answer after retry');
+  answers[0].click();
+  await waitFor(() => {
+    const refs = source.querySelector('.task-tree-inspector .task-native-refs')?.textContent;
+    return refs?.includes('synthetic-final-first') && refs.includes('synthetic-final-retry');
+  }, 'both native final answer IDs');
+  if (source.querySelectorAll('.task-tree-inspector .evidence-event[data-source="jsonl"]').length !== 2) throw new Error('Missing final retry evidence');
   const tool = await waitFor(() => [...source.querySelectorAll('[data-tree-kind="tool"] button')].find(node => node.textContent.includes('synthetic_lookup') && node.textContent.includes('SQLite')), 'merged tool');
   tool.click();
   await waitFor(() => source.querySelector('.task-tree-inspector .evidence-event[data-source="sqlite"]') && source.querySelector('.task-tree-inspector .evidence-event[data-source="jsonl"]'), 'both source evidence');

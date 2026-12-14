@@ -17,7 +17,14 @@ export function SessionHeading({
       </span>
       <h3>{session.detail.title || session.detail.preview || "未命名会话"}</h3>
       <p>
-        {tree.turns.length} 个轮次 · {tree.children.length} 次子任务执行 ·{" "}
+        {tree.turns.length} 个轮次 ·{" "}
+        {tree.turns.reduce(
+          (sum, turn) =>
+            sum +
+            turn.nodes.reduce((count, node) => count + node.children.length, 0),
+          0,
+        )}{" "}
+        次子任务执行 ·{" "}
         {tree.turns.reduce((sum, turn) => sum + turn.nodes.length, 0)}{" "}
         个推进节点
       </p>
@@ -35,15 +42,20 @@ export function SessionHeading({
 
 export function TaskProgress({
   data,
+  prefix,
 }: {
   data: ReturnType<typeof useSessionEvidence>;
+  prefix: boolean;
 }) {
   const complete = data.rolloutComplete && data.historyComplete;
+  const sqliteStatus = data.historyComplete
+    ? "SQLite 历史已读完"
+    : "SQLite 历史分批读取";
   return (
     <div className="task-tree-progress">
       <span role="status">
         JSONL {data.loadedLines} / {data.totalLines} 行 ·{" "}
-        {data.historyComplete ? "SQLite 历史已读完" : "SQLite 历史分批读取"}
+        {prefix ? "仅继承 JSONL" : sqliteStatus}
       </span>
       {(!complete || data.error) && (
         <button type="button" disabled={data.loading} onClick={data.loadMore}>

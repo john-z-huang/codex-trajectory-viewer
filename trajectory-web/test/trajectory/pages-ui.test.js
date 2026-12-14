@@ -185,8 +185,12 @@ test("三个来源按各自证据显示一张卡片，切换原始记录可独�
     ["1", "2"],
   );
   await click(tabs[2]);
-  await act(async () => new Promise((resolve) => setImmediate(resolve)));
   const tree = visible(panel);
+  const deadline = Date.now() + 5000;
+  while (!tree.querySelector(".task-tree-complete")) {
+    assert.ok(Date.now() < deadline, "会话树模块或两种来源加载超时");
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 10)));
+  }
   const tools = tree.querySelectorAll('[data-tree-kind="tool"] button');
   assert.equal(tools.length, 1);
   await click(tools[0]);

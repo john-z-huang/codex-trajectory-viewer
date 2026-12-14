@@ -1,11 +1,8 @@
-import { useMemo } from "react";
-import {
-  buildSessionEvidence,
-  useSessionEvidence,
-} from "../session-evidence/index.ts";
+import { useExecutionTree } from "./useExecutionTree.ts";
+import { useSessionEvidence } from "../session-evidence/index.ts";
+import { RunBranches } from "./RunBranches.tsx";
+import { InheritedHistory } from "./History.tsx";
 import { SessionHeading, TaskProgress } from "./SessionStatus.tsx";
-import { buildTaskTree } from "./model.ts";
-import { scopeTaskTree } from "./execution-scope.ts";
 import { ChildTaskSummary, TaskNodeButton, TurnBranch } from "./TreeNodes.tsx";
 import { useChildWindow } from "./useChildWindow.ts";
 import { useTreeSelection } from "./useTreeSelection.ts";
@@ -163,17 +160,20 @@ function SessionOutline({
     ));
   return (
     <ol className="task-tree-branches">
-      {tree.turns.map((turn, index) => (
-        <TurnBranch
-          key={turn.id}
-          turn={turn}
-          session={session}
-          initiallyOpen={index < 2}
-          renderChildren={(node, branchSession) => (
-            <DelegationBranch node={node} tree={tree} session={branchSession} />
-          )}
-        />
-      ))}
+      <RunBranches
+        tree={tree}
+        render={(turn, initiallyOpen) => (
+          <TurnBranch
+            key={turn.id}
+            turn={turn}
+            session={session}
+            initiallyOpen={initiallyOpen}
+            renderChildren={(node, branchSession) => (
+              <DelegationBranch node={node} session={branchSession} />
+            )}
+          />
+        )}
+      />
       {!!unassigned.length && (
         <li className="task-tree-unassigned">
           <h4>关联子任务 · 所属轮次未确定</h4>
@@ -190,14 +190,12 @@ function SessionOutline({
 
 function DelegationBranch({
   node,
-  tree,
   session,
 }: {
   node: TaskNode;
-  tree: TaskTreeModel;
   session: TreeSessionProps;
 }) {
-  const attached = tree.children.filter((child) => child.nodeId === node.id);
+  const attached = node.children;
   if (!attached.length) return null;
   return (
     <ol className="task-tree-branches task-tree-delegation">
@@ -239,17 +237,7 @@ function ContextBranch({
 export function TreeSession(session: TreeSessionProps) {
   const data = useSessionEvidence(session);
   useAutomaticReading(data, Boolean(session.expandAll && session.active));
-  const timeline = useMemo(
-    () => buildSessionEvidence(data),
-    [data.entries, data.sources, data.rolloutComplete, data.historyComplete],
-  );
-  const tree = useMemo(
-    () =>
-      session.run
-        ? scopeTaskTree(timeline, session.run.scope, session.detail.subagents)
-        : buildTaskTree(timeline, session.detail.subagents),
-    [timeline, session.detail.subagents, session.run?.scope],
-  );
+  const tree = useExecutionTree(data, session);
   useTreeSelection(tree, session);
   return (
     <section
@@ -257,16 +245,20 @@ export function TreeSession(session: TreeSessionProps) {
       data-tree-session={session.detail.sessionId}
     >
       <SessionHeading tree={tree} session={session} />
-      <TaskProgress data={data} />
+      <InheritedHistory
+        session={session}
+        render={(prefix) => <TreeSession {...prefix} />}
+      />
+      <TaskProgress data={data} prefix={session.lineLimit !== undefined} />
       {tree.notice && (
         <p className="task-tree-note" role="status">
           {tree.notice}
         </p>
       )}
-      {!!timeline.warnings.length && (
+      {!!tree.warnings.length && (
         <details className="task-tree-warnings">
-          <summary>来源与关联说明（{timeline.warnings.length}）</summary>
-          {timeline.warnings.map((warning) => (
+          <summary>来源与关联说明（{tree.warnings.length}）</summary>
+          {tree.warnings.map((warning) => (
             <p key={warning}>{warning}</p>
           ))}
         </details>

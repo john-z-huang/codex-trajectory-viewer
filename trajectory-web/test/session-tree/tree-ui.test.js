@@ -160,6 +160,7 @@ async function setup(t, windows, delays = {}) {
           detail: windows.root,
           rollout: windows.root.rollout,
           active,
+          onOpenSession: delays.onOpenSession,
         }),
       );
       await new Promise((resolve) => setTimeout(resolve, 20));
@@ -170,6 +171,76 @@ async function setup(t, windows, delays = {}) {
     });
   return { host, calls, render, settle, window };
 }
+
+test("展开继承片段时裁掉同页旧分支，不带入旧 SQLite，原文和旧分支跳转分别使用基准版本", async (t) => {
+  const root = windowData("root");
+  const base = windowData("base");
+  root.supplement[0].tables[0].rows.push({
+    turn_id: "old-sql",
+    item_json: JSON.stringify({ type: "agentMessage", text: "未确认的旧答复" }),
+  });
+  base.lines.push({
+    lineNumber: 3,
+    raw: JSON.stringify({
+      type: "event_msg",
+      payload: { type: "user_message", message: "舍弃的旧请求" },
+    }),
+  });
+  base.rollout.totalLines = base.rollout.endLine = 3;
+  root.treeHistory = {
+    prefixes: [
+      {
+        source: {
+          id: "base",
+          sessionId: "base",
+          title: "历史来源",
+          filename: "base.jsonl",
+          archived: true,
+        },
+        rollout: base.rollout,
+        lineLimit: 2,
+        endByteOffset: 200,
+      },
+    ],
+    warning: "未发现更早的基准",
+  };
+  const opened = [];
+  const view = await setup(
+    t,
+    { root, base },
+    { onOpenSession: (...args) => opened.push(args) },
+  );
+  await view.render(true);
+  await view.settle();
+  assert.ok(!view.calls.some((call) => call.id === "base"));
+  assert.match(view.host.textContent, /继承历史不完整/);
+  const unmatched = view.host.querySelector('[data-turn-id="old-sql"]');
+  assert.match(
+    unmatched.closest(".task-tree-history").textContent,
+    /SQLite 补充轮次/,
+  );
+  assert.equal(unmatched.closest(".task-tree-history").open, false);
+  await act(async () => view.host.querySelector(".task-tree-expand").click());
+  await view.settle();
+  const branch = view.host.querySelector('[data-history-id="base"]');
+  assert.match(branch.textContent, /base JSONL答复/);
+  assert.match(branch.textContent, /2 \/ 2 行/);
+  assert.doesNotMatch(branch.textContent, /舍弃的旧请求|base SQLite请求/);
+  assert.deepEqual(
+    view.calls.filter((call) => call.id === "base"),
+    [{ id: "base", view: "page" }],
+  );
+  await act(async () =>
+    branch.querySelector('[data-tree-kind="answer"] > button').click(),
+  );
+  const inspector = view.host.querySelector(".task-tree-inspector");
+  assert.match(inspector.textContent, /继承历史 · base.jsonl/);
+  assert.match(inspector.textContent, /base JSONL答复/);
+  await act(async () => branch.querySelector("p > button").click());
+  assert.deepEqual(opened, [
+    ["base", { source: "jsonl", position: 3, revision: "revision-base" }],
+  ]);
+});
 
 test("会话树按需读取双来源，展开递归子任务，折叠恢复不重复读取窗口", async (t) => {
   const windows = {

@@ -7,8 +7,11 @@ import { SourceBadges } from "./TreeNodes.tsx";
 import { TreeSession } from "./TreeSession.tsx";
 import type { TreeSelection } from "./types.ts";
 import { ChildWindowsProvider } from "./useChildWindow.ts";
+import type { OpenSession } from "../../types/session.ts";
+import { NativeEvidence } from "./ExecutionDetails.tsx";
 
 interface SessionTreeProps {
+  onOpenSession?: OpenSession;
   detail: SessionMetadataDto;
   rollout: TimelineProps["rollout"];
   active: boolean;
@@ -86,6 +89,7 @@ function EvidenceHeading({ selection }: { selection: TreeSelection }) {
       <span>{selection.sessionTitle}</span>
       <h3>{selection.node.title}</h3>
       <SourceBadges node={selection.node} />
+      <NativeEvidence node={selection.node} />
       <p>{selection.node.events.length} 条来源记录 · 保留各来源独立证据</p>
     </header>
   );
@@ -102,12 +106,9 @@ function TreeHeading({
     <header className="session-tree-heading">
       <span>任务结构</span>
       <h2>会话树</h2>
-      <p>
-        沿父代理对话查看消息与工具执行；每次委派只展开对应的子代理执行片段。
-      </p>
+      <p>按任务、尝试和轮次查看请求、执行结果与子代理的委派片段。</p>
       <p className="task-tree-note">
-        点击节点查看任务路径与双来源证据。轮次按 JSONL 顺序排列，另列仅在 SQLite
-        中出现的轮次和未归属记录。
+        选择节点可查看原生标识和来源记录。没有明确任务标识时按轮次展示。
       </p>
       <button
         type="button"

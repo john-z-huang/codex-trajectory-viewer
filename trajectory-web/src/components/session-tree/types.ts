@@ -1,46 +1,14 @@
-import type { SessionMetadataDto, SubagentDto } from "../../types/api.ts";
+import type { SessionMetadataDto } from "../../types/api.ts";
+import type { OpenSession } from "../../types/session.ts";
 import type { TimelineProps } from "../timeline/index.ts";
-import type { SessionEvidenceEvent } from "../session-evidence/index.ts";
-import type {
-  LogicalActivity,
-  LogicalTurn,
-  ChildRunScope,
-} from "../../lib/trajectory/index.ts";
+import type { ChildTask, TaskNode } from "../../lib/session-tree/types.ts";
+export type {
+  ChildTask,
+  TaskNode,
+  TaskTurn,
+  TaskTreeModel,
+} from "../../lib/session-tree/types.ts";
 
-export interface TaskNode {
-  activity?: LogicalActivity;
-  id: string;
-  kind: "request" | "reasoning" | "tool" | "activity" | "answer" | "context";
-  title: string;
-  preview: string;
-  events: SessionEvidenceEvent[];
-}
-export interface TaskTurn {
-  model: LogicalTurn;
-  boundary?: TaskNode;
-  id: string;
-  turnId: string | null;
-  title: string;
-  status: string;
-  rootTurnId: string | null;
-  parentTurnId: string | null;
-  nodes: TaskNode[];
-}
-export interface ChildTask {
-  id: string;
-  link: SubagentDto;
-  label: string;
-  turnKey: string | null;
-  nodeId: string | null;
-  events: SessionEvidenceEvent[];
-  scope: ChildRunScope;
-}
-export interface TaskTreeModel {
-  turns: TaskTurn[];
-  children: ChildTask[];
-  context: TaskNode[];
-  notice?: string;
-}
 export interface TreeSelection {
   sessionId: string;
   instanceId: string;
@@ -58,6 +26,8 @@ export interface TreeSessionProps {
   ancestors: readonly string[];
   instanceId: string;
   run?: ChildTask;
+  onOpenSession?: OpenSession;
+  lineLimit?: number;
   path: readonly string[];
   selection: TreeSelection | null;
   onSelect(selection: TreeSelection | null): void;

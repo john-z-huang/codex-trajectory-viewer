@@ -3,7 +3,9 @@ import { SessionSourceTabs } from "./SessionSourceTabs.tsx";
 import { SourceTimeline } from "../session-evidence/index.ts";
 import { SqliteSupplement } from "../sqlite/index.ts";
 import type { SessionDetailProps } from "./detail-model.ts";
-import { SessionTree } from "../session-tree/index.ts";
+const SessionTree = lazy(async () => ({
+  default: (await import("../session-tree/index.ts")).SessionTree,
+}));
 const SessionAggregate = lazy(async () => ({
   default: (await import("../session-aggregate/index.ts")).SessionAggregate,
 }));
@@ -11,12 +13,15 @@ interface SourceProps {
   props: SessionDetailProps;
   active: boolean;
 }
-function AggregateSource({ props, active }: SourceProps) {
+function useEntered(active: boolean) {
   const [entered, setEntered] = useState(active);
   useEffect(() => {
     if (active) setEntered(true);
   }, [active]);
-  if (!entered && !active) return null;
+  return entered || active;
+}
+function AggregateSource({ props, active }: SourceProps) {
+  if (!useEntered(active)) return null;
   return (
     <Suspense fallback={<p role="status">正在加载聚合轨迹…</p>}>
       <SessionAggregate {...props} active={active} />
@@ -24,18 +29,27 @@ function AggregateSource({ props, active }: SourceProps) {
   );
 }
 function TreeSource({ props, active }: SourceProps) {
+  if (!useEntered(active)) return null;
   return (
-    <SessionTree
-      key={JSON.stringify([
-        props.detail.id,
-        props.rollout?.revision,
-        props.detail.supplementRevision,
-      ])}
-      detail={props.detail}
-      rollout={props.rollout}
-      active={active}
-      tabId={props.tabId}
-    />
+    <Suspense fallback={<p role="status">正在加载会话树…</p>}>
+      <SessionTree
+        key={JSON.stringify([
+          props.detail.id,
+          props.rollout?.revision,
+          props.detail.supplementRevision,
+          props.detail.treeHistory?.prefixes.map((p) => [
+            p.source.id,
+            p.rollout.revision,
+            p.lineLimit,
+          ]),
+        ])}
+        detail={props.detail}
+        rollout={props.rollout}
+        active={active}
+        tabId={props.tabId}
+        onOpenSession={props.onOpenSession}
+      />
+    </Suspense>
   );
 }
 export function DetailSources(props: SessionDetailProps) {

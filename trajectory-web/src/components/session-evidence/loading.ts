@@ -18,6 +18,7 @@ export interface EvidenceLoadContext {
   detail: EvidenceDetail;
   agentToken?: string;
   projectOnly?: boolean;
+  lineLimit?: number;
   rollout?: TimelineProps["rollout"];
   tabId?: string;
   signal: AbortSignal;
@@ -78,17 +79,40 @@ async function loadRolloutBatch(context: EvidenceLoadContext) {
       );
     const value = await awaitTask(task, context.signal);
     if (!context.isCurrent() || value === STALE_SESSION_RESPONSE) return;
-    validatePage(value, context.current(), line);
+    const page = validatedPrefix(value, context, line);
     context.update((current) =>
       appendRolloutPage(
         current,
-        value,
+        page,
         context.projectOnly
           ? { id: context.detail.id, projectOnly: true }
           : context.detail.id,
       ),
     );
   }
+}
+// The last physical page can straddle a rewind. Validate the original
+// revision and page before projecting any line into the inherited branch.
+function validatedPrefix(
+  page: RolloutPageDto,
+  context: EvidenceLoadContext,
+  line: number,
+) {
+  const current = context.current();
+  const totalLines = context.rollout?.totalLines ?? current.totalLines;
+  validatePage(page, { ...current, totalLines }, line);
+  const limit = context.lineLimit;
+  if (limit === undefined) return page;
+  if (!Number.isSafeInteger(limit) || limit < line || limit > totalLines)
+    throw new Error("继承历史范围无效。");
+  return {
+    rollout: {
+      ...page.rollout,
+      totalLines: limit,
+      endLine: Math.min(page.rollout.endLine, limit),
+    },
+    lines: page.lines.filter((record) => record.lineNumber <= limit),
+  };
 }
 function validatePage(
   value: RolloutPageDto,

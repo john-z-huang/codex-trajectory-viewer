@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { formatDate } from "../../lib/formatters.ts";
 import { LifeDetails } from "../timeline/index.ts";
+import { TurnUsage } from "./ExecutionDetails.tsx";
 import type {
   ChildTask,
   TaskNode,
@@ -87,6 +88,8 @@ function NodePosition({ node }: { node: TaskNode }) {
       )}
       {event.source === "jsonl" && <span>L{event.entry.lineNumber}</span>}
       <span>{node.events.length} 条来源记录</span>
+      {node.inference && <span>推断状态</span>}
+      {node.replayed && <span>重复答复 × {node.replayed}</span>}
     </small>
   );
 }
@@ -148,24 +151,11 @@ function TurnNodes({
   return (
     <>
       <LifeDetails life={turn.model} />
-      {turn.boundary && (
-        <button
-          type="button"
-          className="turn-evidence-button"
-          onClick={() =>
-            session.onSelect({
-              sessionId: session.detail.id,
-              instanceId: session.instanceId,
-              sessionTitle: session.detail.title || session.detail.preview,
-              revision: session.rollout?.revision,
-              path: [...turnSession.path, "轮次证据"],
-              node: turn.boundary!,
-            })
-          }
-        >
-          轮次证据 · {turn.boundary.events.length} 条原始记录
-        </button>
+      {turn.promptDropped && (
+        <p className="warning">协议报告本次请求未写入会话。</p>
       )}
+      <TurnUsage turn={turn} />
+      <TurnBoundary turn={turn} session={turnSession} />
       <ol className="task-tree-branches">
         {turn.nodes.slice(0, limit).map((node) => (
           <TaskNodeButton key={node.id} node={node} session={turnSession}>
@@ -186,5 +176,31 @@ function TurnNodes({
         </button>
       )}
     </>
+  );
+}
+
+function TurnBoundary({
+  turn,
+  session,
+}: Pick<TurnBranchProps, "turn" | "session">) {
+  const node = turn.boundary;
+  if (!node) return null;
+  return (
+    <button
+      type="button"
+      className="turn-evidence-button"
+      onClick={() =>
+        session.onSelect({
+          sessionId: session.detail.id,
+          instanceId: session.instanceId,
+          sessionTitle: session.detail.title || session.detail.preview,
+          revision: session.rollout?.revision,
+          path: [...session.path, node.title],
+          node,
+        })
+      }
+    >
+      轮次证据 · {node.events.length} 条原始记录
+    </button>
   );
 }

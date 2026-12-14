@@ -3,6 +3,57 @@
   margin: 20px auto;
   color: #293347;
 }
+.task-tree-run,
+.task-tree-history,
+.task-tree-usage {
+  overflow-wrap: anywhere;
+  margin: 8px 0;
+  padding: 10px 12px;
+  border-inline-start: 3px solid #adc2e6;
+  background: #f5f8fd;
+  border-radius: 4px;
+  font-size: 13px;
+  line-height: 1.55;
+}
+.task-tree-run :is(h4, h5) {
+  margin: 4px 0 8px;
+  font-size: 13px;
+}
+.task-tree-history > summary,
+.task-tree-usage > summary {
+  color: #345489;
+  cursor: pointer;
+  font-weight: 600;
+}
+.task-tree-history > p > button {
+  color: #284d85;
+  background: none;
+  text-decoration: underline;
+  border: 0;
+  cursor: pointer;
+}
+.task-native-refs {
+  font-size: 12px;
+  margin: 10px 0;
+}
+.task-native-refs div {
+  display: grid;
+  grid-template-columns: 3em minmax(0, 1fr);
+  margin-top: 4px;
+}
+.task-native-refs dt {
+  color: #516686;
+}
+.task-native-refs dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.task-tree-inspector .task-tree-inference {
+  color: #78480d;
+  background: #fff4d7;
+  padding: 8px;
+  border-radius: 5px;
+}
 .session-tab-panel:has(
     .session-source-tab[aria-controls$="-panel-tree"][aria-selected="true"]
   )
