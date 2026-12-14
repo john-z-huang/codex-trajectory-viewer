@@ -1,9 +1,11 @@
-import { property } from "./json-fields.ts";
+import { isRecord, property } from "./json-fields.ts";
 import type {
   AgentIdentity,
   NormalizedSession,
   SessionIdentity,
 } from "../types/session.ts";
+
+const subagentKeys = ["sub_agent", "subagent", "subAgent"];
 
 function recordedText(value: unknown): string | null {
   return typeof value === "string" && value ? value : null;
@@ -27,26 +29,26 @@ function serializedSource(session: SessionIdentity): object | null {
   }
 }
 
-function threadSpawn(source: object | null): unknown {
-  return (
-    property(property(source, "sub_agent"), "thread_spawn") ??
-    property(property(source, "subagent"), "thread_spawn")
-  );
+export function threadSpawn(source: unknown) {
+  for (const key of subagentKeys) {
+    const spawn = property(property(source, key), "thread_spawn");
+    if (isRecord(spawn)) return spawn;
+  }
 }
 
 function isGuardian(session: SessionIdentity, source: object | null): boolean {
   return (
     Boolean(session.guardian) ||
     session.thread_source === "guardian_review" ||
-    property(property(source, "subagent"), "other") === "guardian" ||
-    property(property(source, "sub_agent"), "other") === "guardian"
+    subagentKeys.some(
+      (key) => property(property(source, key), "other") === "guardian",
+    )
   );
 }
 
 function hasTypedSubagentSource(source: object | null): boolean {
   return Boolean(
-    source &&
-    (Object.hasOwn(source, "sub_agent") || Object.hasOwn(source, "subagent")),
+    source && subagentKeys.some((key) => Object.hasOwn(source, key)),
   );
 }
 

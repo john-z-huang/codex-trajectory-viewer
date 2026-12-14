@@ -1,4 +1,5 @@
 import { isRecord, property } from "../json-fields.ts";
+import { threadSpawn } from "../session-identity.ts";
 
 export const fields = [
   "input",
@@ -125,6 +126,7 @@ export function isSessionMeta(type: string) {
 }
 function inheritedContext(payload: Record<string, unknown>) {
   return (
+    !!text(property(threadSpawn(payload.source), "parent_thread_id")) ||
     !!(payload.forked_from_id || payload.parent_thread_id) ||
     payload.history_base != null ||
     payload.forked_from_ordinal_exclusive != null ||

@@ -11,7 +11,7 @@ export function childThreads(database: DatabaseSync, parent: string) {
   if (columns.includes("parent_thread_id"))
     predicates.push("parent_thread_id = ?");
   if (columns.includes("source")) {
-    for (const key of ["subagent", "sub_agent"]) {
+    for (const key of ["subagent", "sub_agent", "subAgent"]) {
       predicates.push(
         `CASE WHEN json_valid(source) THEN json_extract(source, '$.${key}.thread_spawn.parent_thread_id') END = ?`,
       );

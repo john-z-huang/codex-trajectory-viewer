@@ -279,6 +279,9 @@ test("继承范围和复制的线程元数据阻止匿名快照归属，保留�
     { history_base: { thread_id: "prior", end_ordinal_exclusive: 4 } },
     { forked_from_ordinal_exclusive: 4 },
     { subagent_history_start_ordinal: 4 },
+    { source: { subagent: { thread_spawn: { parent_thread_id: "parent" } } } },
+    { source: { sub_agent: { thread_spawn: { parent_thread_id: "parent" } } } },
+    { source: { subAgent: { thread_spawn: { parent_thread_id: "parent" } } } },
     { id: "prior" },
   ]) {
     const rows = [

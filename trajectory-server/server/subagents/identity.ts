@@ -1,5 +1,7 @@
 import { isJsonRecord, type JsonRecord, type AgentMetadata } from "../types.js";
 
+const subagentKeys = ["sub_agent", "subagent", "subAgent"];
+
 export function asText(value: unknown): string | null {
   if (typeof value === "string" && value.trim()) return value;
   if (
@@ -12,26 +14,24 @@ export function asText(value: unknown): string | null {
 }
 
 export function isGuardianSession(metadata: unknown): boolean {
-  const record = isJsonRecord(metadata) ? metadata : {};
-  const source = isJsonRecord(record.source) ? record.source : {};
-  const subagent = isJsonRecord(source.subagent) ? source.subagent : {};
-  const subAgent = isJsonRecord(source.sub_agent) ? source.sub_agent : {};
+  const record = recordValue(metadata);
+  const source = recordValue(record.source);
   return (
     record.thread_source === "guardian_review" ||
-    subagent.other === "guardian" ||
-    subAgent.other === "guardian"
+    subagentKeys.some((key) => recordValue(source[key]).other === "guardian")
   );
 }
 
 function typedSource(record: JsonRecord) {
   const source = recordValue(record.source);
-  const subAgent = recordValue(source.sub_agent);
-  const subagent = recordValue(source.subagent);
-  const value = subAgent.thread_spawn ?? subagent.thread_spawn;
-  const spawn = isJsonRecord(value) ? value : null;
-  const typed =
-    Object.hasOwn(source, "sub_agent") || Object.hasOwn(source, "subagent");
-  return { spawn, typed };
+  for (const key of subagentKeys) {
+    const spawn = recordValue(source[key]).thread_spawn;
+    if (isJsonRecord(spawn)) return { spawn, typed: true };
+  }
+  return {
+    spawn: null,
+    typed: subagentKeys.some((key) => Object.hasOwn(source, key)),
+  };
 }
 
 function textId(value: unknown): string | null {
