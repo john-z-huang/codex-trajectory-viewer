@@ -33,6 +33,8 @@ export function useAutomaticReading(
     data.error,
     data.rolloutComplete,
     data.historyComplete,
+    data.loadedLines,
+    data.nextHistoryPage,
     data.loadMore,
   ]);
 }

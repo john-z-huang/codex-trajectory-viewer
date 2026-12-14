@@ -33,16 +33,6 @@ function TreeSource({ props, active }: SourceProps) {
   return (
     <Suspense fallback={<p role="status">正在加载会话树…</p>}>
       <SessionTree
-        key={JSON.stringify([
-          props.detail.id,
-          props.rollout?.revision,
-          props.detail.supplementRevision,
-          props.detail.treeHistory?.prefixes.map((p) => [
-            p.source.id,
-            p.rollout.revision,
-            p.lineLimit,
-          ]),
-        ])}
         detail={props.detail}
         rollout={props.rollout}
         active={active}

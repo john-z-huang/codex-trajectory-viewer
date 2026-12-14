@@ -14,6 +14,7 @@ export interface TreeSelection {
   instanceId: string;
   sessionTitle: string;
   revision?: string | number;
+  supplementRevision?: string;
   path: readonly string[];
   node: TaskNode;
 }

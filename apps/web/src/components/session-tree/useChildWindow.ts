@@ -22,11 +22,15 @@ interface Snapshot {
 interface Resource {
   snapshot: Snapshot;
   listeners: Set<() => void>;
+  generation?: symbol;
   controller?: AbortController;
   task?: ScheduledRequest<SessionWindowDto | typeof STALE_SESSION_RESPONSE>;
 }
 type WindowCache = Map<string, Resource>;
-const WindowContext = createContext<WindowCache | null>(null);
+const WindowContext = createContext<{
+  cache: WindowCache;
+  generation: symbol;
+} | null>(null);
 
 function resourceFor(cache: WindowCache, id: string): Resource {
   let resource = cache.get(id);
@@ -42,13 +46,13 @@ function publish(resource: Resource, snapshot: Snapshot) {
   resource.listeners.forEach((notify) => notify());
 }
 
-function stopWindows(cache: WindowCache) {
-  for (const resource of cache.values()) {
-    resource.controller?.abort();
-    resource.task?.cancel();
-    resource.controller = undefined;
-    resource.task = undefined;
-  }
+function stopWindow(resource: Resource) {
+  if (!resource.task) return;
+  resource.controller?.abort();
+  resource.task.cancel();
+  resource.controller = undefined;
+  resource.task = undefined;
+  resource.generation = undefined;
 }
 
 /** 页面持有子会话窗口，树节点改变所属轮次时不取消或重复读取同一窗口。 */
@@ -61,20 +65,30 @@ export function ChildWindowsProvider({
   children: ReactNode;
   snapshot: object;
 }) {
-  const cache = useMemo<WindowCache>(() => new Map(), [snapshot]);
+  const cache = useMemo<WindowCache>(() => new Map(), []);
+  const value = useMemo(
+    () => ({ cache, generation: Symbol() }),
+    [cache, snapshot],
+  );
   useEffect(() => {
-    if (!active) stopWindows(cache);
-    return () => stopWindows(cache);
+    return () => cache.forEach(stopWindow);
   }, [active, cache]);
-  return createElement(WindowContext.Provider, { value: cache }, children);
+  return createElement(WindowContext.Provider, { value }, children);
 }
 
-function startWindow(resource: Resource, sessionId: string) {
-  if (resource.task || resource.snapshot.detail) return;
+function startWindow(
+  resource: Resource,
+  sessionId: string,
+  generation: symbol,
+) {
+  if (resource.generation === generation) return;
+  stopWindow(resource);
+  resource.generation = generation;
+  const { detail } = resource.snapshot;
   const controller = new AbortController();
   const task = enqueueSessionView(
     sessionId,
-    { view: "window" },
+    { view: "window", previousRevision: detail?.rollout.revision },
     {
       signal: controller.signal,
       isCurrent: () => !controller.signal.aborted,
@@ -83,7 +97,7 @@ function startWindow(resource: Resource, sessionId: string) {
   );
   resource.controller = controller;
   resource.task = task;
-  publish(resource, { detail: null, error: "" });
+  if (resource.snapshot.error) publish(resource, { detail, error: "" });
   void task.promise
     .then((value) => {
       if (!controller.signal.aborted && value !== STALE_SESSION_RESPONSE)
@@ -92,7 +106,7 @@ function startWindow(resource: Resource, sessionId: string) {
     .catch((reason: unknown) => {
       if (!controller.signal.aborted)
         publish(resource, {
-          detail: null,
+          detail,
           error: reason instanceof Error ? reason.message : "子任务读取失败",
         });
     })
@@ -105,8 +119,9 @@ function startWindow(resource: Resource, sessionId: string) {
 }
 
 export function useChildWindow(sessionId: string, active: boolean) {
-  const cache = useContext(WindowContext);
-  if (!cache) throw new Error("会话树缺少窗口读取上下文");
+  const context = useContext(WindowContext);
+  if (!context) throw new Error("会话树缺少窗口读取上下文");
+  const { cache, generation } = context;
   const resource = resourceFor(cache, sessionId);
   const subscribe = useCallback(
     (notify: () => void) => {
@@ -120,12 +135,14 @@ export function useChildWindow(sessionId: string, active: boolean) {
   const read = useCallback(() => resource.snapshot, [resource]);
   const snapshot = useSyncExternalStore(subscribe, read, read);
   useEffect(() => {
-    if (active) startWindow(resource, sessionId);
-  }, [resource, sessionId, active]);
+    if (active) startWindow(resource, sessionId, generation);
+  }, [resource, sessionId, active, generation]);
   return {
     ...snapshot,
     retry: () => {
-      if (active) startWindow(resource, sessionId);
+      if (!active || resource.task) return;
+      resource.generation = undefined;
+      startWindow(resource, sessionId, generation);
     },
   };
 }

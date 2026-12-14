@@ -80,6 +80,7 @@ export function EvidenceButton({
             instanceId: session.instanceId,
             sessionTitle: session.detail.title || session.detail.preview,
             revision: session.rollout?.revision,
+            supplementRevision: session.detail.supplementRevision,
             path: [...session.path, node.title],
             node,
           },

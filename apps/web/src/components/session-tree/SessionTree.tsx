@@ -7,6 +7,7 @@ import { SourceBadges } from "./TreeNodes.tsx";
 import { TreeSession } from "./TreeSession.tsx";
 import type { TreeSelection } from "./types.ts";
 import { ChildWindowsProvider } from "./useChildWindow.ts";
+import { useTreePosition } from "./useTreePosition.ts";
 import type { OpenSession } from "../../types/session.ts";
 import { NativeEvidence } from "./ExecutionDetails.tsx";
 
@@ -123,6 +124,7 @@ function useEvidenceSelection(
   return { onSelect, closeEvidence };
 }
 function SessionTreePage(props: SessionTreeProps) {
+  const tree = useTreePosition(props.active, props.detail);
   const [selection, setSelection] = useState<TreeSelection | null>(null);
   const [expandAll, setExpandAll] = useState(false);
   const scope = `task-evidence-${useId()}`;
@@ -130,6 +132,7 @@ function SessionTreePage(props: SessionTreeProps) {
   return (
     <ChildWindowsProvider active={props.active} snapshot={props.detail}>
       <section
+        ref={tree}
         className="session-tree"
         aria-label="会话树"
         onKeyDown={(e) => {
@@ -172,10 +175,5 @@ export function SessionTree(props: SessionTreeProps) {
     if (props.active) setEntered(true);
   }, [props.active]);
   if (!entered && !props.active) return null;
-  const snapshot = JSON.stringify([
-    props.detail.id,
-    props.rollout?.revision,
-    props.detail.supplementRevision,
-  ]);
-  return <SessionTreePage key={snapshot} {...props} />;
+  return <SessionTreePage key={props.detail.id} {...props} />;
 }

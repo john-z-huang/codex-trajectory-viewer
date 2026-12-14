@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useLayoutEffect, useRef } from "react";
 import type { TaskTreeModel, TaskTurn, TreeSessionProps } from "./types.ts";
 
 function allTurns(tree: TaskTreeModel) {
@@ -8,6 +8,12 @@ function allTurns(tree: TaskTreeModel) {
 function selectionNode(tree: TaskTreeModel, session: TreeSessionProps) {
   const selected = session.selection;
   if (!selected || selected.instanceId !== session.instanceId) return;
+  if (selected.supplementRevision !== session.detail.supplementRevision) return;
+  if (
+    selected.revision !== session.rollout?.revision &&
+    selected.revision !== session.rollout?.continuation?.revision
+  )
+    return;
   const turns = allTurns(tree);
   const nodes = [
     ...turns.flatMap((turn) => turn.nodes),
@@ -33,15 +39,34 @@ function turnPath(turn: TaskTurn | undefined, tree: TaskTreeModel) {
   return [...labels, turn.title];
 }
 
-/** 分页补全或分支重新挂载后，更新证据快照与路径，不改变所选会话。 */
+// 刷新可能移除整个子任务或继承片段。此时该实例没有下一次渲染来校验节点。
+function useSelectionOwner({
+  instanceId,
+  selection,
+  onSelect,
+}: TreeSessionProps) {
+  const owner = useRef<string | undefined>(undefined);
+  useLayoutEffect(
+    () => () => {
+      if (owner.current === instanceId) onSelect(null);
+    },
+    [instanceId, onSelect],
+  );
+  useLayoutEffect(() => {
+    owner.current = selection?.instanceId;
+  }, [selection]);
+}
+
+/** 分页补全后，更新证据快照与路径，不改变所选会话。 */
 export function useTreeSelection(
   tree: TaskTreeModel,
   session: TreeSessionProps,
 ) {
+  useSelectionOwner(session);
   const title = session.detail.title || session.detail.preview;
   const revision = session.rollout?.revision;
   const pathKey = JSON.stringify(session.path);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const node = selectionNode(tree, session);
     if (!node) {
       if (session.selection?.instanceId === session.instanceId)
@@ -55,6 +80,8 @@ export function useTreeSelection(
     const selected = session.selection;
     if (
       node !== selected?.node ||
+      selected.revision !== revision ||
+      selected.sessionTitle !== title ||
       JSON.stringify(path) !== JSON.stringify(selected?.path)
     )
       session.onSelect({
@@ -63,6 +90,7 @@ export function useTreeSelection(
         instanceId: session.instanceId,
         sessionTitle: title,
         revision,
+        supplementRevision: session.detail.supplementRevision,
         path,
       });
   }, [

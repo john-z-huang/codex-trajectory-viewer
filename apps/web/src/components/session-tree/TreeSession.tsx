@@ -111,35 +111,39 @@ function LoadedChild({
     child.link.available ? child.link.id : "",
     active,
   );
-  if (resource.error)
-    return (
-      <p role="alert" className="warning">
-        {resource.error}{" "}
-        <button type="button" onClick={resource.retry}>
-          重试子任务
-        </button>
-      </p>
-    );
+  const warning = resource.error && (
+    <p role="alert" className="warning">
+      {resource.error}{" "}
+      <button type="button" onClick={resource.retry}>
+        重试子任务
+      </button>
+    </p>
+  );
   if (!resource.detail)
     return (
-      <p role="status" className="task-tree-note">
-        正在读取子任务…
-      </p>
+      warning || (
+        <p role="status" className="task-tree-note">
+          正在读取子任务…
+        </p>
+      )
     );
   return (
-    <TreeSession
-      {...session}
-      detail={resource.detail}
-      rollout={resource.detail.rollout}
-      active={active}
-      run={child}
-      instanceId={`${session.instanceId}/${child.id}`}
-      ancestors={[...session.ancestors, resource.detail.sessionId]}
-      path={[
-        ...session.path,
-        resource.detail.title || resource.detail.preview || "未命名子任务",
-      ]}
-    />
+    <>
+      {warning}
+      <TreeSession
+        {...session}
+        detail={resource.detail}
+        rollout={resource.detail.rollout}
+        active={active}
+        run={child}
+        instanceId={`${session.instanceId}/${child.id}`}
+        ancestors={[...session.ancestors, resource.detail.sessionId]}
+        path={[
+          ...session.path,
+          resource.detail.title || resource.detail.preview || "未命名子任务",
+        ]}
+      />
+    </>
   );
 }
 

@@ -93,6 +93,18 @@ function childLink(id) {
   };
 }
 
+function pageFor(session, params) {
+  const startLine = Number(params.get("line"));
+  const endLine = Math.min(
+    Math.ceil(startLine / 32) * 32,
+    session.rollout.totalLines,
+  );
+  return {
+    rollout: { ...session.rollout, startLine, endLine },
+    lines: session.lines.slice(startLine - 1, endLine),
+  };
+}
+
 async function setup(t, windows, delays = {}) {
   const window = new Window({ url: "http://localhost/" });
   const saved = new Map();
@@ -110,14 +122,15 @@ async function setup(t, windows, delays = {}) {
       const id = decodeURIComponent(url.pathname.split("/").at(-1));
       const view = url.searchParams.get("view");
       calls.push({ id, view });
-      if (delays.observe) delays.observe(id, view, options.signal);
+      if (delays.observe)
+        delays.observe(id, view, options.signal, url.searchParams);
       if (delays.wait) await delays.wait(id, view);
       assert.ok(windows[id], `unexpected session ${id}`);
       return new Response(
         JSON.stringify(
           view === "window"
             ? windows[id]
-            : { rollout: windows[id].rollout, lines: windows[id].lines },
+            : pageFor(windows[id], url.searchParams),
         ),
         { status: 200 },
       );
@@ -205,11 +218,10 @@ test("展开继承片段时裁掉同页旧分支，不带入旧 SQLite，原文�
     warning: "未发现更早的基准",
   };
   const opened = [];
-  const view = await setup(
-    t,
-    { root, base },
-    { onOpenSession: (...args) => opened.push(args) },
-  );
+  const windows = { root, base };
+  const view = await setup(t, windows, {
+    onOpenSession: (...args) => opened.push(args),
+  });
   await view.render(true);
   await view.settle();
   assert.ok(!view.calls.some((call) => call.id === "base"));
@@ -240,6 +252,13 @@ test("展开继承片段时裁掉同页旧分支，不带入旧 SQLite，原文�
   assert.deepEqual(opened, [
     ["base", { source: "jsonl", position: 3, revision: "revision-base" }],
   ]);
+  windows.root = { ...root, treeHistory: undefined };
+  await view.render(true);
+  assert.ok(!inspector.isConnected);
+  assert.equal(
+    view.host.querySelector(".task-tree-expand").getAttribute("aria-pressed"),
+    "true",
+  );
 });
 
 test("会话树按需读取双来源，展开递归子任务，折叠恢复不重复读取窗口", async (t) => {
@@ -327,6 +346,94 @@ test("会话树按需读取双来源，展开递归子任务，折叠恢复不�
     view.host.querySelector(".task-tree-inspector").textContent,
     /刷新后的子任务答复/,
   );
+});
+
+function appendRecords(session, records) {
+  const lines = [...session.lines];
+  for (const record of records)
+    lines.push({ lineNumber: lines.length + 1, raw: JSON.stringify(record) });
+  return {
+    ...session,
+    lines,
+    rollout: {
+      ...session.rollout,
+      totalLines: lines.length,
+      revision: session.rollout.revision + "-next",
+      continuation: {
+        revision: session.rollout.revision,
+        recheckLastLine: false,
+      },
+    },
+  };
+}
+
+test("刷新已展开的整棵树时保留旧轮次和子任务，从未读行自动补到最后一批", async (t) => {
+  const windows = {
+    root: windowData("root", [childLink("child")]),
+    child: windowData("child"),
+  };
+  const requests = [];
+  const view = await setup(t, windows, {
+    observe: (id, view, _signal, params) => requests.push({ id, view, params }),
+  });
+  await view.render(true);
+  const button = view.host.querySelector(".task-tree-expand");
+  await act(async () => button.click());
+  await view.settle();
+  await view.settle();
+  const rootTurn = view.host.querySelector('[data-turn-id="turn-root"]');
+  const childTurn = view.host.querySelector('[data-turn-id="turn-child"]');
+  assert.ok(childTurn);
+  requests.length = 0;
+  const reply = (message) => ({
+    type: "event_msg",
+    payload: { type: "agent_message", message },
+  });
+  windows.root = appendRecords(windows.root, [
+    ...Array(257).fill({ type: "event_msg", payload: { type: "token_count" } }),
+    { type: "turn_context", payload: { turn_id: "new-turn" } },
+    reply("追加轮次的答复"),
+  ]);
+  windows.child = appendRecords(windows.child, [reply("子任务追加")]);
+  await view.render(true);
+  await view.settle();
+  await view.settle();
+  assert.ok(
+    button.isConnected && rootTurn.isConnected && childTurn.isConnected,
+  );
+  assert.equal(button.getAttribute("aria-pressed"), "true");
+  assert.match(view.host.textContent, /261 \/ 261 行/);
+  assert.match(
+    view.host.querySelector('[data-turn-id="new-turn"]').textContent,
+    /追加轮次的答复/,
+  );
+  assert.match(childTurn.textContent, /子任务追加/);
+  const pages = requests.filter((r) => r.view === "page");
+  assert.ok(pages.every((r) => r.params.get("exact") === "1"));
+  assert.deepEqual(
+    pages
+      .filter((r) => r.id === "root")
+      .map((r) => Number(r.params.get("line"))),
+    [3, 33, 65, 97, 129, 161, 193, 225, 257],
+  );
+  assert.deepEqual(
+    pages.filter((r) => r.id === "child").map((r) => r.params.get("line")),
+    ["3"],
+  );
+  assert.equal(
+    requests.find((r) => r.view === "window").params.get("previousRevision"),
+    "revision-child",
+  );
+
+  requests.length = 0;
+  windows.root = { ...windows.root };
+  await view.render(true);
+  await view.settle();
+  assert.deepEqual(
+    requests.map((r) => r.view),
+    ["window"],
+  );
+  assert.ok(childTurn.isConnected);
 });
 
 test("循环和缺失子任务可读降级，不发起任意会话请求", async (t) => {
