@@ -189,6 +189,79 @@ test("整合页按需读取有界批次，并累计 JSONL 与 SQLite 历史而�
   }
 });
 
+test("补写未换行的尾行时只替换该行，失败后再刷新沿用已读记录和历史页", async () => {
+  const calls = [];
+  let failOnce = true;
+  const ui = await setup(async (request) => {
+    const url = new URL(String(request), "http://localhost");
+    if (url.searchParams.get("view") === "history") {
+      calls.push("history");
+      return {
+        ok: true,
+        json: async () => ({ supplement: history(2, false) }),
+      };
+    }
+    calls.push(url.searchParams.get("line"));
+    const initial = url.searchParams.get("revision") === "rollout-1";
+    if (!initial && failOnce) {
+      failOnce = false;
+      return {
+        ok: false,
+        status: 409,
+        json: async () => ({ code: "revision_mismatch" }),
+      };
+    }
+    const page = pageFor(url, initial ? 2 : 3);
+    if (initial) page.lines[1].raw = "{";
+    return { ok: true, json: async () => page };
+  });
+  try {
+    await ui.render(
+      input({
+        active: true,
+        rollout: { revision: "rollout-1", totalLines: 2 },
+      }),
+    );
+    const original = ui.value().entries;
+    assert.equal(original[1].kind, "invalid");
+    const rollout = {
+      revision: "rollout-2",
+      totalLines: 3,
+      continuation: { revision: "rollout-1", recheckLastLine: true },
+    };
+    await ui.render(input({ active: true, rollout }));
+    assert.match(ui.value().error, /刷新/);
+    assert.ok(ui.value().entries === original);
+    await ui.render(
+      input({
+        active: true,
+        rollout: { revision: "rollout-2", totalLines: 3 },
+      }),
+    );
+    assert.equal(ui.value().error, null);
+    assert.ok(ui.value().entries[0] === original[0]);
+    assert.deepEqual(
+      ui.value().entries.map((entry) => entry.lineNumber),
+      [1, 2, 3],
+    );
+    assert.match(ui.value().entries[1].raw, /message-2/);
+    assert.equal(ui.value().sources[1].tables[0].rows.length, 2);
+    assert.deepEqual(calls, ["1", "history", "2", "2"]);
+    await ui.render(
+      input({
+        active: true,
+        rollout,
+        detail: { ...input().detail, supplementRevision: "sqlite-2" },
+      }),
+    );
+    assert.equal(calls.at(-1), "history");
+    assert.equal(calls.length, 5);
+    assert.ok(ui.value().entries[0] === original[0]);
+  } finally {
+    await ui.cleanup();
+  }
+});
+
 test("切换隐藏与版本变化会取消旧请求，迟到响应不能污染新的整合数据", async () => {
   const calls = [];
   const ui = await setup(

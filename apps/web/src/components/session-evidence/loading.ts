@@ -68,11 +68,14 @@ async function loadRolloutBatch(context: EvidenceLoadContext) {
   const pages = context.projectOnly ? 2 : 8;
   for (let count = 0; count < pages; count += 1) {
     if (!context.isCurrent() || context.current().rolloutComplete) return;
-    const line = context.current().loadedLines + 1;
+    const current = context.current();
+    const line = current.recheckLastLine
+      ? current.loadedLines
+      : current.loadedLines + 1;
     const task: ScheduledRequest<RolloutPageDto | StaleSessionResponse> =
       enqueueSessionView(
         context.detail.id,
-        { view: "page", revision, line },
+        { view: "page", revision, line, exact: 1 },
         requestOptions(context),
       );
     const value = await awaitTask(task, context.signal);

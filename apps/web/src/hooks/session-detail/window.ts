@@ -79,7 +79,11 @@ function startWindow(
   state.setPageLoading(true);
   const task = enqueueSessionView(
     state.sessionId,
-    { view: "window", line: input.line },
+    {
+      view: "window",
+      line: input.line,
+      previousRevision: state.currentRolloutRef.current?.revision,
+    },
     requestOptions(state, request),
   );
   state.windowRequestRef.current = { ...request, task };

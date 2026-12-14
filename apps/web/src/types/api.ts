@@ -31,6 +31,7 @@ export type SessionListItem = NormalizedSession<SessionSummaryDto>;
 
 export interface RolloutMetadataDto {
   revision: string;
+  continuation?: { revision: string; recheckLastLine: boolean };
   totalLines: number;
   startLine: number;
   endLine: number;
@@ -157,8 +158,8 @@ export interface ApiErrorDto {
 }
 
 export type SessionViewParams =
-  | { view: "window"; line?: number }
-  | { view: "page"; revision: string; line: number }
+  | { view: "window"; line?: number; previousRevision?: string }
+  | { view: "page"; revision: string; line: number; exact?: 1 }
   | {
       view: "raw";
       revision: string | number | undefined;

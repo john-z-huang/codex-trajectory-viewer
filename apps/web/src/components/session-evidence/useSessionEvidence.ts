@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { SessionMetadataDto } from "../../types/api.ts";
 import type { TimelineProps } from "../timeline/index.ts";
 import { initialEvidenceData, type EvidenceData } from "./data.ts";
 import { loadEvidenceBatch } from "./loading.ts";
+import { resumeEvidence } from "./resume.ts";
 
 export interface EvidenceDataOptions {
   deferred?: boolean;
@@ -22,6 +23,7 @@ interface EvidenceRuntime {
 function sourceKey(options: EvidenceDataOptions) {
   return JSON.stringify([
     options.detail.id,
+    options.detail.threadId ?? options.detail.sessionId,
     options.rollout?.revision,
     options.detail.supplementRevision,
     options.lineLimit,
@@ -37,10 +39,17 @@ function initialData(options: EvidenceDataOptions) {
     rolloutComplete: options.lineLimit === 0,
   };
 }
-function createRuntime(options: EvidenceDataOptions): EvidenceRuntime {
+function createRuntime(
+  options: EvidenceDataOptions,
+  previous?: EvidenceData,
+): EvidenceRuntime {
+  const initial = initialData(options);
   return {
     key: sourceKey(options),
-    data: initialData(options),
+    data:
+      previous && !options.deferred
+        ? resumeEvidence(previous, initial, options.rollout)
+        : initial,
     started: false,
   };
 }
@@ -49,8 +58,14 @@ export function useSessionEvidence(options: EvidenceDataOptions) {
   const optionsRef = useRef(options);
   optionsRef.current = options;
   const runtimeRef = useRef<EvidenceRuntime | null>(null);
-  const [data, setData] = useState(() => initialData(options));
   const key = sourceKey(options);
+  const snapshot = options.deferred ? undefined : options.detail;
+  // 在首次渲染新版本时就接续已校验的数据，避免空树使滚动容器收缩。
+  const next = useMemo(
+    () => createRuntime(options, runtimeRef.current?.data),
+    [key, snapshot],
+  );
+  const [data, setData] = useState(next.data);
   const loadMore = useCallback(() => {
     const input = optionsRef.current;
     const runtime = runtimeRef.current;
@@ -61,13 +76,19 @@ export function useSessionEvidence(options: EvidenceDataOptions) {
   useEffect(() => {
     const input = optionsRef.current;
     let runtime = runtimeRef.current;
-    if (!runtime || runtime.key !== key) {
+    if (runtime !== next) {
       runtime?.controller?.abort();
-      runtime = createRuntime(input);
+      runtime = next;
       runtimeRef.current = runtime;
       setData(runtime.data);
     }
-    if (input.active && !runtime.started && !input.deferred) loadMore();
+    if (
+      input.active &&
+      !runtime.started &&
+      !input.deferred &&
+      !(runtime.data.rolloutComplete && runtime.data.historyComplete)
+    )
+      loadMore();
     return () => {
       if (!runtime.controller) return;
       runtime.controller.abort();
@@ -76,10 +97,8 @@ export function useSessionEvidence(options: EvidenceDataOptions) {
       runtime.data = { ...runtime.data, loading: false };
       setData(runtime.data);
     };
-  }, [key, options.active, loadMore]);
-  // effect 重置前也不能将旧记录交给携带新 revision 的原文读取子树。
-  const visibleData =
-    runtimeRef.current?.key === key ? data : initialData(options);
+  }, [next, options.active, loadMore]);
+  const visibleData = runtimeRef.current === next ? data : next.data;
   return { ...visibleData, loadMore };
 }
 

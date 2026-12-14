@@ -22,6 +22,7 @@ export interface EvidenceData {
   agentHistory: AgentHistoryGrant[];
   sources: SqliteSourceDto[];
   loadedLines: number;
+  recheckLastLine?: boolean;
   totalLines: number;
   rolloutComplete: boolean;
   historyComplete: boolean;
@@ -112,10 +113,14 @@ export function appendRolloutPage(
             record: safeRecord(raw, safe),
           };
         });
-  const loadedLines = Math.max(current.loadedLines, page.rollout.endLine);
+  const previous = current.recheckLastLine
+    ? current.entries.slice(0, -1)
+    : current.entries;
+  const loadedLines = page.rollout.endLine;
   return {
     ...current,
-    entries: [...current.entries, ...entries],
+    entries: [...previous, ...entries],
+    recheckLastLine: false,
     loadedLines,
     totalLines: page.rollout.totalLines,
     rolloutComplete: loadedLines >= page.rollout.totalLines,
