@@ -1,4 +1,5 @@
 import type { EvidenceEvent, TurnGroup } from "./types.ts";
+import { alignUserMessages } from "./user-messages.ts";
 
 function groupFor(
   event: EvidenceEvent,
@@ -114,6 +115,10 @@ function invalid(
   return true;
 }
 
+function activeTurnId({ current, ended }: TurnState) {
+  if (current && !ended.has(current)) return current.turnId;
+}
+
 function attachJsonl(
   state: TurnState,
   input: {
@@ -124,9 +129,12 @@ function attachJsonl(
   warnings: string[],
 ) {
   let previous = 0;
-  for (const event of input.jsonl) {
+  let nextBlock = 0;
+  for (const [index, event] of input.jsonl.entries()) {
     if (event.locator.position !== previous + 1) state.current = undefined;
     previous = event.locator.position;
+    if (index === nextBlock)
+      nextBlock = alignUserMessages(input.jsonl, index, activeTurnId(state));
     const group = invalid(event, input.threadId, warnings)
       ? undefined
       : chooseGroup(state, event);

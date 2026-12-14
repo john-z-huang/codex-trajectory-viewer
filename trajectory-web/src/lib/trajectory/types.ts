@@ -28,6 +28,7 @@ export type Phase =
 export type Boundary = "start" | "end" | "interrupt" | "summary";
 export interface Facts {
   type: string;
+  taggedUserMessage?: boolean;
   model?: string;
   reasoningEffort?: string;
   token?: TokenObservation;
@@ -84,6 +85,7 @@ export interface EvidenceEvent {
   boundary?: Boundary;
   relations: EvidenceRelation[];
   activityKey?: string;
+  userProjectionKey?: string;
   ambiguousIdentity?: boolean;
 }
 export interface Lifecycle {

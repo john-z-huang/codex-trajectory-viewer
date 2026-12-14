@@ -72,5 +72,19 @@ export function treeEvidenceRecords(session) {
         message: "Synthetic second turn message",
       },
     },
+    {
+      timestamp: "2026-11-02T10:56:01.000Z",
+      type: "response_item",
+      payload: {
+        type: "message",
+        role: "user",
+        internal_chat_message_metadata_passthrough: {
+          turn_id: "synthetic-turn-2",
+        },
+        content: [
+          { type: "input_text", text: "Synthetic second turn message" },
+        ],
+      },
+    },
   ];
 }

@@ -175,9 +175,30 @@ export function rolloutFacts(record: unknown): Facts {
   if (family !== "event_msg" && family !== "response_item")
     return detailFacts(family, payload, record);
   const type = identifier(property(payload, "type"));
-  if (type) return detailFacts(type, payload, record);
+  if (type) {
+    const facts = detailFacts(type, payload, record);
+    if (
+      family === "response_item" &&
+      type === "message" &&
+      property(payload, "role") === "user"
+    )
+      applyUserTurn(facts, payload);
+    return facts;
+  }
   const key = Object.keys(Object(payload))[0] ?? "";
   return detailFacts(key, property(payload, key), record);
+}
+
+function applyUserTurn(facts: Facts, payload: unknown) {
+  const metadata = property(
+    payload,
+    "internal_chat_message_metadata_passthrough",
+  );
+  const turnId = identifier(property(metadata, "turn_id"));
+  if (!turnId) return;
+  facts.identityConflict ||= disagrees(facts.turnId, turnId);
+  facts.turnId ??= turnId;
+  facts.taggedUserMessage = true;
 }
 
 function payloadOf(row: unknown) {

@@ -11,7 +11,11 @@ export const TREE_PAGE_SCRIPT = `async () => {
     throw new Error('Session tree timeout: ' + label);
   };
   const source = await waitFor(() => panel.querySelector('.session-source-panel:not([hidden]) .session-tree'), 'visible tree');
-  await waitFor(() => source.querySelector('[data-turn-id="synthetic-turn-2"]'), 'two turns');
+  const second = await waitFor(() => source.querySelector('[data-turn-id="synthetic-turn-2"]'), 'two turns');
+  const requests = [...second.querySelectorAll('[data-tree-kind="request"] > button')].filter(node => node.textContent.includes('Synthetic second turn message'));
+  if (requests.length !== 1) throw new Error('Expected one logical request from both JSONL projections');
+  requests[0].click();
+  await waitFor(() => source.querySelectorAll('.task-tree-inspector .evidence-event[data-source="jsonl"]').length === 2, 'both user message records');
   const tool = await waitFor(() => [...source.querySelectorAll('[data-tree-kind="tool"] button')].find(node => node.textContent.includes('synthetic_lookup') && node.textContent.includes('SQLite')), 'merged tool');
   tool.click();
   await waitFor(() => source.querySelector('.task-tree-inspector .evidence-event[data-source="sqlite"]') && source.querySelector('.task-tree-inspector .evidence-event[data-source="jsonl"]'), 'both source evidence');

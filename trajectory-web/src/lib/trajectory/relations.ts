@@ -46,6 +46,7 @@ function identity(
   aliases: Map<string, string | undefined>,
 ) {
   const { kind, facts } = event;
+  if (event.userProjectionKey) return [kind, event.userProjectionKey];
   if (kind === "hook") return facts.runId && ["hook", facts.runId];
   if (kind === "delegation") {
     const agent = facts.delegation!;
@@ -55,7 +56,7 @@ function identity(
     const call = callKey(event, aliases);
     if (call) return ["call", call];
   }
-  if (kind === "unknown" || kind === "context") return;
+  if (["unknown", "context"].includes(kind)) return;
   return facts.itemId && [kind, facts.itemId];
 }
 function slot(event: EvidenceEvent) {

@@ -91,12 +91,17 @@ function messageContent(
   warnings: string[],
 ) {
   const display = { ...primary.entry };
+  if (primary.kind === "context" && primary.facts.taggedUserMessage) {
+    display.kind = "metadata";
+    display.title = "用户消息附带的上下文";
+    display.markdown = false;
+  }
   const body = events.find((event) => event.facts.body)?.facts.body;
   if (body && primary.facts.itemType) {
     display.text = body;
     display.markdown = primary.kind === "user" || primary.kind === "assistant";
   }
-  if (primary.kind === "assistant" || primary.kind === "user") {
+  if (["assistant", "user"].includes(primary.kind)) {
     const values = events.map((e) =>
       e.facts.itemType
         ? e.facts.body

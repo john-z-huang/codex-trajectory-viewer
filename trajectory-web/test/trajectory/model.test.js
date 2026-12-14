@@ -25,6 +25,101 @@ const result = item("function_call_output", {
   call_id: "call",
   output: "test output",
 });
+
+const userProjection = (text, turn_id = "turn") =>
+  item("message", {
+    role: "user",
+    internal_chat_message_metadata_passthrough: { turn_id },
+    content: [{ type: "input_text", text }],
+  });
+
+test("同轮生成上下文和双写请求共用一轮，逻辑活动保留原始证据", () => {
+  const request = {
+    type: "event_msg",
+    payload: { user_message: { message: "检查代码" } },
+  };
+  const copy = userProjection("检查代码");
+  for (const pair of [
+    [request, copy],
+    [copy, request],
+  ]) {
+    const result = model([
+      begin,
+      userProjection("<environment_context>env</environment_context>"),
+      userProjection(
+        "# AGENTS.md instructions for /demo\n<INSTRUCTIONS>rules</INSTRUCTIONS>",
+      ),
+      ...pair,
+      command,
+    ]);
+    assert.equal(result.turns.length, 1);
+    const [turn] = result.turns;
+    assert.deepEqual(
+      turn.activities.map((a) => a.kind),
+      ["context", "context", "user", "tool"],
+    );
+    const prompt = turn.activities[2];
+    assert.deepEqual(
+      prompt.events.map((e) => e.locator.position),
+      [4, 5],
+    );
+    assert.equal(prompt.relations[0].kind, "representation");
+    assert.equal(prompt.display.text, "检查代码");
+    assert.equal(turn.events[1].entry.kind, "user");
+    assert.equal(turn.events[1].entry.originalLocator.lineNumber, 2);
+  }
+});
+
+test("用户投影不跨轮次或记录缺口合并，矛盾的显式轮次保留为未关联", () => {
+  const request = event("user_message", {
+    message: "再试一次",
+    turn_id: "turn",
+  });
+  const conflict = userProjection("冲突", "other");
+  conflict.payload.turn_id = "turn";
+  const result = model([
+    begin,
+    request,
+    userProjection("再试一次", "next"),
+    conflict,
+  ]);
+  assert.deepEqual(
+    result.turns.map((turn) => turn.turnId),
+    ["turn", "next"],
+  );
+  assert.equal(result.unassigned[0].events[0].locator.position, 4);
+  assert.match(result.warnings.join(), /冲突/);
+  const anchored = model([
+    begin,
+    event("user_message", { message: "再试一次" }),
+    userProjection("再试一次", "next"),
+  ]);
+  assert.deepEqual(
+    anchored.turns.map((turn) => turn.activities.map((a) => a.events.length)),
+    [[1], [1]],
+  );
+  const gap = projectRolloutLines(
+    [request, userProjection("再试一次")].map((record, i) => ({
+      lineNumber: 1 + i * 32,
+      raw: JSON.stringify(record),
+    })),
+  );
+  assert.equal(
+    model([], [], [], { entries: gap }).turns[0].activities.length,
+    2,
+  );
+});
+
+test("同轮重复提问或 ID 冲突时，不按相同正文猜测配对", () => {
+  const request = event("user_message", { turn_id: "turn", message: "继续" });
+  const copy = userProjection("继续");
+  const repeated = model([begin, request, request, copy]);
+  assert.equal(repeated.turns[0].activities.length, 3);
+  request.payload.item_id = "one";
+  copy.payload.id = "two";
+  assert.equal(model([begin, request, copy]).turns[0].activities.length, 2);
+});
+
 const sql = (type, fields = {}, id = "call") => ({
   thread_id: "thread",
   turn_id: "turn",
