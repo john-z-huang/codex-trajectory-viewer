@@ -47,4 +47,4 @@
 | `protocol/src/protocol.rs` 中的 `SessionMeta` 和 `rollout/src/list.rs` 中的 `saw_session_meta` 判断                    | 继承的历史前缀、分叉边界和复制的会话元数据       |
 | `state/src/extract.rs` 中的 `apply_event_msg`                                                                          | 线程元数据从累计 Token 事件投影                  |
 
-实现见[字段投影](../trajectory-web/src/lib/trajectory/token-fields.ts)、[索引与差分](../trajectory-web/src/lib/trajectory/analysis/token-index.ts)、[按范围统计](../trajectory-web/src/lib/trajectory/analysis/token-usage.ts)和[合成回归用例](../trajectory-web/test/trajectory/token-usage.test.js)。
+实现见[字段投影](../apps/web/src/lib/trajectory/token-fields.ts)、[索引与差分](../apps/web/src/lib/trajectory/analysis/token-index.ts)、[按范围统计](../apps/web/src/lib/trajectory/analysis/token-usage.ts)和[合成回归用例](../apps/web/test/trajectory/token-usage.test.js)。
