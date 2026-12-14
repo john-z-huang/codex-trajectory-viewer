@@ -34,6 +34,7 @@ function projectTurn(
     if (run.events[0] !== events[0]) return [];
     return [activity(run.events, group.id)];
   });
+  if (time.status === "已中断") markInterruptedCommands(activities);
   return {
     ...group,
     ...time,
@@ -42,6 +43,25 @@ function projectTurn(
     parentTurnId: lineage("parentTurnId"),
     rootTurnId: lineage("rootTurnId"),
   };
+}
+
+// 轮次停止后进程仍可能返回，不能用轮次的终点补造退出码、命令结束时间或耗时。
+function markInterruptedCommands(activities: LogicalTurn["activities"]) {
+  for (const entry of activities) {
+    if (
+      entry.executionEnded ||
+      !["进行中", "状态未记录"].includes(entry.status)
+    )
+      continue;
+    if (
+      entry.events.some(
+        ({ facts }) =>
+          facts.type === "exec_command_begin" ||
+          (facts.itemType ?? facts.type).toLowerCase() === "commandexecution",
+      )
+    )
+      entry.status = "轮次已中断，命令结束未记录";
+  }
 }
 function mergeableRuns(delegations: Delegation[]) {
   const runs = new Map<string, Delegation>();

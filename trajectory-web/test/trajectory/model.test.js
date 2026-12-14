@@ -120,6 +120,28 @@ test("同轮重复提问或 ID 冲突时，不按相同正文猜测配对", () =
   assert.equal(model([begin, request, copy]).turns[0].activities.length, 2);
 });
 
+test("轮次中断时提示未结束的命令，补到迟到的执行结果后以实际退出码为准", () => {
+  const records = [
+    begin,
+    command,
+    event("exec_command_begin", { call_id: "call", status: "in_progress" }),
+    event("turn_aborted", { turn_id: "turn" }),
+  ];
+  const pending = model(records).turns[0].activities[0];
+  assert.equal(pending.executionEnded, false);
+  assert.equal(pending.endedAt, null);
+  assert.match(pending.status, /轮次已中断/);
+  const finished = model([
+    ...records,
+    event("exec_command_end", {
+      turn_id: "turn",
+      call_id: "call",
+      exit_code: 0,
+    }),
+  ]).turns[0].activities[0];
+  assert.equal(finished.status, "成功");
+  assert.equal(finished.executionEnded, true);
+});
 const sql = (type, fields = {}, id = "call") => ({
   thread_id: "thread",
   turn_id: "turn",

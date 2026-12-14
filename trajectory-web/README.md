@@ -27,6 +27,7 @@ npm run dev
 - 结果中的 `turns` 含轮次归属、`parentTurnId`、`rootTurnId`、边界 `boundaries` 和有序 `activities`。活动提供 `input`、`output`、`display`、`returned`、`executionEnded`、状态、起止时间、耗时及冲突提示。每条 `events` 证据保留来源、阶段、时间、展示投影和 `locator`。定位以 1 起算，JSONL 用物理行号，SQLite 用表内位置及历史页号。
 - 同一线程和轮次内，按活动语义和明确的条目、调用、运行标识分组。关系分为重复表示 `representation`、生命周期阶段 `phase` 和因果 `cause`。时间、正文、目录均不能单独确定活动身份。无可靠归属时保留在 `unassigned`，来源和关联问题见 `warnings`。有明确 ID 时分页补全沿用活动 ID，歧义时各条证据独立展示。
 - 连续的 JSONL 用户记录中，若唯一的 `user_message` 与一条携带 `internal_chat_message_metadata_passthrough.turn_id` 的响应正文完全一致，且轮次和条目标识相容，逻辑视图将两条证据放在一起。同段中仅含已知环境或指令块的响应显示为上下文。遇到缺页、重复候选或标识冲突时不按正文合并。
+- 轮次中断时，尚无结束记录的执行中命令会显示「轮次已中断，命令结束未记录」。退出码、结束时间和耗时仍以命令记录为准。补齐迟到的结果后重新计算状态。
 - `delegations` 按每次委派提供子线程和执行范围。将子会话模型和该范围传给 `scopeTrajectory`，仅投影可确认的子轮次和片段。缺少可靠边界时返回空片段。
 
 单来源时间线按物理位置筛选和分页，普通浏览保留最近四页投影，显式补全每批最多读取八页 JSONL 或一页 SQLite。未加载的缺口会截断隐式轮次归属。快照版本变化后重新构建，旧页不能补入新版本。原文模式继续使用原有读取、搜索、复制与下载流程。
