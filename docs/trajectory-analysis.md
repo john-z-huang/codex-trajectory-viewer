@@ -33,8 +33,8 @@
 
 ## 合成测量
 
-2026-12-13，Node.js 24.21.0，本地隔离测试的单次观测。复测时从仓库根目录运行 `/bin/bash -c 'cd trajectory-web && node --import tsx --test --test-concurrency=1 test/trajectory/aggregate*.test.js'`。脚本输出本次测量，数值随机器和调度变化。
+2026-12-13，Node.js 24.21.0，本地隔离测试的单次观测。复测时从仓库根目录运行 `/bin/bash -c 'cd apps/web && node --import tsx --test --test-concurrency=1 test/trajectory/aggregate*.test.js'`。脚本输出本次测量，数值随机器和调度变化。
 
-- [聚合模型测试](../trajectory-web/test/trajectory/aggregate.test.js) 使用 101 个线程、10,000 个逻辑活动。聚合模型已就绪后，构建分析索引、计算汇总并分配泳道用时 22.28 ms。首 24 条泳道的窗口计算用时 1.51 ms，产生 254 个可见标记或分组。计时不包含解析、网络、DOM 或浏览器绘制。
-- [组件测试](../trajectory-web/test/trajectory/aggregate-ui.test.js) 使用 101 个线程及隔离的模拟请求，最多 2 个并发请求。从时间线切换到泳道的测试环境耗时 5.21 ms，首屏挂载 9 行，断言上限为 24 行。这项测量不代表浏览器帧率。
+- [聚合模型测试](../apps/web/test/trajectory/aggregate.test.js) 使用 101 个线程、10,000 个逻辑活动。聚合模型已就绪后，构建分析索引、计算汇总并分配泳道用时 22.28 ms。首 24 条泳道的窗口计算用时 1.51 ms，产生 254 个可见标记或分组。计时不包含解析、网络、DOM 或浏览器绘制。
+- [组件测试](../apps/web/test/trajectory/aggregate-ui.test.js) 使用 101 个线程及隔离的模拟请求，最多 2 个并发请求。从时间线切换到泳道的测试环境耗时 5.21 ms，首屏挂载 9 行，断言上限为 24 行。这项测量不代表浏览器帧率。
 - [浏览器验收](../scripts/browser/aggregate-checks.js) 用三层合成会话检查真实页面的筛选、版本证据、窗口、视图切换和定位。两套 CLI 都验证了 3 次委派、同一子代理的两段独立执行，以及缩小选区后并行峰值从 2 变为 1。选区排除了唯一的用量记录，Token 增量从 120 变成未知。以上测量不使用真实会话，也不作性能提升对比。

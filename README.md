@@ -10,12 +10,12 @@
 - 每个会话内提供「JSONL 轨迹 / SQLite 历史 / 会话树 / 聚合轨迹」来源标签，默认展示 JSONL；切换后保留各侧分页、搜索、展开状态和各自阅读位置，支持方向键与 Home/End 切换。
 - JSONL 轨迹和 SQLite 历史默认按「逻辑活动」阅读，各自只使用本来源的证据。轮次标题归纳开始、结束、中断和耗时，展开「轮次证据」可核对原文。同一次工具调用的参数、执行、输出与退出码集中在一张卡片中。「结果已返回」「执行已结束」和执行状态分别判断，缺少证据时显示未记录。
 - 切换到「原始记录」可逐行浏览。查找和跳转自动定位到原始行或历史条目。翻页和类型筛选沿用原始位置，活动在包含其证据的页面上显示，展开「阶段与原始 JSON」可按来源和时间核对每条记录。跨度较大时，点击「分批补全跨页活动」继续读取同一快照。
-- 会话树结合两种来源，按同一线程和轮次中的明确标识关联条目、调用、Hook 与子代理委派。重复或冲突的标识、未关联记录和来源缺失均保留说明。公共模型入口及字段约定见[轨迹 Web](trajectory-web/README.md#逻辑轨迹模型)。
+- [会话树](apps/web/README.md#会话树)按任务、尝试和 Codex 轮次查看执行过程。可展开继承的历史片段、回退的轮次和子代理委派，查看每轮 Token 用量以及命令状态的推断依据。选中节点可核对原生标识和 JSONL／SQLite 原始记录。
 - 「会话树」参考 Pi 查看器的紧凑树节点、委派位置展开和分支路径展示：每次父代理启动或发送命令，分别挂载对应的子代理执行片段，至返回结果或停止；同一子代理后续任务在新的委派位置展示，不展开完整历史。通过完成活动 ID `subagent-completed-{turn_id}` 或 `task_started.turn_attribution.parent_turn_id` 确定子轮次；同一运行中的追加消息再按已记录的命令时间切片。无法明确关联时显示说明，不回退到整个子代理会话；孙代理也只保留当前片段中的委派。节点显示时间、JSONL 行号及 JSONL／SQLite 来源；选择后可沿任务路径查看正文与各来源原文。调用和结果、跨来源同一条目只在标识明确时合成一个节点，保留独立证据。展开子任务才读取其 JSONL／SQLite，支持分批加载和节点展示；缺失轨迹、循环、深度上限及关系冲突均有提示。轮次状态只采用已记录的状态或完成事件，不根据子代理完成推断整个任务成功。Codex 没有 Pi 的逐消息 `parentId`，因此不臆造消息分叉，也不依据目录或时间接近猜测父子关系。
 - 打开「聚合轨迹」后，按根轮次查看当前会话及其后代的协作过程。可以按代理、事件类型和根轮次筛选，沿委派链接回到父代理，展开活动核对跨来源证据，或直接定位到单会话原始行。无法确认轮次的活动按代理列在「未归属」中。
 - 切换到「并行泳道」比较各线程的轮次、独立委派、工具、Hook 和明确等待。缩放、平移后用「选取当前窗口」限定统计范围，或输入精确选区。点击标记可查看证据并在全局时间线定位同一活动。
 - 展开「统计分解、口径与证据」，按代理、根轮次、模型、推理强度或工具类型核对观察范围、可测耗时、子代理并行峰值和逻辑 Token 用量。详见[执行统计说明](docs/trajectory-analysis.md)与[Token 口径](docs/token-usage.md)。
-- 「代理与来源」列出各线程的读取进度、版本、元数据和关联警告。缺少 rollout 时可凭已确认的关系读取 SQLite 历史。各来源独立采集，分页中、来源缺失或达到上限时会提示部分结果。可以暂停、继续或重试失败的代理，版本过期时请手动刷新。详见[聚合范围与限制](trajectory-web/README.md#聚合轨迹)。
+- 「代理与来源」列出各线程的读取进度、版本、元数据和关联警告。缺少 rollout 时可凭已确认的关系读取 SQLite 历史。各来源独立采集，分页中、来源缺失或达到上限时会提示部分结果。可以暂停、继续或重试失败的代理，版本过期时请手动刷新。详见[聚合范围与限制](apps/web/README.md#聚合轨迹)。
 - SQLite 历史按用户消息、助手回复、推理、命令、文件变更和工具结果分类展示，并提供轮次、线程及目标摘要。未知类型和损坏内容保留可读提示与完整原始行入口。
 - SQLite 历史和会话树使用「子代理活动」正文展示 `subAgentActivity`，突出启动、交互、中断或完成事件与代理路径，线程身份、模型及推理强度作为辅助信息，活动 ID 和原始 JSON 保留。旧记录缺少可选字段仍可展示；活动类型不被解释为执行成功与否。复制或超长内容分段使用等价的纯文本活动摘要。
 - JSONL 与 SQLite 历史各自提供多级对话类型筛选：展开父类别可单选子项，父级勾选可批量控制全部后代，半选表示部分显示。JSONL 的事件细分为 Token 用量、推理、回合与项目、上下文、配置、代理通信等，消息、工具调用/结果和元数据也按实际记录结构细分；SQLite 按消息、思考、工具活动及 MCP/动态调用等自身类型分层，轮次、线程及目标摘要仍可访问。默认显示全部，可全显或全隐；两种来源独立保留选择并应用于后续翻页。筛选只改变每页展示，原始行号、原文查找和分页计数保持不变；空页会提示调整筛选或继续翻页。
@@ -26,73 +26,54 @@
 - Markdown 渲染禁用原始 HTML，过滤危险链接协议，图片只显示替代文本，不自动请求远程图片。
 - 页面首次打开时读取本地快照。JSONL / SQLite 追加内容后，仍可翻页、查找、读取及复制当前快照内的内容；新内容通过手动点击「刷新」加载。已有历史被改写或删除时提示刷新，并保留已显示内容。
 
-## 开发
+## 安装与运行
 
-需要 Node.js `^22.13.0` 或 `>=23.0.0`（内置只读 SQLite reader 与 Vite 8 的运行要求）。
+本仓库参考 T3 Code 的 `apps/*`、`packages/*`、pnpm 工作区和共享 TypeScript 配置组织代码。建议使用 Node.js 24，本仓库在 `package.json` 固定 pnpm 10.18.3。首次安装或更新依赖后，在仓库根执行
 
-根包只编排安装、开发、构建和验证，不持有业务源码、前端/服务端配置或业务依赖。`trajectory-web/`、`trajectory-server/`、`trajectory-mcp/`、`log-web/`、`log-server/` 分别维护自己的 package、lockfile、直接依赖和测试。各包使用锁定的 TypeScript 6.0.3；Web 为严格 TS/TSX，测试与 Vite 配置保持 JavaScript。服务端只编译本包 `server/` 到本包 `server-dist/`，客户端配置为 DOM/Bundler/noEmit，Web 与 MCP 构建输出各自的 `dist/`。
-
-最小预览逻辑位于独立本地包 `shared/`，由两轨迹包显式声明 `file:../shared` 依赖。`build:shared` 输出 `shared/dist/` 中的 JS 和声明，Server 通过包默认入口导入编译 JS，Web 通过 `/source` 子入口消费 TS；Server 构建、类型检查和测试先准备共享产物。开发入口依次等待共享模块和服务端 watch 首次编译成功，再启动 Node watch；API 确认监听后才启动 Vite。后续改动保持监听，退出时清理本次启动的进程。`npm run dev:server` 使用相同顺序，仅启动后端。生产启动需要先完成构建，不使用 TS loader。
-
-```sh
-npm run install:all
-npm run dev
+```bash
+/bin/bash -c 'pnpm install --frozen-lockfile'
+/bin/bash -c 'pnpm dev'
 ```
 
-开发模式下，Vite 页面和 API 服务分别监听 `127.0.0.1`，浏览器访问 <http://127.0.0.1:5173>。API 服务默认端口为 `4317`，可用 `PORT` 覆盖。
+开发模式先启动共享预览包和 Server 的 TypeScript 监听器，再启动 API 和 Vite。打开终端最后打印的「轨迹 Web 已就绪」地址。Vite 默认使用 <http://127.0.0.1:5173>，端口被占用时以实际输出为准。API 默认使用端口 `4317`，可用 `PORT` 覆盖。
 
-`npm run dev` 等到 Vite 就绪后，最后打印 `[dev] 轨迹 Web 已就绪：http://127.0.0.1:实际端口/`，复制该地址打开页面。若 Vite 自动使用了其他端口，提示跟随实际端口；API 热重启后也会再次打印 Web 地址。端口冲突不会自动终止已有服务，请在原终端停止旧实例后重试；Server 的监听地址用于 API，不是开发页面入口。
-
-```sh
-npm run typecheck:server
-npm run typecheck:client
-npm test
-npm run build
-npm start
+```bash
+/bin/bash -c 'pnpm build && pnpm start'
 ```
 
-构建后，根 `npm start` 委托 `trajectory-server` 启动，在 `http://127.0.0.1:4317` 同时提供兄弟目录 `trajectory-web/dist` 中的静态页面与 API。可通过 `CODEX_HOME=/path/to/codex-home` 指定 rollout 数据目录；未设置时使用 `~/.codex`。SQLite 默认从同一目录读取，也可用 `CODEX_SQLITE_HOME=/path/to/sqlite-home` 单独指定。
+生产模式下，Server 在 <http://127.0.0.1:4317> 提供 API 和 `apps/web/dist` 页面。会话目录由 `CODEX_HOME` 指定，默认使用 `~/.codex`。SQLite 默认使用相同目录，也可单独设置 `CODEX_SQLITE_HOME`。
 
-各包也可独立使用 `npm --prefix <目录> run build`、`npm --prefix <目录> test` 等入口；轨迹 Server 的共享依赖需先在 `shared/` 安装。`npm test` 汇总各包、`integration-tests/` 的跨项目回归，以及 `scripts/test/` 的编排脚本回归。`build` 保留轨迹 Server/Web 构建，`build:all` 构建五个应用。子包详细入口见 [轨迹 Web](trajectory-web/README.md)、[轨迹 Server](trajectory-server/README.md)、[轨迹 MCP](trajectory-mcp/README.md) 和 [共享预览](shared/README.md)。
+## 工作区
 
-根目录 `npm run clean` 汇总清理所有子包的构建产物；单包使用 `npm --prefix <目录> run clean`。仅删除该包的 `dist/`、`server-dist/` 或 `host-dist/`，依赖、源码、日志和浏览器证据不清理。`integration-tests` 不生成构建产物，其 `clean` 仅打印说明；重复清理缺失产物仍会成功。
+| 目录                                                           | 包和职责                                                               |
+| -------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| [apps/server](apps/server/README.md)                           | `@codex-trajectory/server` 负责只读会话 API、SQLite 快照和生产静态托管 |
+| [apps/web](apps/web/README.md)                                 | `@codex-trajectory/web` 提供 React + Vite 页面、会话树和聚合分析       |
+| [packages/rollout-preview](packages/rollout-preview/README.md) | `@codex-trajectory/rollout-preview` 提供共享预览逻辑、JS 和类型声明    |
+| [integration-tests](integration-tests/README.md)               | `@codex-trajectory/integration-tests` 使用合成数据验证两个应用的配合   |
+| [tooling](tooling/README.md)                                   | `@codex-trajectory/tooling` 维护 ESLint 和 Prettier 配置与依赖         |
+| [scripts](scripts/)                                            | 根包编排开发进程、浏览器、独立构建和类型契约验证                       |
 
-## 代码质量检查
+[pnpm-workspace.yaml](pnpm-workspace.yaml) 列出工作区成员并集中管理共用的工具版本。各包显式声明直接依赖，内部包使用 `workspace:*`，依赖解析统一记录在根 `pnpm-lock.yaml`。Server 通过共享包默认入口加载编译产物，Web 通过 `/source` 加载 TS。三个 TypeScript 项目继承 [tsconfig.base.json](tsconfig.base.json)，并各自维护编译边界。
 
-`tooling/` 独立维护 ESLint、TypeScript ESLint 和 Prettier 的精确版本及 lockfile，根包保持零依赖。`npm run install:all` 同时安装工具包；也可单独运行 `npm --prefix tooling ci`。完整开发质量工具需要 Node.js `^22.13.0` 或 `>=24`，Node 23 不在此 ESLint 版本的支持范围；各应用运行要求仍以各自 `package.json` 为准。
+**旧模块已归档。** [归档说明与恢复步骤](archive/README.md) 包含 `log-server`、`log-web`、`trajectory-mcp` 及其配套代码。当前页面不再上报操作日志，服务端不再提供日志或 MCP 接口。历史轨迹里的 MCP 工具调用与返回内容仍可查看。
 
-```sh
-npm run lint              # 全仓受支持的 JS/TS 静态检查
-npm run lint:fix          # 对同一范围应用可自动修复规则
-npm run format:check      # 检查本次改动的格式
-npm run format            # 格式化本次改动
-npm run check             # lint + format:check
-```
+### 常用命令
 
-默认格式化范围是相对 Git `HEAD` 的改动（包含已暂存与未暂存内容）及未被忽略的未跟踪文件，只处理 Prettier 支持的文件。它修改工作区文件，不自动暂存；提交前应检查 diff，必要时重新暂存。默认范围避免重排无关旧文件；只有明确需要全仓整理时才执行 `npm run format:all`，全仓只读检查为 `npm run format:check:all`。生成产物、依赖、本地记忆、浏览器证据及 JSONL/SQLite 源数据排除在外。
+| 根命令                                     | 用途                                                                 |
+| ------------------------------------------ | -------------------------------------------------------------------- |
+| `pnpm dev:server`、`pnpm dev:web`          | 分别启动 API 和 Vite                                                 |
+| `pnpm build:server`、`pnpm build:web`      | 独立构建一个应用，Server 会先编译共享预览包                          |
+| `pnpm --filter @codex-trajectory/web test` | 单独运行 Web 测试，其他包可按包名选择                                |
+| `pnpm typecheck`                           | 用 TypeScript 6.0.3 检查共享包、Server 和 Web                        |
+| `pnpm test`                                | 按依赖次序运行工作区测试，再运行根脚本回归                           |
+| `pnpm test:integration`                    | 先构建 Server 再单独运行跨包测试                                     |
+| `pnpm test:types`                          | 验证共享包监听、Node 重启、HTTP/SQLite 与客户端 DTO 契约             |
+| `pnpm test:isolation`                      | 在无归档的临时工作区验证冻结安装、独立构建、预览和纯编译产物运行     |
+| `pnpm run check`                           | ESLint 和本次改动的 Prettier 检查，详见[质量工具](tooling/README.md) |
+| `pnpm clean`                               | 仅清理两个应用和预览包的编译目录                                     |
 
-ESLint 使用 flat config 与 JavaScript/TypeScript recommended 规则；类型正确性仍由 `npm run typecheck` 验证。`check` 不运行类型检查、业务测试或构建。范围和配置见 [质量工具说明](tooling/README.md)。
-
-## 通过 MCP 读取轨迹
-
-安装到 Codex 的一步脚本、配置确认与卸载方法见 [INSTALL.md](INSTALL.md)。
-
-`trajectory-mcp/` 通过 stdio 向 Codex 等 MCP 客户端提供八个只读数据工具：会话列表、精确身份解析、JSONL 分页/搜索/原文分块，以及 SQLite 分页/历史搜索/字段分块。托管模式另提供启动、状态和停止三个工具，并在首次数据调用时按需启动轨迹 Server；已有外部服务可复用，只停止自己启动的 child，不管理 Web 或日志应用。MCP 通过本机 HTTP 访问 Server，不直接读取 JSONL 或数据库，也不内置分析模型 API 或密钥配置。
-
-```sh
-npm run install:all
-npm run build:server
-npm run build:mcp
-# 在 MCP 客户端中启动 stdio 进程，无需预先手动启动 HTTP Server 或 Web
-```
-
-在 MCP 客户端中配置 stdio 进程：命令为 `node`，参数为编译后 `trajectory-mcp/dist/index.js` 的绝对路径。`CTV_MCP_SERVER_URL` 默认 `http://127.0.0.1:4317`，端口需与 Server 一致。不要用会打印 npm 启动横幅的 `npm run start:mcp` 作为协议命令；该脚本仅便于终端手动启动。安装、工具参数、版本续读与排障见 [轨迹 MCP 使用说明](trajectory-mcp/README.md)。
-
-MCP 的 JSONL 读取/搜索和 SQLite 历史读取/搜索支持 Web 完整类型树的 `includeTypes` / `excludeTypes`，可排除 Token 用量、上下文、推理、元数据，或仅取消息和工具活动。Web 只控制当前页显隐；MCP 按原始位置跨页有界扫描并组合类型与正文搜索，空扫描窗可按返回位置继续。默认全显，原文分块入口保持可用；完整类型和示例见 [MCP 类型筛选](trajectory-mcp/README.md#按对话类型筛选)。
-
-默认测试和 CI 继续只使用合成数据。需对明确授权的本机 Root/子代理记录做独立真实回归时，使用 `test:mcp:real`（`test:mcp:local` 为兼容入口），强制 opt-in、显式目标配置和 Node.js >=24；它将原九个 mock 测试的契约拆为真实读取、回环故障注入及本地校验细项，报告仅留私有 `/tmp`。换机器必须改为该机已有 Session/Thread ID 和正确源目录；真实数据未满足子场景前提应标记 `SKIP`，完整步骤见 [真实回归说明](integration-tests/README.md#显式手工-mcp-真实数据验收)。
-
-真实回归默认 `live`；可选 `--snapshot-sqlite` 以权限隔离的私有临时三库捕获作为固定 SQLite 输入，报告标记 `frozen_sqlite`，JSONL 仍为 live。缺库跳过，捕获失败则失败且不运行 suite；它不承诺跨库/JSONL 原子快照，也不替代 live 模式的并发证据。方法和清理边界见 [固定 SQLite 输入](integration-tests/README.md#可选固定-sqlite-输入)。
+原有根命令 `install:all`、`dev:client` 和 `build:all` 仍可用。使用这些入口前需安装 pnpm。开发测试仅使用隔离合成数据。
 
 ## 通过 CLI 验证真实页面
 
@@ -100,96 +81,25 @@ MCP 的 JSONL 读取/搜索和 SQLite 历史读取/搜索支持 Web 完整类型
 
 需要可用的 Google Chrome（无头运行）；可通过 `BROWSER_CHROME_PATH` 指定 Chrome 可执行文件。验证脚本使用独立的临时浏览器资料。
 
-```sh
-playwright-cli --version
-chrome-devtools --version
-npm run install:all
-npm run test:browser
-npm run test:browser:playwright
-npm run test:browser:devtools
+```bash
+/bin/bash -c 'pnpm test:browser'
+/bin/bash -c 'pnpm test:browser:playwright'
+/bin/bash -c 'pnpm test:browser:devtools'
 ```
 
 脚本默认从 `PATH` 查找命令；也可通过 `PLAYWRIGHT_CLI_PATH` 和 `CHROME_DEVTOOLS_CLI_PATH` 指定已有 CLI 的可执行文件路径。
 
-浏览器 smoke 与 `npm test` 的合成 DOM/Node 测试互补：主页面通过真实 Vite 页面检查 JSONL/SQLite 来源；日志页面通过独立生产静态宿主和 API 代理检查可见日志、激活标签及未知/损坏行。默认组合两页面与两种 CLI，使用 `-- --target main` 或 `-- --target logs` 可定位页面。前端行为或界面变更后运行相关 Node 测试、浏览器 smoke 和生产构建。
+两条 CLI 路线均检查 Vite 真实页面的会话列表、JSONL 与 SQLite 来源、会话树、聚合轨迹、控制台错误和网络请求。页面行为或布局变动后，请同时完成浏览器验收与生产构建。
 
 验证脚本创建独立的合成会话目录、浏览器资料和回环服务端口；不使用当前环境中的真实 `CODEX_HOME` / `CODEX_SQLITE_HOME`，也不连接个人浏览器。DevTools 的 usage statistics、CrUX 查询和更新检查均关闭。页面加载异常、断言失败、console error 或请求失败使命令以非零状态退出。正常结束与失败时均清理本次创建的浏览器、服务和临时数据；验证证据保留在忽略的 `.browser-artifacts/<本次运行>/`：`summary.json` 保存结果与清理状态，`steps/` 保存各 CLI 命令、退出状态及 stdout/stderr。可用 `BROWSER_ARTIFACT_DIR` 或 `--artifact-dir` 调整输出目录。
 
-需要继续通过命令行排查时，运行 `npm run browser:serve`。它打印隔离页面 URL 和 `manual.json` 路径；用两个 CLI 访问该 loopback URL，并使用其中的独立会话 ID 和临时资料路径。结束时先关闭自己创建的 CLI 会话，再对服务按 Ctrl-C；服务会关闭 Vite/API 并移除合成数据。自动 smoke 会自行完成这些清理。
+需要继续通过命令行排查时，运行 `pnpm run browser:serve`。它打印隔离页面 URL 和 `manual.json` 路径；用两个 CLI 访问该 loopback URL，并使用其中的独立会话 ID 和临时资料路径。结束时先关闭自己创建的 CLI 会话，再对服务按 Ctrl-C；服务会关闭 Vite/API 并移除合成数据。自动 smoke 会自行完成这些清理。
 
-手工日志页面可用 `npm run browser:serve -- --target logs`。工作区位于 `~/.codex` 内时，默认证据目录会被原有只读保护拒绝；指定独立目录，例如 `BROWSER_ARTIFACT_DIR=/private/tmp/ctv-browser/.browser-artifacts npm run test:browser`。Chrome 或 Node watch 在受限沙箱中无法启动时，应使用宿主批准的同一隔离入口，不放宽数据保护规则。
-
-本次已验证的 CLI 版本为 Playwright CLI `0.1.22`、Chrome DevTools CLI `1.12.0`。脚本直接调用 `PATH` 中的命令，不使用 `npx` 或项目内包作隐式回退。CLI 调用形状和输出格式随版本变化；更新命令行工具后应重新验证两条路线。不要把启动 MCP server 的 `chrome-devtools-mcp` 命令当作面向终端的 `chrome-devtools` CLI。
-
-若受限执行环境中 Chrome 以 `SIGABRT` / `EPERM` 退出，先查看 `steps/*stderr.txt`，再按该环境的审批机制在允许启动 Chrome 的执行环境中重跑。本次两条路线均在获准的执行环境中通过；脚本不会因启动失败自动安装工具或浏览器。
+工作区位于 `~/.codex` 内时，默认证据目录会被原有只读保护拒绝；指定独立目录，例如 `BROWSER_ARTIFACT_DIR=/private/tmp/ctv-browser/.browser-artifacts pnpm run test:browser`。Chrome 或 Node watch 在受限沙箱中无法启动时，应使用宿主批准的同一隔离入口，不放宽数据保护规则。
 
 官方命令参考：[Playwright CLI](https://github.com/microsoft/playwright-cli)、[Chrome DevTools CLI](https://github.com/ChromeDevTools/chrome-devtools-mcp/blob/main/docs/cli.md)。项目脚本与本机已安装版本的 `--help` 为本项目可执行用法的依据。
 
-## 本地运行日志
-
-启动入口默认将诊断日志写入 `~/.local/state/codex-trajectory-viewer/logs/YYYY-MM-DD`。可用 `CTV_LOG_ROOT` 指定日志根目录；主服务写入端与独立日志读取端均支持该变量，空值使用默认目录。日期使用运行主机的默认时区，月和日补零；持续运行跨午夜时切换目录。浏览器事件按服务端接收日期归档，另外保留客户端发生时间与序号。
-
-日志采用 UTF-8 JSONL，每行一个 JSON 对象，分为三类：
-
-| 来源      | 内容                                                                           |
-| --------- | ------------------------------------------------------------------------------ |
-| `server`  | 服务生命周期、会话发现摘要、数据源降级与恢复、内部异常及日志健康状态           |
-| `http`    | API 请求的路由类别、关联 ID、状态、耗时、字节数和发送或中断结果                |
-| `browser` | 刷新、标签与来源切换、筛选和定位、原文操作、复制与下载的可观察结果、浏览器错误 |
-
-每个服务实例使用独立的随机实例 ID 与分片序号。记录包含格式版本、带时区偏移的时间、级别、来源、事件及序号；`operation_id` 关联一次操作中的多个请求，`request_id` 关联浏览器与服务端。默认记录 `info` 及以上级别；主动取消、缓存和调度细节属于 `debug`。快照过期单独分类，来源异常按状态变化聚合。下载只记录预检、发起和服务端发送结果，不代表用户已保存文件。
-
-需要取消与调度细节时，可用 `CTV_LOG_LEVEL=debug npm start` 启动；级别支持 `debug`、`info`、`warn`、`error`，无效值回退为 `info`。浏览器日志也按接收端的级别过滤。
-
-默认每个日志文件最多 **10 MiB**，保留最近 **14 个自然日**，日志根目录总预算为 **512 MiB**。清理只处理本系统生成且已关闭的旧分片，不跟随符号链接，不删除活跃或未知文件。目录权限为 `0700`，文件权限为 `0600`。写入使用有界异步队列；超限优先丢弃低级记录并统计，写入失败会限频报告降级，不阻断会话浏览。正常退出会限时排空，进程崩溃或页面关闭时不保证日志必达。
-
-并发写入通过日志根下 `.codex-trajectory-viewer-coordination.sqlite` 的 SQLite 独占事务协调。同进程先异步排队，跨进程竞争也采用异步限时重试。这个文件固定为空，仅承载操作系统文件锁；连接使用内存 journal、禁用页面溢出，只回滚、不提交或写入 SQL 数据。正常结束在 `finally` 中释放；即使进程被强杀，操作系统也会释放锁，下一进程可以直接复用文件。协调文件长期保留，不能通过删除它来“解锁”。未知的非空内容、符号链接、硬链接或磁盘 journal/WAL/SHM 仍会被保留并拒绝使用。此机制只访问应用自己的日志目录，不打开 Codex 数据库。
-
-旧 `.codex-trajectory-viewer.lock` 不再参与协调，遗留的空文件或损坏内容可以原样保留，不会继续阻塞新版本。升级时须停止并重启所有旧版轨迹 Server，避免新旧写入协议同时运行；独立日志读取服务不受影响。
-
-浏览器通过本地 `POST /api/logs` 分批发送日志。每 2 秒或累计 20 条触发发送，每批最多 50 条、64 KiB；浏览器队列最多 200 条、256 KiB。发送器独立于会话详情调度器，采用有限重试和事件去重；日志上报不会递归记录自身。接口校验来源、主机、JSON 类型、字段白名单、大小和频率，日志文件路径及归档时间由服务端决定。
-
-日志不保存会话正文、工具参数和结果、SQLite 行内容、搜索词及其哈希、标题、工作目录、文件路径、完整 URL、请求头、原始版本信息或原始异常。只保留动作、数量、位置、受限错误分类和关联信息；需要会话引用时使用服务端本次运行内的匿名标识。日志写入、轮转和清理均避开 `CODEX_HOME` 与 `CODEX_SQLITE_HOME`，路径重叠或符号链接不安全时拒绝日志写入。诊断数据不发送到远端服务。
-
-原生 SQLite 的只读连接仍可能更新活跃 WAL 数据库的共享内存文件。为保证源文件及伴随文件完全只读，SQLite 查询仅打开本机私有临时快照：复制允许的数据库及其 WAL，校验复制前后源文件身份和修改状态一致，再读取副本并清理。源 `-shm` 不复制或打开；不执行源数据库修复、迁移或 checkpoint。快照位于独立临时目录，权限为 `0700`／`0600`，不进入日志目录或远端；源文件持续变化或临时存储不可用时，SQLite 来源降级，JSONL 仍可浏览。这会增加本地磁盘 I/O。
-
-`createAppServer` 支持注入日志接收器，默认不持久化；真实文件日志由启动入口创建。日志测试使用临时目录、注入时钟和隔离合成数据，不写入真实日志目录或真实 Codex 数据。
-
-## 独立日志查看器
-
-日志写入由轨迹 Server（默认 4317）负责：轨迹 Web 向它的 `POST /api/logs` 上报，Server 自身直接写本地日志。下述独立日志 API（4318）仅供读取，关闭它不会影响轨迹应用写日志。开发代理保留浏览器的 Host，以通过轨迹 Server 的严格同源校验。
-
-`log-server/` 提供只读日志 API（4318），`log-web/` 提供 React Web 和独立生产宿主（5174），访问 `http://127.0.0.1:5174`。支持日期/文件导航、标签、筛选、关联 ID 查询、原文与快照下载。两个包拥有独立依赖、构建与启动进程，无需启动轨迹查看器。Web 的开发和生产入口都将现有 `/api/logs` 路由代理至本机 API，不开放跨域读取。
-
-```sh
-npm --prefix log-server ci
-npm --prefix log-web ci
-# 一键启动日志 API 和 Web 的开发模式
-npm run dev:logs
-
-# 单独启动开发服务
-npm run dev:log-server
-npm run dev:log-web
-
-# 生产模式分别构建、启动；验收时 CTV_LOG_ROOT 必须指向隔离的合成日志
-npm run build:log-server
-npm run build:log-web
-npm --prefix log-server start
-npm --prefix log-web start
-```
-
-`npm run dev:logs` 等待日志 Server 首次编译和监听成功，再启动日志 Web；最后打印 `[dev] 日志 Web 已就绪：http://127.0.0.1:实际端口/`，API 热重启后仍以 Web 地址收尾。默认 Web 端口为 `5174`，被占用时直接报错；需要另一组端口时，可运行 `CTV_LOG_VIEWER_PORT=4328 CTV_LOG_WEB_PORT=5184 npm run dev:logs`。
-
-独立开发、测试与部署见 [日志 API](log-server/README.md) 与 [日志 Web](log-web/README.md)。API 端口保留 `CTV_LOG_VIEWER_PORT`，Web 端口使用 `CTV_LOG_WEB_PORT`。根目录 `build:server`、`build:web`、`build:mcp`、`build:log-server`、`build:log-web` 分别构建五个目标；`build` 构建轨迹 Server/Web，`build:all` 构建全部目标。`npm run test:isolation` 在临时副本验证独立构建、安装、测试、启动和生产代理。
-
-`npm run test:types` 验证共享模块干净构建、watch 与 Node 重启、合成 HTTP/SQLite 响应和客户端 DTO 的编译契约、MCP/HTTP 集成契约，以及类型错误的非零退出。`test:isolation` 也包含 MCP 独立构建与编译后 stdio 启动。重构需求见 [Issue #53](https://github.com/john-z-huang/codex-trajectory-viewer/issues/53)。
-
 ## HTTP API
-
-MCP 使用独立的只读 `GET /api/mcp/sessions` 和 `GET /api/mcp/sessions/:sessionRef?view=...`，提供有界列表及 `overview`、`page`、`raw`、`search`、`sqlite`、`sqlite-value`、`history-search` 视图。长输入通过同一 Server 的 `POST /api/mcp/query` 承载相同只读查询，详见 [Server 的 MCP API 说明](trajectory-server/README.md#mcp-只读-api)。它们不属于日志接口；以下 `/api/sessions` Web API 保持原有契约。
-
-- `POST /api/logs` 接收经过校验的浏览器诊断事件，唯一写入目标是查看器自己的日志目录；会话与 SQLite 数据接口保持只读。
-- `GET /api/logs/health` 返回日志是否可用、排队数量、丢弃数量和受限错误分类，不返回日志正文、文件路径或会话内容。
 
 - `GET /api/sessions` 返回从允许的会话目录发现并补充 SQLite 元数据的会话摘要。
 - `GET /api/sessions/:id` 返回已发现会话的详情、JSONL 原文、SQLite 补充数据和关联子代理。`:id` 是不透明会话 ID，不接受文件路径。
@@ -221,73 +131,8 @@ MCP 使用独立的只读 `GET /api/mcp/sessions` 和 `GET /api/mcp/sessions/:se
 - 每一行单独解析。未知记录保留完整原始 JSON；无效 JSON 行保留原文并显示解析错误，不会中断整份会话。
 - 查看器保持 JSONL 物理行序，不按时间戳重排；空行、无时间戳记录及损坏行均可按原始行号定位。复杂或超长记录的预览可以降级为说明，完整原文仍可访问。
 
-## 主要目录结构
+原生 SQLite 的只读连接仍可能更新活跃 WAL 数据库的共享内存文件。为保证源文件及伴随文件完全只读，SQLite 查询仅打开本机私有临时快照：复制允许的数据库及其 WAL，校验复制前后源文件身份和修改状态一致，再读取副本并清理。源 `-shm` 不复制或打开；不执行源数据库修复、迁移或 checkpoint。快照位于独立临时目录，权限为 `0700`／`0600`，不会上传；源文件持续变化或临时存储不可用时，SQLite 来源降级，JSONL 仍可浏览。这会增加本地磁盘 I/O。
 
-```text
-package.json                   仅安装、构建、启动与验证编排
-trajectory-web/
-  src/                         轨迹 React/TSX、Hooks、纯逻辑、DTO 和 CSS
-    components/               页面组合、通用 Markdown 及按功能分组的组件
-      SessionViewer.tsx       会话数据、刷新、标签状态与页面组合
-      MarkdownContent.tsx     通用安全 Markdown 渲染
-      sidebar/                侧栏外壳、会话搜索、项目分组与键盘导航
-      workspace/              会话标签、持续挂载面板与详情加载连接
-      session-detail/         会话元数据、子代理及 JSONL/SQLite 来源切换
-      sqlite/                 SQLite 会话说明、来源状态与历史展示
-      conversation/           对话卡片控件与类型筛选
-      timeline/               时间线、卡片、阅读状态、虚拟窗口、正文和复制
-        index.ts              Timeline、TimelineEventCard 及既有公开类型
-        navigation/           查找、分页、键盘导航及焦点恢复
-        raw/                  原文片段、下载预检和 SQLite 本地原文
-  test/                        Web 单元与界面合成测试
-  vite.config.js               Vite 开发与严格同源 API 代理
-  tsconfig.client.json         客户端独立类型配置
-  dist/                        Web 构建产物（忽略）
-trajectory-server/
-  server/                      会话/SQLite API、只读快照、静态托管与日志
-    analysis/                  MCP 数据入口及会话、rollout、SQLite、分类子能力
-    analysis/sqlite-view.ts    HTTP 参数到 SQLite 公共能力的协调适配
-    logger.ts                  日志公共接口及文件接收器组合
-    logger/                    事件白名单、脱敏、浏览器接纳、队列与文件轮转
-    rollout-reader.ts          JSONL 读取公共接口，保留既有位置参数
-    rollout-reader/            物理行、索引预算、快照校验、搜索与原文读取
-    sqlite-reader.ts           SQLite 补充读取兼容入口，保留既有位置参数
-    sqlite-reader/             表结构与会话关联、事务内分页/搜索、版本及摘要
-  test/                        服务端合成测试
-  tsconfig.server.json         NodeNext 服务端独立配置
-  server-dist/                 Node ESM 编译产物（忽略）
-shared/                        独立预览依赖包、dist JS/声明及合成测试
-trajectory-mcp/
-  src/index.ts                 stdio 进程入口与退出清理
-  src/mcp-server.ts            SDK Server 与功能模块组合
-  src/trajectory/              会话、JSONL、SQLite 工具与 HTTP/DTO/预算
-  src/lifecycle/               轨迹 Server 身份、所有权及进程生命周期
-  src/shared/                  跨功能复用的错误、回环校验和结果封装
-  test/trajectory/             八个数据工具的 JS 合成回归与 fixtures
-  test/lifecycle/              托管服务的 JS 合成回归
-  test/live/                   显式真实回归与安全护栏
-  dist/                        Node ESM 编译产物（忽略）
-tooling/                       独立 ESLint/Prettier 依赖、锁文件与配置
-log-server/                    独立只读日志 API
-  server/log-reader.ts         日志读取公共接口与快照协调
-  server/log-reader/           安全发现、文件身份、签名版本和有界行扫描
-log-web/                       独立日志 Web、生产静态宿主与固定代理
-integration-tests/             跨包代理、下载和子代理身份回归
-scripts/                       双 CLI、开发协调器及类型/隔离验证
-  dev.js                       开发命令与公开 startDevelopment 入口
-  dev/                         开发会话就绪顺序、子进程与退出清理
-  browser/                     参数、CLI 输出、两种 provider 与手工模式
-    harness/                   合成 workspace/fixtures/runtime/lifecycle
-  mcp-install/                 MCP 安装计划、目标配置检查与 CLI 执行
-  isolation/                   独立构建、包运行、MCP 协议与日志代理验收
-  type-pipeline/               shared watch、HTTP/DTO 与类型断言三个阶段
-  test/                        编排脚本本身的 Node 测试
-```
+## 开发约定
 
-## 仓库文档与本地记忆
-
-Issue #54 的模块边界、兼容例外和评审顺序见 [可读性审核记录](docs/reviews/issue-54-readability.md)。测试继续放在各包 `test/` 并按功能映射源码；编译运行与 JavaScript 测试边界保持项目既有约定。
-
-开发与验收命令保留根公开入口，内部按会话、浏览器、安装、隔离构建和类型契约组织。静态规模检查使用去空行/纯注释后的有效行数及真实控制流；认知负担另通过人工追踪状态、副作用和跨模块跳转核查。普通 lint 或模块图通过不代表全部历史代码已符合规模阈值，存量仍按规范第 9 节渐进治理。
-
-`AGENTS.md` 是面向仓库贡献者的项目开发指引，可随项目代码公开。`.serena/` 保存本地 Serena 项目状态与记忆，可能包含本机路径和维护记录，由 `.gitignore` 排除。
+[AGENTS.md](AGENTS.md) 记录模块职责、只读范围与验收约定。`.serena/` 为本机项目状态和记忆，可能含本地路径，已由 Git 忽略。

@@ -10,15 +10,14 @@ if (
 ) {
   const args = process.argv.slice(2);
   if (
-    args.some((argument) => !["--server-only", "--logs"].includes(argument)) ||
+    args.some((argument) => argument !== "--server-only") ||
     new Set(args).size !== args.length
   ) {
-    console.error("Usage: node scripts/dev.js [--server-only] [--logs]");
+    console.error("Usage: node scripts/dev.js [--server-only]");
     process.exitCode = 1;
   } else {
     const development = startDevelopment({
       serverOnly: args.includes("--server-only"),
-      logs: args.includes("--logs"),
     });
     void development.done.then((code) => {
       process.exitCode = code;

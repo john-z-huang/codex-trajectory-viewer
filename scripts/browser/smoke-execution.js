@@ -132,7 +132,7 @@ function runningManifest(harness, provider, startedAt) {
     status: "running",
     url: harness.url,
     startedAt,
-    fixtures: fixtureDescription(harness.target),
+    fixtures: "synthetic JSONL and SQLite under a temporary directory",
     browserData: "temporary child HOME and isolated profile",
   };
 }
@@ -156,12 +156,6 @@ function completedManifest({
     error: failure ? errorMessage(failure) : null,
     artifactDir: harness.artifactDir,
   };
-}
-
-function fixtureDescription(target) {
-  return target === "logs"
-    ? "synthetic logs under a temporary directory"
-    : "synthetic JSONL and SQLite under a temporary directory";
 }
 
 function smokeFailure(provider, artifactDir, error) {

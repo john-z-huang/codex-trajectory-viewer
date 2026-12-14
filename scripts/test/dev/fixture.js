@@ -46,7 +46,6 @@ async function syntheticEnvironment(root) {
     USERPROFILE: path.join(root, "synthetic-user-home"),
     CODEX_HOME: path.join(root, "synthetic-codex"),
     CODEX_SQLITE_HOME: path.join(root, "synthetic-sqlite"),
-    CTV_LOG_ROOT: path.join(root, "synthetic-logs"),
   };
   for (const directory of new Set(Object.values(environment)))
     await mkdir(directory);

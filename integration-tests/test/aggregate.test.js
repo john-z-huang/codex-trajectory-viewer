@@ -3,10 +3,10 @@ import test from "node:test";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { createAppServer } from "../../trajectory-server/server-dist/index.js";
-import { createRolloutHome } from "../../trajectory-server/test/rollout/fixtures/rollout-reader.js";
-import { AggregateStore } from "../../trajectory-web/src/components/session-aggregate/store.ts";
-import { projectRolloutLines } from "../../trajectory-web/src/lib/rollout.ts";
+import { createAppServer } from "@codex-trajectory/server";
+import { createRolloutHome } from "@codex-trajectory/server/test/rollout/fixtures/rollout-reader.js";
+import { AggregateStore } from "@codex-trajectory/web/src/components/session-aggregate/store.ts";
+import { projectRolloutLines } from "@codex-trajectory/web/src/lib/rollout.ts";
 
 function historyFixture(file) {
   const db = new DatabaseSync(file);
@@ -125,6 +125,16 @@ test("缺 rollout 时仅允许已发现祖先的明确关联授权，按两张�
     }),
     0,
   );
+  insert.run(
+    "camel-source",
+    null,
+    JSON.stringify({
+      subAgent: {
+        thread_spawn: { parent_thread_id: "child", agent_role: "reviewer" },
+      },
+    }),
+    0,
+  );
   db.close();
   const stateBytes = await readFile(state);
   const server = createAppServer({ home, sqliteHome: home });
@@ -176,11 +186,13 @@ test("缺 rollout 时仅允许已发现祖先的明确关联授权，按两张�
   assert.equal(status("guard").agent.guardian, true);
   assert.equal(status("guard").agent.archived, true);
   assert.equal(status("from-state").agent.identity.role, "worker");
+  assert.equal(status("camel-source").agent.identity.role, "reviewer");
   assert.equal(status("archived")?.agent.parentThreadId, "child");
   assert.equal(status("archived").agent.archived, true);
   assert.deepEqual([...model.graph.agents.keys()].sort(), [
     "archived",
     "bad",
+    "camel-source",
     "child",
     "from-state",
     "guard",
@@ -195,7 +207,7 @@ test("缺 rollout 时仅允许已发现祖先的明确关联授权，按两张�
       .tables.map((t) => t.rows.length),
     [51, 51],
   );
-  assert.equal(requests.length, 7);
+  assert.equal(requests.length, 8);
   assert.equal(
     requests
       .find((r) => r.searchParams.has("historyPage"))

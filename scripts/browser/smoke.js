@@ -15,7 +15,7 @@ export { assertNetworkOutput, assertNoConsoleErrors } from "./cli-output.js";
 
 function printHelp() {
   console.log(
-    "Usage: node scripts/browser/smoke.js [--provider all|playwright|devtools] [--target all|main|logs] [--artifact-dir path] [--serve]",
+    "Usage: node scripts/browser/smoke.js [--provider all|playwright|devtools] [--target main] [--artifact-dir path] [--serve]",
   );
   console.log(
     "Environment: BROWSER_ARTIFACT_DIR overrides the default .browser-artifacts output directory.",
@@ -32,10 +32,6 @@ function providersFor(options) {
   return options.provider === "all"
     ? ["playwright", "devtools"]
     : [options.provider];
-}
-
-function targetsFor(options) {
-  return options.target === "all" ? ["main", "logs"] : [options.target];
 }
 
 async function main() {
@@ -57,8 +53,7 @@ function readOptions(argv) {
 }
 
 async function runManualMode(options) {
-  const target = options.target === "all" ? "main" : options.target;
-  await serveHarness(options.artifactRoot, target);
+  await serveHarness(options.artifactRoot, options.target);
 }
 
 async function runSmokeBatch(options) {
@@ -82,20 +77,7 @@ async function runSmokeBatch(options) {
 
 async function runSmokeMatrix({ options, providers, commands, state }) {
   const summary = { results: [], failures: [] };
-  for (const target of targetsFor(options)) {
-    await runTarget({ target, options, providers, commands, state, summary });
-  }
-  return summary;
-}
-
-async function runTarget({
-  target,
-  options,
-  providers,
-  commands,
-  state,
-  summary,
-}) {
+  const target = options.target;
   for (const provider of providers) {
     if (state.stopSignal) break;
     await recordProviderResult({
@@ -107,6 +89,7 @@ async function runTarget({
       summary,
     });
   }
+  return summary;
 }
 
 async function recordProviderResult({

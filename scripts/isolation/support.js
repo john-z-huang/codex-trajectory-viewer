@@ -8,6 +8,9 @@ import path from "node:path";
 export const EXCLUDED_COPY_PATHS = new Set([
   "node_modules",
   ".git",
+  "archive",
+  ".pnpm-store",
+  ".vscode",
   ".serena",
   ".browser-artifacts",
   ".playwright-cli",
@@ -22,8 +25,8 @@ const STARTUP_TIMEOUT_MS = 15000;
 const SHUTDOWN_TIMEOUT_MS = 3000;
 const MAX_COMMAND_OUTPUT = 16000;
 
-export async function runNpm({ args, cwd, environment }) {
-  const command = process.platform === "win32" ? "npm.cmd" : "npm";
+export async function runPnpm({ args, cwd, environment }) {
+  const command = process.platform === "win32" ? "pnpm.cmd" : "pnpm";
   const child = spawn(command, args, {
     cwd,
     env: environment,
@@ -36,7 +39,7 @@ export async function runNpm({ args, cwd, environment }) {
   const exit = await waitForExit(child);
   if (exit.code === 0) return output;
   throw new Error(
-    `npm ${args.join(" ")} failed (${exit.code}) in ${path.basename(cwd)}\n${output}`,
+    `pnpm ${args.join(" ")} failed (${exit.code}) in ${path.basename(cwd)}\n${output}`,
   );
 }
 
@@ -94,7 +97,7 @@ export async function launchAndCheck({
   check,
   args = ["start"],
 }) {
-  const command = process.platform === "win32" ? "npm.cmd" : "npm";
+  const command = process.platform === "win32" ? "pnpm.cmd" : "pnpm";
   const child = spawn(command, args, {
     cwd,
     env: environment,
@@ -233,7 +236,8 @@ export function timedFetch(url) {
 export async function assertOrchestrationRoot(checkout) {
   const manifest = await readJson(path.join(checkout, "package.json"));
   assertNoRootDependencies(manifest);
-  await assertEmptyRootLockfile(checkout);
+  assert.match(manifest.packageManager, /^pnpm@\d+\.\d+\.\d+$/);
+  await readFile(path.join(checkout, "pnpm-lock.yaml"), "utf8");
   await assertNoApplicationFiles(checkout);
 }
 
@@ -256,18 +260,6 @@ function assertNoRootDependencies(manifest) {
   }
 }
 
-async function assertEmptyRootLockfile(checkout) {
-  const lock = await readJson(path.join(checkout, "package-lock.json"));
-  const rootDependencies = Object.keys(lock.packages ?? {}).filter((name) =>
-    name.startsWith("node_modules/"),
-  );
-  assert.deepEqual(
-    rootDependencies,
-    [],
-    "The root lockfile must not retain application dependencies",
-  );
-}
-
 async function assertNoApplicationFiles(checkout) {
   const entries = await readdir(checkout);
   const forbidden = entries.filter(isApplicationFile);
@@ -285,11 +277,11 @@ function isApplicationFile(name) {
     "test",
     "config",
     "index.html",
-    "node_modules",
+    "package-lock.json",
   ];
   return (
     namedFiles.includes(name) ||
-    /^tsconfig(?:\..+)?\.json$/.test(name) ||
+    (name !== "tsconfig.base.json" && /^tsconfig(?:\..+)?\.json$/.test(name)) ||
     /^vite\.config\./.test(name)
   );
 }

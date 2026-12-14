@@ -1,0 +1,28 @@
+{
+  "name": "@codex-trajectory/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./server-dist/index.js",
+  "engines": {
+    "node": "^22.13.0 || >=23.0.0"
+  },
+  "scripts": {
+    "clean": "node --input-type=module -e \"import { rmSync } from 'node:fs'; for (const directory of ['server-dist']) rmSync(directory, { recursive: true, force: true });\"",
+    "build:shared": "pnpm --filter @codex-trajectory/rollout-preview run build",
+    "dev": "node ../../scripts/dev.js --server-only",
+    "typecheck": "pnpm run build:shared && tsc -p tsconfig.server.json --noEmit",
+    "typecheck:server": "pnpm run typecheck",
+    "build": "pnpm run build:shared && tsc -p tsconfig.server.json",
+    "build:server": "pnpm run build",
+    "start": "node server-dist/index.js",
+    "test": "pnpm run build && node --test \"test/**/*.test.js\""
+  },
+  "dependencies": {
+    "@codex-trajectory/rollout-preview": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "typescript": "6.0.3"
+  }
+}

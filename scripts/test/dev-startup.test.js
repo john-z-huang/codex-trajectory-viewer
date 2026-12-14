@@ -6,7 +6,6 @@ import { fixture, until } from "./dev/fixture.js";
 const compiled = "Found 0 errors. Watching for file changes.\n";
 const listening =
   "Codex trajectory viewer listening on http://127.0.0.1:49231\n";
-const logListening = "Codex log server listening on http://127.0.0.1:49318\n";
 const webUrl = "http://127.0.0.1:5174/";
 
 test("开发模式等待 shared 与 Server watch 编译成功后才启动编译后的 API", async (t) => {
@@ -14,10 +13,16 @@ test("开发模式等待 shared 与 Server watch 编译成功后才启动编译�
   const { children } = context;
   assert.equal(children.length, 1);
   assert.ok(children[0].args.includes("tsconfig.json"));
-  assert.equal(children[0].options.cwd, path.join(context.root, "shared"));
+  assert.equal(
+    children[0].options.cwd,
+    path.join(context.root, "packages/rollout-preview"),
+  );
   assert.equal(
     children[0].args[0],
-    path.join(context.root, "shared/node_modules/typescript/bin/tsc"),
+    path.join(
+      context.root,
+      "packages/rollout-preview/node_modules/typescript/bin/tsc",
+    ),
   );
   children[0].stdout.write("Found 1 error. Watching for file changes.\n");
   await new Promise((resolve) => setTimeout(resolve, 10));
@@ -31,10 +36,7 @@ test("开发模式等待 shared 与 Server watch 编译成功后才启动编译�
   children[0].stdout.write("file changes.\n");
   await until(() => children.length === 2);
   assert.ok(children[1].args.includes("tsconfig.server.json"));
-  assert.equal(
-    children[1].options.cwd,
-    path.join(context.root, "trajectory-server"),
-  );
+  assert.equal(children[1].options.cwd, path.join(context.root, "apps/server"));
   children[0].stdout.write(compiled);
   assert.equal(
     children.length,
@@ -130,43 +132,6 @@ test("Node watch 首次运行失败时，不会因包装进程仍存活而一直
   assert.equal(await development.done, 1);
   assert.equal(children.length, 3);
   for (const child of children) assert.deepEqual(child.signals, ["SIGTERM"]);
-});
-test("日志开发模式使用独立工具路径，且拒绝主 API 的监听提示", async (t) => {
-  const context = await fixture(t, { logs: true });
-  const { children, root } = context;
-  const serverRoot = path.join(root, "log-server");
-  const webRoot = path.join(root, "log-web");
-  assert.equal(children.length, 1);
-  assert.equal(children[0].options.cwd, serverRoot);
-  assert.equal(
-    children[0].args[0],
-    path.join(serverRoot, "node_modules/typescript/bin/tsc"),
-  );
-  assert.ok(children[0].args.includes("tsconfig.server.json"));
-  assert.ok(!children[0].args.includes("tsconfig.json"));
-  children[0].stdout.write(compiled);
-  await until(() => children.length === 2);
-  assert.equal(children[1].options.cwd, serverRoot);
-  assert.deepEqual(children[1].args, [
-    "--watch",
-    "--watch-preserve-output",
-    "server-dist/index.js",
-  ]);
-  children[1].stdout.write(listening);
-  await new Promise((resolve) => setTimeout(resolve, 10));
-  assert.equal(
-    children.length,
-    2,
-    "a main API notice must not satisfy the logs API gate",
-  );
-  children[1].stdout.write(logListening);
-  await until(() => children.length === 3);
-  assert.equal(children[2].options.cwd, webRoot);
-  assert.equal(
-    children[2].args[0],
-    path.join(webRoot, "node_modules/vite/bin/vite.js"),
-  );
-  assert.doesNotMatch(context.output(), /Web 已就绪/);
 });
 
 test("Vite 首次启动失败会拒绝就绪状态，并停止本次编译器和 API 子进程", async (t) => {

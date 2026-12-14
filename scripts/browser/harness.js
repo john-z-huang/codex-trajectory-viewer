@@ -3,10 +3,7 @@ import {
   prepareHarnessWorkspace,
   throwIfAborted,
 } from "./harness/workspace.js";
-import {
-  createSyntheticFixtures,
-  createSyntheticLogFixture,
-} from "./harness/fixtures.js";
+import { createSyntheticFixtures } from "./harness/fixtures.js";
 import { HarnessLifecycle } from "./harness/lifecycle.js";
 import { startTargetServices } from "./harness/runtime.js";
 
@@ -14,7 +11,6 @@ export { PROJECT_ROOT } from "./harness/workspace.js";
 export {
   JSONL_BODY,
   SQLITE_BODY,
-  LOG_BODY,
   TARGET_SESSION_TITLE,
 } from "./harness/fixtures.js";
 
@@ -26,7 +22,7 @@ export async function createBrowserHarness({
 } = {}) {
   const paths = await prepareHarnessWorkspace({ artifactRoot, label, signal });
   const lifecycle = new HarnessLifecycle(paths.tempRoot);
-  const context = { lifecycle, signal, target };
+  const context = { lifecycle, signal };
   try {
     await prepareArtifactDirectory(paths, signal);
     context.fixtures = await prepareSources(paths.tempRoot, context);
@@ -45,11 +41,8 @@ export async function createBrowserHarness({
 }
 
 async function prepareSources(tempRoot, context) {
-  const { target, signal, lifecycle } = context;
-  const fixtures =
-    target === "logs"
-      ? await createSyntheticLogFixture(tempRoot, signal)
-      : await createSyntheticFixtures(tempRoot);
+  const { signal, lifecycle } = context;
+  const fixtures = await createSyntheticFixtures(tempRoot);
   throwIfAborted(signal);
   await lifecycle.rememberSources(fixtures);
   throwIfAborted(signal);

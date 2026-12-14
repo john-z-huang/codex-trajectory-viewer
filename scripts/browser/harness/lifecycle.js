@@ -29,7 +29,6 @@ export class HarnessLifecycle {
     const errors = [];
     await this.closeWeb(errors);
     await this.closeApi(errors);
-    await this.closeLogger(errors);
     const fixturesUnchanged = await this.verifySources(errors);
     await this.removeTemporaryFiles(errors);
     return {
@@ -42,7 +41,6 @@ export class HarnessLifecycle {
   async closeWeb(errors) {
     try {
       if (this.viteServer) await this.viteServer.close();
-      if (this.logWebServer) await closeNodeServer(this.logWebServer);
     } catch (error) {
       errors.push("Vite close: " + String(error?.message ?? error));
     }
@@ -53,14 +51,6 @@ export class HarnessLifecycle {
       await closeNodeServer(this.apiServer);
     } catch (error) {
       errors.push("API close: " + String(error?.message ?? error));
-    }
-  }
-
-  async closeLogger(errors) {
-    try {
-      if (this.logger) await this.logger.close();
-    } catch (error) {
-      errors.push("memory logger close: " + String(error?.message ?? error));
     }
   }
 

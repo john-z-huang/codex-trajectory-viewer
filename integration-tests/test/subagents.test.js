@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { normalizeSessionAgents } from "../../trajectory-web/src/lib/session-identity.ts";
+import { normalizeSessionAgents } from "@codex-trajectory/web/src/lib/session-identity.ts";
 import {
   linkSubagents,
   subagentActivityFromRollout,
   subagentMetadataFromSession,
-} from "../../trajectory-server/server-dist/subagents.js";
+} from "@codex-trajectory/server/server-dist/subagents.js";
 
 test("子代理元数据支持 thread_spawn 与顶层 parent_thread_id 两种 Codex 记录", () => {
   const metadata = subagentMetadataFromSession({

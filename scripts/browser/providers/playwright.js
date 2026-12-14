@@ -8,12 +8,7 @@ import {
   runCliStep,
   writeJson,
 } from "../cli.js";
-import {
-  BROWSER_LOG_SCRIPT,
-  SESSION_GROUP_SCRIPT,
-  LOGS_PAGE_SCRIPT,
-  checksFor,
-} from "../page-checks.js";
+import { SESSION_GROUP_SCRIPT, checksFor } from "../page-checks.js";
 import { JSONL_BODY, TARGET_SESSION_TITLE } from "../harness.js";
 import { SUBAGENT_PAGE_SCRIPT } from "../subagent-checks.js";
 import { AGGREGATE_PAGE_SCRIPT } from "../aggregate-checks.js";
@@ -138,7 +133,7 @@ const PLAYWRIGHT_PAGE_SCRIPT = `async page => {
   const subagents = await page.evaluate(${SUBAGENT_PAGE_SCRIPT});
   await page.screenshot({ path: 'sqlite-subagent.png' });
   const tree = await page.evaluate(${TREE_PAGE_SCRIPT});
-  await page.screenshot({ path: 'session-tree.png' });
+  await page.screenshot({ path: 'session-tree-conversation.png' });
   const aggregate = await page.evaluate(${AGGREGATE_PAGE_SCRIPT});
   const activePanel = page.locator('.session-tab-panel:not([hidden])');
   await activePanel.getByRole('tab', {name:'聚合轨迹'}).click();
@@ -147,7 +142,6 @@ const PLAYWRIGHT_PAGE_SCRIPT = `async page => {
   await activePanel.locator('.lane-row[data-thread]').first().waitFor();
   await activePanel.locator('.session-aggregate').screenshot({path:'agent-swimlane.png'});
   await activePanel.getByRole('tab', {name:'会话树'}).click();
-  const browserLogs = await page.evaluate(${BROWSER_LOG_SCRIPT});
   return JSON.stringify({
     smokePassed: true,
     listTitles,
@@ -158,7 +152,6 @@ const PLAYWRIGHT_PAGE_SCRIPT = `async page => {
     tree,
     aggregate,
     api,
-    browserLogs,
   });
 }`;
 
@@ -188,7 +181,7 @@ export async function runPlaywrightSmoke(harness, options) {
     sessionId: session.sessionId,
     chromeExecutable: session.chromeExecutable,
     network: result.network,
-    checks: checksFor(harness.target),
+    checks: checksFor(),
   };
 }
 
@@ -214,7 +207,7 @@ async function prepareSession(harness, options) {
     network: { allowedOrigins: [harness.origin] },
     timeouts: { action: 10000, navigation: 30000 },
   });
-  await writeFile(scriptPath, pageScriptFor(harness) + "\n", "utf8");
+  await writeFile(scriptPath, PLAYWRIGHT_PAGE_SCRIPT + "\n", "utf8");
 
   return {
     ...options,
@@ -229,12 +222,6 @@ async function prepareSession(harness, options) {
     }),
     openAttempted: false,
   };
-}
-
-function pageScriptFor(harness) {
-  if (harness.target === "logs")
-    return `async page => page.evaluate(${LOGS_PAGE_SCRIPT})`;
-  return PLAYWRIGHT_PAGE_SCRIPT;
 }
 
 async function openPage(session) {
@@ -264,7 +251,6 @@ async function inspectPage(session) {
 }
 
 async function captureTreePage(session) {
-  if (session.target !== "main") return;
   await runCliStep({
     state: session.state,
     artifactDir: session.artifactDir,
@@ -311,7 +297,7 @@ async function checkNetwork(session) {
     args: ["--json", session.sessionArg, "requests", "--static"],
     env: session.env,
   });
-  const apiPath = session.target === "logs" ? "/api/logs" : "/api/sessions";
+  const apiPath = "/api/sessions";
   return assertNetworkOutput(
     output.stdout + "\n" + output.stderr,
     session.origin,

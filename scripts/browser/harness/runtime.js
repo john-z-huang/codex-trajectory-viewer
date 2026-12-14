@@ -1,13 +1,8 @@
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { createRequire } from "node:module";
-import viteConfig from "../../../trajectory-web/vite.config.js";
-import {
-  PROJECT_ROOT,
-  SERVER_ROOT,
-  WEB_ROOT,
-  throwIfAborted,
-} from "./workspace.js";
+import viteConfig from "../../../apps/web/vite.config.js";
+import { SERVER_ROOT, WEB_ROOT, throwIfAborted } from "./workspace.js";
 import { TARGET_SESSION_TITLE } from "./fixtures.js";
 
 const webRequire = createRequire(path.join(WEB_ROOT, "package.json"));
@@ -28,58 +23,15 @@ async function listen(server) {
 }
 
 export async function startTargetServices(context) {
-  if (context.target === "logs") return startLogTarget(context);
-  return startMainTarget(context);
-}
-
-async function startLogTarget({ lifecycle, fixtures, signal }) {
-  const { createLogServer } = await import(
-    pathToFileURL(path.join(PROJECT_ROOT, "log-server/server-dist/index.js"))
-      .href
-  );
-  const { createLogWebServer } = await import(
-    pathToFileURL(path.join(PROJECT_ROOT, "log-web/host-dist/index.js")).href
-  );
-  throwIfAborted(signal);
-  lifecycle.apiServer = createLogServer({ logRoot: fixtures.logRoot });
-  const apiPort = await listen(lifecycle.apiServer);
-  throwIfAborted(signal);
-  lifecycle.logWebServer = createLogWebServer({
-    root: path.join(PROJECT_ROOT, "log-web"),
-    apiPort,
-  });
-  const webPort = await listen(lifecycle.logWebServer);
-  throwIfAborted(signal);
-  const url = "http://127.0.0.1:" + webPort;
-  const timeout = AbortSignal.timeout(3000);
-  const response = await fetch(url + "/api/logs", {
-    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
-  });
-  if (!response.ok || (await response.json()).files.length !== 1)
-    throw new Error(
-      "Synthetic production log proxy did not discover its fixture",
-    );
-  throwIfAborted(signal);
-  return url;
-}
-
-async function startMainTarget(context) {
   const { lifecycle, fixtures, signal } = context;
   const { createAppServer } = await import(
     pathToFileURL(path.join(SERVER_ROOT, "server-dist/index.js")).href
   );
-  const { createAppLogger } = await import(
-    pathToFileURL(path.join(SERVER_ROOT, "server-dist/logger.js")).href
-  );
   throwIfAborted(signal);
-  lifecycle.logger = createAppLogger({
-    sink: { async write() {}, async close() {} },
-  });
   lifecycle.apiServer = createAppServer({
     home: fixtures.home,
     sqliteHome: fixtures.sqliteHome,
     root: WEB_ROOT,
-    logger: lifecycle.logger,
   });
   const apiPort = await listen(lifecycle.apiServer);
   throwIfAborted(signal);

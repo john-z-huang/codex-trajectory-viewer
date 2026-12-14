@@ -3,13 +3,13 @@ import test from "node:test";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { createAppServer } from "../../trajectory-server/server-dist/index.js";
-import { createRolloutHome } from "../../trajectory-server/test/rollout/fixtures/rollout-reader.js";
-import { buildTrajectory } from "../../trajectory-web/src/lib/trajectory/index.ts";
+import { createAppServer } from "@codex-trajectory/server";
+import { createRolloutHome } from "@codex-trajectory/server/test/rollout/fixtures/rollout-reader.js";
+import { buildTrajectory } from "@codex-trajectory/web/src/lib/trajectory/index.ts";
 import {
   initialEvidenceData,
   appendRolloutPage,
-} from "../../trajectory-web/src/components/session-evidence/data.ts";
+} from "@codex-trajectory/web/src/components/session-evidence/data.ts";
 
 test("同一只读快照的分页补齐工具活动，原文和搜索仍指向物理行", async (t) => {
   const { home, directory } = await createRolloutHome(t);

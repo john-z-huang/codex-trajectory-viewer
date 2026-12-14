@@ -20,8 +20,8 @@ async function fixture(t) {
   return { root, bin };
 }
 
-async function installFakeNpm(bin, body) {
-  const command = path.join(bin, "npm");
+async function installFakePnpm(bin, body) {
+  const command = path.join(bin, "pnpm");
   await writeFile(command, "#!" + process.execPath + "\n" + body);
   await chmod(command, 0o755);
   return command;
@@ -37,7 +37,7 @@ function childEnvironment(bin, extra = {}) {
 
 test("子进程被信号终止时立即报告未就绪，不重复等待其退出", async (t) => {
   const { root, bin } = await fixture(t);
-  await installFakeNpm(
+  await installFakePnpm(
     bin,
     'process.kill(process.pid, "SIGTERM");\nsetInterval(() => {}, 1000);\n',
   );
@@ -82,7 +82,7 @@ test("spawn 失败且没有 pid 时报告原错误，不向非法进程组发送
 test("已就绪子进程通过其自有进程组停止", async (t) => {
   const { root, bin } = await fixture(t);
   const pidPath = path.join(root, "child.pid");
-  await installFakeNpm(
+  await installFakePnpm(
     bin,
     'const fs = require("node:fs");\n' +
       "fs.writeFileSync(process.env.CHILD_PID_FILE, String(process.pid));\n" +

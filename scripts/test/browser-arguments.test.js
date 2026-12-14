@@ -3,10 +3,10 @@ import path from "node:path";
 import { test } from "node:test";
 import { parseArgs } from "../browser/arguments.js";
 
-test("浏览器 CLI 参数默认选择两种提供方和两个目标页面", () => {
+test("浏览器 CLI 参数默认选择两种提供方和轨迹页面", () => {
   assert.deepEqual(parseArgs([], { artifactRoot: "/tmp/browser-artifacts" }), {
     provider: "all",
-    target: "all",
+    target: "main",
     artifactRoot: "/tmp/browser-artifacts",
     serve: false,
   });
@@ -18,7 +18,7 @@ test("浏览器 CLI 同时接受独立参数值与等号内联参数值", () => 
       [
         "--provider",
         "playwright",
-        "--target=logs",
+        "--target=main",
         "--artifact-dir",
         "artifacts",
       ],
@@ -26,7 +26,7 @@ test("浏览器 CLI 同时接受独立参数值与等号内联参数值", () => 
     ),
     {
       provider: "playwright",
-      target: "logs",
+      target: "main",
       artifactRoot: path.resolve("artifacts"),
       serve: false,
     },
@@ -39,7 +39,7 @@ test("浏览器 CLI 拒绝缺失值、非法选项和不兼容的 serve 参数",
     [["--target", "--serve"], /--target requires a value/],
     [["--artifact-dir", "--serve"], /--artifact-dir requires a value/],
     [["--provider=other"], /--provider must be all, playwright, or devtools/],
-    [["--target=unknown"], /--target must be all, main, or logs/],
+    [["--target=logs"], /--target must be main or all/],
     [["--unknown"], /Unknown argument: --unknown/],
     [["--serve", "--serve"], /--serve may only be supplied once/],
     [

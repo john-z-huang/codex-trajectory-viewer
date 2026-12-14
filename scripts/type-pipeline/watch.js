@@ -52,7 +52,7 @@ async function verifyInitialWatchState(workspace, watchers) {
   });
   assert.match(
     watchers.node.output(),
-    /synthetic-shared-import:.*\/shared\/dist\/rollout-preview\.js/,
+    /synthetic-shared-import:.*\/packages\/rollout-preview\/dist\/rollout-preview\.js/,
   );
 }
 
@@ -63,8 +63,12 @@ async function verifySharedUpdateRestart(workspace, watchers) {
 }
 
 async function prepareWatchWorkspace(root, tempRoot) {
-  const sharedRoot = path.join(tempRoot, "shared");
+  const sharedRoot = path.join(tempRoot, "packages/rollout-preview");
   await mkdir(sharedRoot, { recursive: true });
+  await cp(
+    path.join(root, "tsconfig.base.json"),
+    path.join(tempRoot, "tsconfig.base.json"),
+  );
   await copySharedSources(root, sharedRoot);
   await writeFile(path.join(tempRoot, "package.json"), '{"type":"module"}');
 
@@ -73,14 +77,20 @@ async function prepareWatchWorkspace(root, tempRoot) {
     tempRoot,
     sharedRoot,
     sharedSource: path.join(sharedRoot, "rollout-preview.ts"),
-    sharedCompiler: path.join(root, "shared/node_modules/typescript/bin/tsc"),
+    sharedCompiler: path.join(
+      root,
+      "packages/rollout-preview/node_modules/typescript/bin/tsc",
+    ),
     sharedConfig: path.join(sharedRoot, "tsconfig.json"),
   };
 }
 
 async function copySharedSources(root, sharedRoot) {
   for (const file of ["rollout-preview.ts", "tsconfig.json", "package.json"]) {
-    await cp(path.join(root, "shared", file), path.join(sharedRoot, file));
+    await cp(
+      path.join(root, "packages/rollout-preview", file),
+      path.join(sharedRoot, file),
+    );
   }
 }
 
@@ -118,17 +128,17 @@ function startSharedCompiler(workspace) {
 }
 
 async function prepareNodeWatchTarget(workspace) {
-  const serverRoot = path.join(workspace.tempRoot, "trajectory-server");
+  const serverRoot = path.join(workspace.tempRoot, "apps/server");
   await mkdir(path.join(serverRoot, "node_modules/@codex-trajectory"), {
     recursive: true,
   });
   await cp(
-    path.join(workspace.root, "trajectory-server/server-dist"),
+    path.join(workspace.root, "apps/server/server-dist"),
     path.join(serverRoot, "server-dist"),
     { recursive: true },
   );
   await cp(
-    path.join(workspace.root, "trajectory-server/package.json"),
+    path.join(workspace.root, "apps/server/package.json"),
     path.join(serverRoot, "package.json"),
   );
   await symlink(
@@ -186,18 +196,17 @@ function startNodeRuntime(workspace) {
     {
       detached: process.platform !== "win32",
       stdio: ["ignore", "pipe", "pipe"],
-      env: nodeWatchEnvironment(workspace.nodeWatchHome, workspace.tempRoot),
+      env: nodeWatchEnvironment(workspace.nodeWatchHome),
     },
   );
 }
 
-function nodeWatchEnvironment(home, tempRoot) {
+function nodeWatchEnvironment(home) {
   return {
     ...process.env,
     NODE_OPTIONS: "",
     CODEX_HOME: home,
     CODEX_SQLITE_HOME: home,
-    CTV_LOG_ROOT: path.join(tempRoot, "watch-owned-logs"),
   };
 }
 

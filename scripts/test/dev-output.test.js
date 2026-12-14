@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { fixture, until } from "./dev/fixture.js";
 
 const compiled = "Found 0 errors. Watching for file changes.\n";
-const logListening = "Codex log server listening on http://127.0.0.1:49318\n";
 const listening =
   "Codex trajectory viewer listening on http://127.0.0.1:49231\n";
 const webUrl = "http://127.0.0.1:5174/";
@@ -62,35 +61,6 @@ test("API watch 重启后再次报告最近一次 Web URL", async (t) => {
     2,
     "an API restart must put the Web URL last again",
   );
-  await development.stop();
-  assert.equal(await development.done, 0);
-  for (const child of children) assert.deepEqual(child.signals, ["SIGTERM"]);
-});
-test("日志 Web 或 API 重启后报告最新 Web URL", async (t) => {
-  const context = await fixture(t, { logs: true });
-  const { children, development } = context;
-  children[0].stdout.write(compiled);
-  await until(() => children.length === 2);
-  children[1].stdout.write(logListening);
-  await until(() => children.length === 3);
-  const actualUrl = "http://127.0.0.1:5175/";
-  children[2].stdout.write(
-    `Port 5174 is in use, trying another one...\n  ➜  Local: ${actualUrl}\n`,
-  );
-  await development.ready;
-  assert.equal(context.lastOutput(), `[dev] 日志 Web 已就绪：${actualUrl}`);
-  const updatedUrl = "http://127.0.0.1:5176/";
-  children[2].stdout.write(`  ➜  Local: ${updatedUrl}\n`);
-  await until(
-    () => context.lastOutput() === `[dev] 日志 Web 已就绪：${updatedUrl}`,
-  );
-  children[1].stdout.write(logListening);
-  await until(
-    () => context.lastOutput() === `[dev] 日志 Web 已就绪：${updatedUrl}`,
-  );
-  assert.equal((context.output().match(/日志 Web 已就绪/g) ?? []).length, 3);
-  for (const child of children)
-    assert.deepEqual(child.options.env, context.environment);
   await development.stop();
   assert.equal(await development.done, 0);
   for (const child of children) assert.deepEqual(child.signals, ["SIGTERM"]);

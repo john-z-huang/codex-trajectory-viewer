@@ -20,7 +20,7 @@
 2. **累计值单独展示。** `turn_token_usage` 与 `thread_token_usage` 分别累积轮次和线程用量，不与响应量相加。同一条响应内，已知分项应满足单次用量 ≤ 轮次累计 ≤ 线程累计。若数值矛盾，保留证据并排除该条的响应和快照。此约束不跨记录使用。每个线程按 JSONL 原始行号，分别选取筛选命中的最后一条有效 `thread_token_usage` 与 `token_count.info.total_token_usage` 快照。即使只选中一个轮次，快照仍属于整个线程，不能分摊到该轮、单次委派或所选时间段。SQLite `threads.tokens_used` 可由 `token_count` 投影而来，仅在来源元数据中核对。
 3. **旧版记录只在能交叉验证时取差值。** 同一线程已有明确归属的响应记录时，所有 `token_count` 只作快照。否则，仅当相邻累计快照来自同一来源版本、同一逻辑轮次、同一根轮次与委派片段、同一上下文窗口，并且各字段差值都与当前 `last_token_usage` 相符，才把本次增量计为一个样本。增量需有输入、输出和正总量，缓存和推理字段可在三组数据中同时缺省。单独的 `last_token_usage` 不足以确认消费，额度变化可重复发布同一快照，本地上下文重估也会改变它。
 4. **切换、恢复和重置。** 首个快照只作基线。轮次开始或结束、重新记录轮次上下文（即使模型相同）、出现会话元数据、配置或线程设置变更（`thread_settings_applied`）、回滚（`thread_rolled_back`）、压缩（`compacted` 或 `context_compacted`）、预览截断、损坏行时中断差分。若出现模型切换或改道（`model_reroute`）也中断。新的设置无法证明某条响应实际采用的模型。计数回退、差值无法对账时保留快照，以下一对可核实记录重新判断。已观察过的相同累计值不重复计入。
-5. **继承与复制。** 子代理，或发现继承标记后，缺少本线程标识的累计记录仅展示快照。继承标记包括 `forked_from_id`、`parent_thread_id`、`history_base`、`forked_from_ordinal_exclusive`、`subagent_history_start_ordinal` 及与所在轨迹线程不同的 `session_meta.id`。这些字段不能单独证明哪一笔用量属于子线程。仍可按第一条规则计入有明确本线程身份的响应。压缩检查点内嵌的旧响应记录不作为新响应。
+5. **继承与复制。** 子代理，或发现继承标记后，缺少本线程标识的累计记录仅展示快照。继承标记包括 `forked_from_id`、`parent_thread_id`、`history_base`、`forked_from_ordinal_exclusive`、`subagent_history_start_ordinal` 及与所在轨迹线程不同的 `session_meta.id`。父线程标识也可来自 `source.sub_agent.thread_spawn.parent_thread_id`，兼容 `subagent` 和 `subAgent` 两种拼写。这些字段不能单独证明哪一笔用量属于子线程。仍可按第一条规则计入有明确本线程身份的响应。压缩检查点内嵌的旧响应记录不作为新响应。
 
 响应中的 `session_id` 是根线程和后代共享的标识。入口已确认为根会话时，明确标注其他会话的记录既不计入响应增量，也不作为当前线程的累计快照。直接打开子代理或无法确认根会话时，不把入口线程 ID 当作会话标识。同一线程的已加载 JSONL 证据包含不同版本时，暂停该线程的统计，其他线程和 SQLite 的版本不参与这项检查。
 
@@ -47,4 +47,4 @@
 | `protocol/src/protocol.rs` 中的 `SessionMeta` 和 `rollout/src/list.rs` 中的 `saw_session_meta` 判断                    | 继承的历史前缀、分叉边界和复制的会话元数据       |
 | `state/src/extract.rs` 中的 `apply_event_msg`                                                                          | 线程元数据从累计 Token 事件投影                  |
 
-实现见[字段投影](../trajectory-web/src/lib/trajectory/token-fields.ts)、[索引与差分](../trajectory-web/src/lib/trajectory/analysis/token-index.ts)、[按范围统计](../trajectory-web/src/lib/trajectory/analysis/token-usage.ts)和[合成回归用例](../trajectory-web/test/trajectory/token-usage.test.js)。
+实现见[字段投影](../apps/web/src/lib/trajectory/token-fields.ts)、[索引与差分](../apps/web/src/lib/trajectory/analysis/token-index.ts)、[按范围统计](../apps/web/src/lib/trajectory/analysis/token-usage.ts)和[合成回归用例](../apps/web/test/trajectory/token-usage.test.js)。
