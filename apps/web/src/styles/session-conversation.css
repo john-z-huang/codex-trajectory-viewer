@@ -1,0 +1,283 @@
+.tree-message {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: center;
+  margin: 16px 0;
+}
+.tree-message[data-tree-kind="request"] {
+  justify-content: flex-end;
+}
+.tree-message-body {
+  width: 100%;
+  min-width: 0;
+  line-height: 1.7;
+  font-size: 14px;
+}
+.tree-message[data-tree-kind="request"] .tree-message-surface {
+  width: fit-content;
+  max-width: 85%;
+  margin-left: auto;
+  padding: 11px 16px;
+  background: #e8ebf1;
+  border-radius: 18px 18px 5px 18px;
+}
+.tree-message-clip[data-collapsed="true"] {
+  max-height: 176px;
+  overflow: hidden;
+  mask-image: linear-gradient(to bottom, black 70%, transparent);
+}
+.tree-message .markdown-body {
+  color: inherit;
+  font-size: inherit;
+  line-height: inherit;
+}
+.tree-message .markdown-body :not(pre) > code {
+  font-size: 0.92em;
+}
+.tree-message .markdown-body pre {
+  font-size: 13px;
+  background: #fff;
+  border: 1px solid var(--tree-line);
+  border-radius: 8px;
+}
+.tree-message .event-content-block > h4 {
+  display: none;
+}
+.tree-message-meta,
+.tree-copy {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+.tree-message-meta {
+  color: var(--tree-muted);
+  font-size: 12px;
+}
+.tree-message-meta strong {
+  font-weight: 550;
+}
+.session-tree :is(.tree-copy, .task-node-evidence, .tree-show-full) {
+  font: inherit;
+  font-size: 12px;
+  color: var(--tree-muted);
+  cursor: pointer;
+  padding: 3px 5px;
+  background: transparent;
+  border: 0;
+  border-radius: 5px;
+}
+.session-tree .tree-copy {
+  gap: 4px;
+}
+.session-tree .tree-show-full {
+  color: var(--tree-accent);
+}
+.session-tree :is(.tree-copy, .task-node-evidence, .tree-show-full):hover,
+.session-tree
+  :is(.task-node-evidence, .turn-evidence-button)[aria-pressed="true"] {
+  color: var(--tree-accent);
+  background: #e3e9f3;
+}
+.tree-conversation .tree-work-group {
+  margin: 8px 0;
+}
+.tree-work-toggle,
+.tree-work-entry > details > summary {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  text-align: left;
+  background: none;
+  border: 0;
+  color: var(--tree-muted);
+  font: inherit;
+  font-size: 13px;
+  border-radius: 6px;
+  cursor: pointer;
+  padding: 5px;
+  line-height: 1.5;
+}
+.tree-work-toggle {
+  width: fit-content;
+  flex-wrap: wrap;
+}
+.tree-work-toggle strong {
+  font-weight: 550;
+  color: #424b5c;
+}
+.tree-work-toggle:hover,
+.tree-work-entry > details > summary:hover {
+  background: #e9ecf0;
+}
+.tree-work-count {
+  color: var(--tree-muted);
+  font-size: 11px;
+}
+:is(.tree-work-entry, .task-tree-turn)
+  > details
+  > summary::-webkit-details-marker {
+  display: none;
+}
+.tree-work-toggle::before,
+:is(.tree-work-entry, .task-tree-turn) > details > summary::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  margin-inline: 2px 3px;
+  border: solid currentColor;
+  border-width: 1.5px 1.5px 0 0;
+  flex-shrink: 0;
+  transform: rotate(45deg);
+}
+.tree-work-toggle[aria-expanded="true"]::before,
+:is(.tree-work-entry, .task-tree-turn) > details[open] > summary::before {
+  transform: rotate(135deg);
+}
+.tree-work-list {
+  border-left: 1px solid #d2d8e1;
+  padding-left: 10px;
+  margin: 4px 0 10px 9px;
+}
+.tree-work-group > .tree-work-list {
+  max-height: min(50dvh, 22rem);
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.tree-work-group > .tree-work-list:has(.tree-work-entry > details[open]) {
+  max-height: min(68dvh, 40rem);
+}
+.tree-work-entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px;
+  color: #555e70;
+}
+.tree-work-entry > details {
+  min-width: 0;
+}
+.tree-work-entry > .task-node-evidence {
+  align-self: start;
+  margin-top: 2px;
+  white-space: nowrap;
+}
+.tree-work-entry > details > summary svg {
+  flex-shrink: 0;
+}
+.tree-work-entry > details[open] > summary {
+  color: #343a46;
+}
+.tree-work-label {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.tree-work-entry > details[open] > summary .tree-work-label {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.tree-command,
+.tree-work-entry .tool-output-plain {
+  font:
+    12px/1.65 ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace;
+}
+.tree-work-entry time,
+.tree-work-status {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.tree-work-status {
+  max-width: 42%;
+}
+.tree-work-entry[data-attention="true"] .tree-work-status {
+  color: #994614;
+  font-weight: 600;
+}
+.tree-work-content {
+  margin: 4px 0 12px 20px;
+  background: white;
+  border: 1px solid var(--tree-line);
+  border-radius: 8px;
+  padding: 10px 12px;
+  overflow: auto;
+  max-height: 48dvh;
+}
+.tree-work-content .event-text {
+  margin-top: 0;
+}
+.tree-work-content .event-content-block > h4 {
+  font-size: 12px;
+  color: var(--tree-muted);
+}
+.tree-work-content .event-content-block:first-child > h4 {
+  margin-top: 0;
+}
+.tree-work-content p {
+  font-size: 13px;
+}
+.tree-plan {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+  font-size: 13px;
+}
+.tree-plan li {
+  display: flex;
+  gap: 10px;
+  padding: 4px 0;
+}
+.tree-plan li > span {
+  flex: none;
+  min-width: 3em;
+  color: var(--tree-muted);
+}
+.tree-plan [data-status="已完成"] > span {
+  color: #13704f;
+}
+.tree-plan [data-status="进行中"] {
+  font-weight: 600;
+}
+
+.task-tree-delegation {
+  grid-column: 1 / -1;
+  margin: 0 0 10px 12px;
+}
+.task-tree-child .tree-session-title h3 {
+  font-size: 14px;
+}
+.task-tree-child .task-tree-session-heading {
+  margin: 8px 0;
+}
+.task-tree-child .task-tree-turn {
+  margin-bottom: 10px;
+}
+@media (max-width: 800px) {
+  .task-tree-delegation {
+    margin-left: 3px;
+  }
+  .tree-work-entry > details > summary {
+    gap: 6px;
+  }
+  .tree-work-entry time {
+    display: none;
+  }
+  .tree-work-content {
+    margin-left: 0;
+  }
+  .tree-work-list {
+    margin-left: 3px;
+    padding-left: 4px;
+  }
+  .tree-message[data-tree-kind="request"] .tree-message-surface {
+    max-width: 96%;
+    margin-left: auto;
+  }
+}

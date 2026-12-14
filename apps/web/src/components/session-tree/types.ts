@@ -22,6 +22,7 @@ export interface TreeSessionProps {
   rollout: TimelineProps["rollout"];
   active: boolean;
   expandAll?: boolean;
+  onToggleReading?(): void;
   ancestors: readonly string[];
   instanceId: string;
   run?: ChildTask;
@@ -29,5 +30,5 @@ export interface TreeSessionProps {
   lineLimit?: number;
   path: readonly string[];
   selection: TreeSelection | null;
-  onSelect(selection: TreeSelection | null): void;
+  onSelect(selection: TreeSelection | null, trigger?: HTMLButtonElement): void;
 }

@@ -6,32 +6,29 @@ interface RunBranchesProps {
   render(turn: TaskTurn, initiallyOpen: boolean): ReactNode;
 }
 export function RunBranches({ tree, render }: RunBranchesProps) {
-  const first = new Set(tree.turns.slice(0, 2));
+  let runNumber = 0;
   return (
     <>
       {tree.runs.map((run) => {
         const only = run.attempts[0].turns[0];
-        if (!run.nativeId && !only.attemptId)
-          return render(only, first.has(only));
+        if (!run.nativeId && !only.attemptId) return render(only, true);
+        runNumber++;
         return (
           <li key={run.id} className="task-tree-run" data-run-id={run.nativeId}>
-            <h4>任务 {run.nativeId ?? "（未记录 ID）"}</h4>
+            <h4 title={run.nativeId}>任务 {runNumber}</h4>
             <ol className="task-tree-branches">
               {run.attempts.map((attempt, index) => (
                 <li
                   key={attempt.turns[0].id}
                   data-attempt-id={attempt.turns[0].attemptId}
                 >
-                  <h5>
+                  <h5 title={attempt.turns[0].attemptId}>
                     {attempt.turns[0].attemptId
-                      ? "尝试 " +
-                        (index + 1) +
-                        " · " +
-                        attempt.turns[0].attemptId
+                      ? "尝试 " + (index + 1)
                       : "执行轮次"}
                   </h5>
                   <ol className="task-tree-branches">
-                    {attempt.turns.map((turn) => render(turn, first.has(turn)))}
+                    {attempt.turns.map((turn) => render(turn, true))}
                   </ol>
                 </li>
               ))}

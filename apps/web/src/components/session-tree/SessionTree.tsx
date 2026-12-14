@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { SessionMetadataDto } from "../../types/api.ts";
 import type { TimelineProps } from "../timeline/index.ts";
 import { EvidenceEvent } from "../session-evidence/index.ts";
@@ -17,29 +17,43 @@ interface SessionTreeProps {
   active: boolean;
 }
 
-function EmptyPanel() {
+function InspectorBar({ onClose }: { onClose(): void }) {
+  const close = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    close.current?.focus({ preventScroll: true });
+  }, []);
   return (
-    <aside className="task-tree-inspector">
-      <h3>节点详情</h3>
-      <p>选择左侧节点，查看正文、来源与原始记录。</p>
-    </aside>
+    <div className="tree-inspector-bar">
+      <strong>来源证据</strong>
+      <button
+        ref={close}
+        type="button"
+        onClick={onClose}
+        aria-label="关闭证据面板"
+        title="关闭（Esc）"
+      >
+        ×
+      </button>
+    </div>
   );
 }
 function EvidencePanel({
   selection,
   scope,
   active,
+  onClose,
 }: {
-  selection: TreeSelection | null;
+  onClose(): void;
+  selection: TreeSelection;
   scope: string;
   active: boolean;
 }) {
   const [limit, setLimit] = useState(12);
-  if (!selection) return <EmptyPanel />;
   const events = selection.node.events.slice(0, limit);
   const ids = new Set(events.map((event) => event.id));
   return (
     <aside className="task-tree-inspector" aria-label="节点证据">
+      <InspectorBar onClose={onClose} />
       <EvidenceHeading selection={selection} />
       {selection.node.activity &&
         (events.length > 1 ? (
@@ -86,55 +100,44 @@ function EvidenceHeading({ selection }: { selection: TreeSelection }) {
       <h3>{selection.node.title}</h3>
       <SourceBadges node={selection.node} />
       <NativeEvidence node={selection.node} />
-      <p>{selection.node.events.length} 条来源记录 · 保留各来源独立证据</p>
+      <p>{selection.node.events.length} 条来源记录</p>
     </header>
   );
 }
 
-function TreeHeading({
-  expandAll,
-  onToggle,
-}: {
-  expandAll: boolean;
-  onToggle(): void;
-}) {
-  return (
-    <header className="session-tree-heading">
-      <span>任务结构</span>
-      <h2>会话树</h2>
-      <p>按任务、尝试和轮次查看请求、执行结果与子代理的委派片段。</p>
-      <p className="task-tree-note">
-        选择节点可查看原生标识和来源记录。没有明确任务标识时按轮次展示。
-      </p>
-      <button
-        type="button"
-        className="task-tree-expand"
-        aria-pressed={expandAll}
-        onClick={onToggle}
-      >
-        {expandAll ? "停止自动补全" : "展开并读取整棵树"}
-      </button>
-    </header>
+function useEvidenceSelection(
+  setSelection: (next: TreeSelection | null) => void,
+) {
+  const origin = useRef<HTMLButtonElement | null>(null);
+  const onSelect = useCallback(
+    (next: TreeSelection | null, trigger?: HTMLButtonElement) => {
+      if (trigger) origin.current = trigger;
+      setSelection(next);
+    },
+    [setSelection],
   );
+  function closeEvidence() {
+    setSelection(null);
+    origin.current?.focus({ preventScroll: true });
+  }
+  return { onSelect, closeEvidence };
 }
-
 function SessionTreePage(props: SessionTreeProps) {
   const [selection, setSelection] = useState<TreeSelection | null>(null);
   const [expandAll, setExpandAll] = useState(false);
   const scope = `task-evidence-${useId()}`;
-  const onSelect = useCallback(
-    (next: TreeSelection | null) => setSelection(next),
-    [],
-  );
+  const { onSelect, closeEvidence } = useEvidenceSelection(setSelection);
   return (
     <ChildWindowsProvider active={props.active} snapshot={props.detail}>
-      <section className="session-tree" aria-label="会话树">
-        <TreeHeading
-          expandAll={expandAll}
-          onToggle={() => setExpandAll((value) => !value)}
-        />
+      <section
+        className="session-tree"
+        aria-label="会话树"
+        onKeyDown={(e) => {
+          if (e.key === "Escape" && selection) closeEvidence();
+        }}
+      >
         <div className="session-tree-layout">
-          <nav aria-label="任务推进结构">
+          <nav aria-label="会话对话和执行过程">
             <TreeSession
               {...props}
               ancestors={[props.detail.sessionId]}
@@ -142,17 +145,21 @@ function SessionTreePage(props: SessionTreeProps) {
               path={[
                 props.detail.title || props.detail.preview || "未命名会话",
               ]}
+              onToggleReading={() => setExpandAll((value) => !value)}
               selection={selection}
               onSelect={onSelect}
               expandAll={expandAll}
             />
           </nav>
-          <EvidencePanel
-            key={`${selection?.instanceId}:${selection?.node.id}`}
-            selection={selection}
-            scope={scope}
-            active={props.active}
-          />
+          {selection && (
+            <EvidencePanel
+              onClose={closeEvidence}
+              key={`${selection.instanceId}:${selection.node.id}`}
+              selection={selection}
+              scope={scope}
+              active={props.active}
+            />
+          )}
         </div>
       </section>
     </ChildWindowsProvider>
@@ -165,5 +172,10 @@ export function SessionTree(props: SessionTreeProps) {
     if (props.active) setEntered(true);
   }, [props.active]);
   if (!entered && !props.active) return null;
-  return <SessionTreePage {...props} />;
+  const snapshot = JSON.stringify([
+    props.detail.id,
+    props.rollout?.revision,
+    props.detail.supplementRevision,
+  ]);
+  return <SessionTreePage key={snapshot} {...props} />;
 }

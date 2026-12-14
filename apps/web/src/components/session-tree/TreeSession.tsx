@@ -1,9 +1,10 @@
+import { useState } from "react";
 import { useExecutionTree } from "./useExecutionTree.ts";
 import { useSessionEvidence } from "../session-evidence/index.ts";
 import { RunBranches } from "./RunBranches.tsx";
 import { InheritedHistory } from "./History.tsx";
 import { SessionHeading, TaskProgress } from "./SessionStatus.tsx";
-import { ChildTaskSummary, TaskNodeButton, TurnBranch } from "./TreeNodes.tsx";
+import { ChildTaskSummary, ContextList, TurnBranch } from "./TreeNodes.tsx";
 import { useChildWindow } from "./useChildWindow.ts";
 import { useTreeSelection } from "./useTreeSelection.ts";
 import {
@@ -40,7 +41,7 @@ function ChildTaskBranch({
         open={open}
         onToggle={(event) => toggle(event.currentTarget.open)}
       >
-        <ChildTaskSummary child={child} />
+        <ChildTaskSummary child={child} open={open} />
         {(open || entered) && (
           <div hidden={!open}>
             {child.link.agent?.conflict && (
@@ -213,22 +214,20 @@ function ContextBranch({
   tree: TaskTreeModel;
   session: TreeSessionProps;
 }) {
+  const [open, setOpen] = useState(false);
+  const title = "会话上下文与未归属记录";
   return (
     <li className="task-tree-context">
-      <details>
-        <summary>会话上下文与未归属记录</summary>
-        <ol className="task-tree-branches">
-          {tree.context.map((node) => (
-            <TaskNodeButton
-              key={node.id}
-              node={node}
-              session={{
-                ...session,
-                path: [...session.path, "会话上下文与未归属记录"],
-              }}
-            />
-          ))}
-        </ol>
+      <details onToggle={(event) => setOpen(event.currentTarget.open)}>
+        <summary>
+          {title}（{tree.context.length}）
+        </summary>
+        {open && (
+          <ContextList
+            nodes={tree.context}
+            session={{ ...session, path: [...session.path, title] }}
+          />
+        )}
       </details>
     </li>
   );

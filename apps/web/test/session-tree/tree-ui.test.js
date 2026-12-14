@@ -269,7 +269,7 @@ test("会话树按需读取双来源，展开递归子任务，折叠恢复不�
     ),
   );
   const answer = view.host.querySelector(
-    '[data-tree-session="child"] [data-tree-kind="answer"] button',
+    '[data-tree-session="child"] [data-tree-kind="answer"] > .task-node-evidence',
   );
   await act(async () => answer.click());
   assert.match(
@@ -283,7 +283,7 @@ test("会话树按需读取双来源，展开递归子任务，折叠恢复不�
     ["root任务", "第 1 轮", "子代理活动", "child任务", "第 1 轮", "助手答复"],
   );
   const request = view.host.querySelector(
-    '[data-tree-session="child"] [data-tree-kind="request"] button',
+    '[data-tree-session="child"] [data-tree-kind="request"] > .task-node-evidence',
   );
   await act(async () => request.click());
   assert.ok(
@@ -320,7 +320,7 @@ test("会话树按需读取双来源，展开递归子任务，折叠恢复不�
     2,
   );
   const refreshed = view.host.querySelector(
-    '[data-tree-session="child"] [data-tree-kind="answer"] button',
+    '[data-tree-session="child"] [data-tree-kind="answer"] > .task-node-evidence',
   );
   await act(async () => refreshed.click());
   assert.match(
@@ -434,4 +434,79 @@ test("补齐父轮次后移动孙任务节点，不取消或重复其在途窗�
       ?.getAttribute("data-tree-kind"),
     "activity",
   );
+});
+
+test("会话树直接阅读 Markdown、复制原文，证据按需打开并通过 Escape 把焦点还给触发按钮", async (t) => {
+  const root = windowData("root");
+  const message = "**合成答复**\n\n[示例](javascript:alert(1))";
+  root.lines[1].raw = JSON.stringify({
+    type: "event_msg",
+    payload: { type: "agent_message", message },
+  });
+  const view = await setup(t, { root });
+  const copies = [];
+  Object.defineProperty(view.window.navigator, "clipboard", {
+    configurable: true,
+    value: { writeText: async (text) => copies.push(text) },
+  });
+  await view.render(true);
+  await view.settle();
+  const answer = view.host.querySelector('[data-tree-kind="answer"]');
+  assert.equal(
+    answer.querySelector(".markdown-body strong").textContent,
+    "合成答复",
+  );
+  assert.equal(answer.querySelector('a[href^="javascript:"]'), null);
+  assert.equal(view.host.querySelector(".task-tree-inspector"), null);
+  await act(async () => answer.querySelector(".tree-copy").click());
+  assert.deepEqual(copies, [message]);
+  assert.match(answer.textContent, /已复制/);
+  const trigger = answer.querySelector(".task-node-evidence");
+  await act(async () => trigger.click());
+  const close = view.host.querySelector(".tree-inspector-bar button");
+  assert.equal(view.window.document.activeElement === close, true);
+  await act(async () =>
+    close.dispatchEvent(
+      new view.window.KeyboardEvent("keydown", {
+        key: "Escape",
+        bubbles: true,
+      }),
+    ),
+  );
+  assert.equal(view.host.querySelector(".task-tree-inspector"), null);
+  assert.equal(view.window.document.activeElement === trigger, true);
+});
+
+test("超长轮次保留首尾并按需补齐中段，来源版本变化清除旧证据", async (t) => {
+  const root = windowData("root");
+  const windows = { root };
+  const items = root.supplement[0].tables[0].rows;
+  for (let index = 0; index < 205; index++) {
+    items.push({
+      turn_id: "turn-root",
+      item_json: JSON.stringify({
+        type: "agentMessage",
+        id: "entry-" + index,
+        text: "合成段落 " + index,
+      }),
+    });
+  }
+  const view = await setup(t, windows);
+  await view.render(true);
+  await view.settle();
+  const list = view.host.querySelector(".tree-conversation");
+  assert.equal(list.querySelectorAll(".tree-message").length, 200);
+  assert.match(list.textContent, /合成段落 0/);
+  assert.match(list.textContent, /合成段落 204/);
+  assert.doesNotMatch(list.textContent, /合成段落 152/);
+  await act(async () => list.querySelector(".task-tree-more").click());
+  assert.match(list.textContent, /合成段落 152/);
+  await act(async () => list.querySelector(".task-node-evidence").click());
+  assert.ok(view.host.querySelector(".task-tree-inspector"));
+  windows.root = windowData("root");
+  windows.root.supplementRevision = "new-sql";
+  await view.render(true);
+  await view.settle();
+  assert.equal(view.host.querySelector(".task-tree-inspector"), null);
+  assert.doesNotMatch(view.host.textContent, /合成段落 204/);
 });

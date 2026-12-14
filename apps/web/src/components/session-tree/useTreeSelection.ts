@@ -1,18 +1,5 @@
 import { useEffect } from "react";
-import type {
-  TaskNode,
-  TaskTreeModel,
-  TaskTurn,
-  TreeSessionProps,
-} from "./types.ts";
-
-function initialNode(nodes: TaskNode[]) {
-  return (
-    nodes.find((node) => node.kind === "request") ??
-    nodes.find((node) => node.kind !== "context") ??
-    nodes[0]
-  );
-}
+import type { TaskTreeModel, TaskTurn, TreeSessionProps } from "./types.ts";
 
 function allTurns(tree: TaskTreeModel) {
   return [...tree.turns, ...tree.rolledBack, ...tree.supplemental];
@@ -20,20 +7,18 @@ function allTurns(tree: TaskTreeModel) {
 
 function selectionNode(tree: TaskTreeModel, session: TreeSessionProps) {
   const selected = session.selection;
-  if (selected && selected.instanceId !== session.instanceId) return undefined;
-  if (!selected && session.ancestors.length > 1) return undefined;
-  const turns = selected ? allTurns(tree) : tree.turns;
+  if (!selected || selected.instanceId !== session.instanceId) return;
+  const turns = allTurns(tree);
   const nodes = [
     ...turns.flatMap((turn) => turn.nodes),
     ...tree.context,
     ...turns.flatMap((turn) => (turn.boundary ? [turn.boundary] : [])),
   ];
   return (
-    nodes.find((node) => node.id === selected?.node.id) ??
+    nodes.find((node) => node.id === selected.node.id) ??
     nodes.find((node) =>
-      node.events.some((e) => e.id === selected?.node.events[0]?.id),
-    ) ??
-    initialNode(nodes)
+      node.events.some((e) => e.id === selected.node.events[0]?.id),
+    )
   );
 }
 

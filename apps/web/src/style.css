@@ -10,6 +10,7 @@
 @import "./styles/tabs.css";
 @import "./styles/session-evidence.css";
 @import "./styles/session-tree.css";
+@import "./styles/session-conversation.css";
 @import "./styles/responsive.css";
 @import "./styles/logical-activity.css";
 @import "./styles/session-aggregate.css";
