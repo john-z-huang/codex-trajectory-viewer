@@ -191,6 +191,8 @@ test("在父会话中关联并读取子代理 rollout，缺失与冲突记录显
   assert.ok(parent);
   assert.ok(child);
   assert.equal(child.sessionId, childThreadId);
+  assert.equal(child.preview, "无用户消息预览");
+  assert.equal(child.title, "无用户消息预览");
   assert.equal(child.agent.agentPath, "research");
   assert.equal(child.agent.parentThreadId, parentThreadId);
   assert.equal(child.agent.parentSessionId, parent.id);

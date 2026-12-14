@@ -87,6 +87,60 @@ test("会话标题按 SQLite 与 rollout 候选字段优先级解析，列表和
       row: null,
       userMessage: "First user message from rollout",
     },
+    {
+      id: "title-initial-parts",
+      metadata: {
+        initial_user_message: [
+          { text: "<environment_context>ctx</environment_context>" },
+          { text: "保留请求中的 <environment_context> 引用" },
+        ],
+      },
+      row: null,
+    },
+    {
+      id: "title-injected",
+      metadata: {},
+      row: null,
+      records: [
+        {
+          type: "response_item",
+          payload: {
+            type: "message",
+            role: "user",
+            content: [
+              {
+                type: "input_text",
+                text: "<environment_context>ctx</environment_context>",
+              },
+            ],
+          },
+        },
+        ...Array(8).fill({ type: "other" }),
+        {
+          type: "event_msg",
+          payload: { user_message: { message: "真正的请求" } },
+        },
+      ],
+    },
+    {
+      id: "first-request",
+      metadata: {},
+      row: null,
+      records: [
+        {
+          type: "response_item",
+          payload: { type: "message", role: "user", content: "第一轮请求" },
+        },
+        {
+          type: "response_item",
+          payload: { type: "message", role: "assistant", content: "答复" },
+        },
+        {
+          type: "event_msg",
+          payload: { type: "user_message", message: "第二轮请求" },
+        },
+      ],
+    },
     { id: "title-current-fallback", metadata: {}, row: null },
   ];
   const rolloutPaths = [];
@@ -103,6 +157,7 @@ test("会话标题按 SQLite 与 rollout 候选字段优先级解析，列表和
         },
       },
     ];
+    if (fixture.records) records.push(...fixture.records);
     if (fixture.userMessage)
       records.push({
         type: "event_msg",
@@ -157,6 +212,9 @@ test("会话标题按 SQLite 与 rollout 候选字段优先级解析，列表和
     ["title-preview", "SQLite preview"],
     ["title-first-user", "SQLite first user message"],
     ["title-user-event", "First user message from rollout"],
+    ["title-initial-parts", "保留请求中的 <environment_context> 引用"],
+    ["title-injected", "真正的请求"],
+    ["first-request", "第一轮请求"],
     ["title-current-fallback", "无用户消息预览"],
   ]);
   for (const [sessionId, title] of expectedTitles) {

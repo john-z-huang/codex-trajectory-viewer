@@ -14,6 +14,45 @@ import { createAppServer, discoverSessions } from "../../server-dist/index.js";
 import { DatabaseSync } from "node:sqlite";
 import { createHash } from "node:crypto";
 
+test("回退文件保留逻辑线程和首条有效元数据，不继承父线程的标题或工作目录", async (t) => {
+  const home = await mkdtemp(path.join(os.tmpdir(), "viewer-rewind-"));
+  t.after(() => rm(home, { recursive: true, force: true }));
+  const dir = path.join(home, "archived_sessions");
+  await mkdir(dir);
+  const thread = "11111111-1111-4111-8111-111111111111";
+  const rollout = "22222222-2222-4222-8222-222222222222";
+  const meta = (payload) => JSON.stringify({ type: "session_meta", payload });
+  const child = meta({
+    id: thread,
+    cwd: "/child",
+    source: { subAgent: { thread_spawn: { parent_thread_id: "parent" } } },
+  });
+  const parent = meta({
+    id: "parent",
+    cwd: "/parent",
+    initial_user_message: "父线程",
+  });
+  const prefix = `rollout-2026-10-15T00-00-00-${thread}_${rollout}`;
+  await writeFile(
+    path.join(dir, prefix + ".jsonl"),
+    [parent, child].join("\n"),
+  );
+  await writeFile(path.join(dir, "legacy.jsonl"), [child, parent].join("\n"));
+  await writeFile(
+    path.join(dir, prefix.replace("00-00-00", "00-00-01") + ".jsonl"),
+    "{bad",
+  );
+  const sessions = await discoverSessions(home);
+  assert.equal(sessions.length, 3);
+  for (const session of sessions) {
+    assert.equal(session.sessionId, thread);
+    assert.equal(session.preview, "无用户消息预览");
+    if (session.filename.includes("00-00-01")) continue;
+    assert.equal(session.cwd, "/child");
+    assert.equal(session._agent.parentThreadId, "parent");
+  }
+});
+
 /**
  * 创建本用例的隔离 SQLite fixture。
  */
