@@ -49,8 +49,8 @@ if (entry.contentParts?.[0]) entry.contentParts[0].text = "mutation";
 }
 
 function cacheImports(root) {
-  return `import { createRolloutPageCache } from ${JSON.stringify(path.join(root, "trajectory-web/src/lib/rollout-page-cache.ts"))};
-import type { PagedRolloutEntry } from ${JSON.stringify(path.join(root, "trajectory-web/src/types/timeline.ts"))};
+  return `import { createRolloutPageCache } from ${JSON.stringify(path.join(root, "apps/web/src/lib/rollout-page-cache.ts"))};
+import type { PagedRolloutEntry } from ${JSON.stringify(path.join(root, "apps/web/src/types/timeline.ts"))};
 const cache = createRolloutPageCache<PagedRolloutEntry[]>();
 const page = cache.get("synthetic", 1)!;
 const entry = page[0]!;

@@ -1,4 +1,3 @@
-import { throwIfAborted } from "./workspace.js";
 import { createHash, randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -12,7 +11,6 @@ export const JSONL_BODY =
   "Synthetic JSONL body rendered in the browser CLI smoke.";
 export const SQLITE_BODY =
   "Synthetic SQLite history row for the browser CLI smoke.";
-export const LOG_BODY = "SYNTHETIC_LOG_BROWSER_SENTINEL";
 
 export async function createSyntheticFixtures(tempRoot) {
   const home = path.join(tempRoot, "codex-home");
@@ -239,32 +237,6 @@ function databaseFiles(sqliteHome) {
   return ["state_5.sqlite", "thread_history_1.sqlite", "goals_1.sqlite"].map(
     (name) => path.join(sqliteHome, name),
   );
-}
-
-export async function createSyntheticLogFixture(tempRoot, signal) {
-  const logRoot = path.join(tempRoot, "synthetic-logs");
-  const dateDirectory = path.join(logRoot, "2026-11-06");
-  await mkdir(dateDirectory, { recursive: true });
-  throwIfAborted(signal);
-  const file = path.join(
-    dateDirectory,
-    "server-" + "b".repeat(32) + "-1.jsonl",
-  );
-  const rows = [
-    JSON.stringify({
-      time: "2026-11-06T00:00:00.000Z",
-      level: "info",
-      source: "server",
-      event: "synthetic.log.ready",
-      message: LOG_BODY,
-      operation_id: "synthetic-operation",
-      request_id: "synthetic-request",
-    }),
-    "{malformed synthetic log row",
-    JSON.stringify({ unknown_event: "synthetic unknown log" }),
-  ];
-  await writeFile(file, rows.join("\n") + "\n");
-  return { logRoot, sourceFiles: [file] };
 }
 
 export async function sourceHashes(files) {

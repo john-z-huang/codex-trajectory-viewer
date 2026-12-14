@@ -17,7 +17,7 @@ export function parseArgs(
 }
 
 function defaultOptions(artifactRoot) {
-  return { provider: "all", target: "all", artifactRoot, serve: false };
+  return { provider: "all", target: "main", artifactRoot, serve: false };
 }
 
 function parseArgument(argv, index, options) {
@@ -88,6 +88,6 @@ function readProvider(value) {
 }
 
 function readTarget(value) {
-  if (["all", "main", "logs"].includes(value)) return value;
-  throw new Error("--target must be all, main, or logs");
+  if (value === "main" || value === "all") return "main";
+  throw new Error("--target must be main or all");
 }

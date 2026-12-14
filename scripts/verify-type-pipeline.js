@@ -16,12 +16,9 @@ async function main() {
   );
   const compiler = path.join(
     projectRoot,
-    "trajectory-web/node_modules/typescript/bin/tsc",
+    "apps/web/node_modules/typescript/bin/tsc",
   );
-  const clientConfig = path.join(
-    projectRoot,
-    "trajectory-web/tsconfig.client.json",
-  );
+  const clientConfig = path.join(projectRoot, "apps/web/tsconfig.client.json");
   const typeContext = { root: projectRoot, tempRoot, clientConfig, compiler };
   let failure;
 

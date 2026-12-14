@@ -47,7 +47,7 @@ test("即使 Playwright 将报告包在 result 字符串中，控制台错误仍
 test("即使另有 API 请求成功，CLI 网络校验仍拒绝 HTTP 错误和请求失败", () => {
   const ok = `[GET] ${origin}/api/sessions => [200] OK\n`;
   for (const failure of [
-    `[POST] ${origin}/api/logs => [503] Service Unavailable`,
+    `[GET] ${origin}/api/sessions/missing => [503] Service Unavailable`,
     `[GET] ${origin}/missing.js => [404] Not Found`,
     "net::ERR_CONNECTION_REFUSED",
   ])
@@ -97,39 +97,6 @@ test("CLI 网络校验统计成功请求，并拒绝非本机来源", () => {
         "CLI",
       ),
     /did not show/,
-  );
-});
-
-test("日志 Web 验收要求自身 API 成功，且拒绝失败的静态资源请求", () => {
-  const ok = `[GET] ${origin}/api/logs => [200] OK`;
-  assert.equal(
-    assertNetworkOutput(
-      JSON.stringify({ result: ok }),
-      origin,
-      "logs",
-      "/api/logs",
-    ).apiRequestCount,
-    1,
-  );
-  assert.throws(
-    () =>
-      assertNetworkOutput(
-        `[GET] ${origin}/api/sessions => [200] OK`,
-        origin,
-        "logs",
-        "/api/logs",
-      ),
-    /did not show/,
-  );
-  assert.throws(
-    () =>
-      assertNetworkOutput(
-        ok + `\n[GET] ${origin}/assets/missing.js => [404] Not Found`,
-        origin,
-        "logs",
-        "/api/logs",
-      ),
-    /failed browser request/,
   );
 });
 

@@ -58,8 +58,8 @@ function overlaps(left, right) {
 export const PROJECT_ROOT = path.resolve(
   fileURLToPath(new URL("../../../", import.meta.url)),
 );
-export const WEB_ROOT = path.join(PROJECT_ROOT, "trajectory-web");
-export const SERVER_ROOT = path.join(PROJECT_ROOT, "trajectory-server");
+export const WEB_ROOT = path.join(PROJECT_ROOT, "apps/web");
+export const SERVER_ROOT = path.join(PROJECT_ROOT, "apps/server");
 
 export function throwIfAborted(signal) {
   if (signal?.aborted)

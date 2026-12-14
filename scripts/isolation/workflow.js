@@ -1,24 +1,14 @@
 import assert from "node:assert/strict";
-import {
-  cp,
-  mkdir,
-  mkdtemp,
-  readFile,
-  realpath,
-  rm,
-  writeFile,
-} from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, realpath, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { verifyIndependentBuildTargets } from "./builds.js";
-import { verifyProductionLogProxy } from "./log-proxy.js";
 import { verifyMainCompiledRuntime } from "./main-runtime.js";
 import { verifyIsolatedPackages } from "./packages.js";
 import {
   EXCLUDED_COPY_PATHS,
   assertOrchestrationRoot,
-  hashes,
-  runNpm,
+  runPnpm,
 } from "./support.js";
 
 export async function runIsolationVerification(projectRoot) {
@@ -27,11 +17,12 @@ export async function runIsolationVerification(projectRoot) {
 
   try {
     await prepareCheckout(context);
-    await verifyBuildBoundaries(context);
+    context.evidence.targets = await verifyIndependentBuildTargets(
+      context.checkout,
+      context.environment,
+    );
     await verifyMainCompiledRuntime(context);
-    await createSyntheticLogFixture(context);
-    context.isolatedPaths = await verifyIsolatedPackages(context);
-    await verifyProductionLogProxy(context);
+    await verifyIsolatedPackages(context);
     reportResults(context.evidence);
   } catch (error) {
     failure = error;
@@ -47,7 +38,7 @@ export async function runIsolationVerification(projectRoot) {
 
 async function createContext(projectRoot) {
   const tempRoot = await mkdtemp(
-    path.join(await realpath(os.tmpdir()), "ctv-issue53-isolation-"),
+    path.join(await realpath(os.tmpdir()), "ctv-workspace-isolation-"),
   );
   const userHome = path.join(tempRoot, "synthetic-user-home");
   await mkdir(userHome);
@@ -89,7 +80,6 @@ function createSyntheticEnvironment(projectRoot, tempRoot, userHome) {
     PATH: pathWithoutCheckoutTools,
     CODEX_HOME: path.join(tempRoot, "synthetic-codex"),
     CODEX_SQLITE_HOME: path.join(tempRoot, "synthetic-sqlite"),
-    CTV_LOG_ROOT: path.join(tempRoot, "synthetic-logs"),
   };
 }
 
@@ -101,8 +91,8 @@ async function prepareCheckout(context) {
   });
   await assertOrchestrationRoot(context.checkout);
 
-  await runNpm({
-    args: ["run", "install:all"],
+  await runPnpm({
+    args: ["install", "--frozen-lockfile"],
     cwd: context.checkout,
     environment: context.environment,
   });
@@ -112,46 +102,16 @@ async function prepareCheckout(context) {
 }
 
 async function assertSharedPackageDependencies(checkout) {
-  for (const packageName of ["trajectory-server", "trajectory-web"]) {
+  for (const packageName of ["apps/server", "apps/web"]) {
     const manifest = JSON.parse(
       await readFile(path.join(checkout, packageName, "package.json"), "utf8"),
     );
     assert.equal(
       manifest.dependencies?.["@codex-trajectory/rollout-preview"],
-      "file:../shared",
+      "workspace:*",
       packageName + " must declare its shared package dependency",
     );
   }
-}
-
-async function verifyBuildBoundaries(context) {
-  await verifyIndependentBuildTargets(context.checkout, context.environment);
-  context.evidence.targets.push(
-    "server",
-    "web",
-    "log-server",
-    "log-web",
-    "mcp",
-  );
-}
-
-async function createSyntheticLogFixture(context) {
-  const dateDirectory = path.join(
-    context.environment.CTV_LOG_ROOT,
-    "2026-11-06",
-  );
-  await mkdir(dateDirectory, { recursive: true });
-  context.fixtureName = "server-" + "a".repeat(32) + "-1.jsonl";
-  context.fixtureBody =
-    JSON.stringify({
-      event: "isolation_fixture",
-      level: "info",
-    }) + "\n";
-  await writeFile(
-    path.join(dateDirectory, context.fixtureName),
-    context.fixtureBody,
-  );
-  context.initialLogHashes = await hashes(context.environment.CTV_LOG_ROOT);
 }
 
 function reportResults(evidence) {

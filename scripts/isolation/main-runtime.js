@@ -5,7 +5,7 @@ import {
   hashes,
   launchAndCheck,
   reservePort,
-  runNpm,
+  runPnpm,
   timedFetch,
 } from "./support.js";
 
@@ -15,35 +15,29 @@ export async function verifyMainCompiledRuntime({
   environment,
   evidence,
 }) {
-  await runNpm({ args: ["run", "build"], cwd: checkout, environment });
+  await runPnpm({ args: ["run", "build"], cwd: checkout, environment });
   const runtime = await createMainRuntime(checkout, tempRoot);
   const source = await createStartupFixture(environment);
   const port = await reservePort();
-  const logRoot = path.join(tempRoot, "main-owned-log-output");
   await launchAndCheck({
     cwd: runtime.serverRoot,
     environment: {
       ...environment,
       PORT: String(port),
-      CTV_LOG_ROOT: logRoot,
     },
     check: () => verifyStartupRoutes(port),
   });
 
   assert.equal(await readFile(source.file, "utf8"), source.body);
-  assert.ok(
-    Object.keys(await hashes(logRoot)).some((file) => file.endsWith(".jsonl")),
-    "Main logger must write in its configured synthetic root",
-  );
   evidence.mainCompiledRuntime = true;
   console.log(
-    "Compiled main npm start passed with only its declared compiled shared package and Web assets",
+    "Compiled main pnpm start passed with only its declared compiled shared package and Web assets",
   );
 }
 
 async function createMainRuntime(checkout, tempRoot) {
   const runtimeRoot = path.join(tempRoot, "main-runtime");
-  const serverRoot = path.join(runtimeRoot, "trajectory-server");
+  const serverRoot = path.join(runtimeRoot, "apps/server");
   await mkdir(serverRoot, { recursive: true });
   await copyRuntimeInputs(checkout, runtimeRoot, serverRoot);
   await assertCompiledRuntime(runtimeRoot, serverRoot);
@@ -51,13 +45,13 @@ async function createMainRuntime(checkout, tempRoot) {
 }
 
 async function copyRuntimeInputs(checkout, runtimeRoot, serverRoot) {
-  await copyItems(path.join(checkout, "trajectory-server"), serverRoot, [
+  await copyItems(path.join(checkout, "apps/server"), serverRoot, [
     "server-dist",
     "package.json",
   ]);
   await cp(
-    path.join(checkout, "trajectory-web/dist"),
-    path.join(runtimeRoot, "trajectory-web/dist"),
+    path.join(checkout, "apps/web/dist"),
+    path.join(runtimeRoot, "apps/web/dist"),
     { recursive: true },
   );
 
@@ -66,10 +60,11 @@ async function copyRuntimeInputs(checkout, runtimeRoot, serverRoot) {
     "node_modules/@codex-trajectory/rollout-preview",
   );
   await mkdir(sharedRuntime, { recursive: true });
-  await copyItems(path.join(checkout, "shared"), sharedRuntime, [
-    "package.json",
-    "dist",
-  ]);
+  await copyItems(
+    path.join(checkout, "packages/rollout-preview"),
+    sharedRuntime,
+    ["package.json", "dist"],
+  );
 }
 
 async function copyItems(sourceRoot, destination, items) {
@@ -145,7 +140,26 @@ async function verifyStartupRoutes(port) {
   assert.equal(sessions.length, 1);
   assert.equal(sessions[0].preview, "synthetic production startup");
   await assertSessionWindow(base, sessions[0].id);
-  await assertHealthyLogger(base);
+  for (const route of [
+    "/api/logs",
+    "/api/logs/health",
+    "/api/mcp/health",
+    "/api/mcp/sessions",
+  ]) {
+    assert.equal((await timedFetch(base + route)).status, 404, route);
+  }
+  for (const route of ["/api/logs", "/api/mcp/query"]) {
+    assert.equal(
+      (
+        await fetch(base + route, {
+          method: "POST",
+          signal: AbortSignal.timeout(2000),
+        })
+      ).status,
+      405,
+      route,
+    );
+  }
 }
 
 async function assertMainHtml(base) {
@@ -156,12 +170,6 @@ async function assertMainHtml(base) {
 
 async function assertSessionWindow(base, sessionId) {
   await requestJson(base + "/api/sessions/" + sessionId + "?view=window");
-}
-
-async function assertHealthyLogger(base) {
-  const health = await requestJson(base + "/api/logs/health");
-  assert.equal(health.logging.healthy, true);
-  assert.equal(health.logging.last_error_code, null);
 }
 
 async function requestJson(url) {

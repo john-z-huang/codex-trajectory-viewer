@@ -12,23 +12,23 @@ export async function verifyWireContracts(context) {
   const { root, tempRoot } = context;
   const fixture = await createWireFixture(tempRoot);
   const originalHashes = await hashFiles(fixture.sourceFiles);
-  const servers = await createContractServers(root, tempRoot, fixture);
+  const server = await createContractServer(root, tempRoot, fixture);
   let failure;
 
   try {
-    await startServers(servers);
-    const samples = await readHttpSamples(servers);
+    await startServer(server);
+    const samples = await readSessionSamples(server);
     await compileHttpSamples(context, samples);
   } catch (error) {
     failure = error;
   }
 
   try {
-    await closeServers(servers);
+    await closeServer(server);
     assert.deepEqual(
       await hashFiles(fixture.sourceFiles),
       originalHashes,
-      "Synthetic HTTP reads changed their JSONL, SQLite, or log sources",
+      "Synthetic HTTP reads changed their JSONL or SQLite sources",
     );
   } catch (cleanupError) {
     failure = combineFailures(failure, cleanupError);
@@ -38,20 +38,13 @@ export async function verifyWireContracts(context) {
 
 async function createWireFixture(tempRoot) {
   const home = path.join(tempRoot, "synthetic-codex");
-  const logRoot = path.join(tempRoot, "synthetic-logs");
   await mkdir(path.join(home, "sessions"), { recursive: true });
-  await mkdir(path.join(logRoot, "2026-11-06"), { recursive: true });
 
   const rollout = path.join(home, "sessions/contract.jsonl");
-  const log = path.join(
-    logRoot,
-    "2026-11-06/server-" + "c".repeat(32) + "-1.jsonl",
-  );
   await writeFile(rollout, contractRollout());
-  await writeFile(log, '{"event":"synthetic.contract"}\n');
   const databases = await createDatabases(home);
 
-  return { home, logRoot, sourceFiles: [rollout, ...databases, log] };
+  return { home, sourceFiles: [rollout, ...databases] };
 }
 
 function contractRollout() {
@@ -119,38 +112,22 @@ async function executeFixtureSql(file, statements) {
   }
 }
 
-async function createContractServers(root, tempRoot, fixture) {
+async function createContractServer(root, tempRoot, fixture) {
   const { createAppServer } = await import(
-    pathToFileURL(path.join(root, "trajectory-server/server-dist/index.js"))
+    pathToFileURL(path.join(root, "apps/server/server-dist/index.js"))
   );
-  const { createLogServer } = await import(
-    pathToFileURL(path.join(root, "log-server/server-dist/index.js"))
-  );
-  return [
-    createAppServer({
-      home: fixture.home,
-      sqliteHome: fixture.home,
-      root: tempRoot,
-    }),
-    createLogServer({ logRoot: fixture.logRoot }),
-  ];
+  return createAppServer({
+    home: fixture.home,
+    sqliteHome: fixture.home,
+    root: tempRoot,
+  });
 }
 
-async function startServers(servers) {
-  for (const server of servers) {
-    await new Promise((resolve, reject) => {
-      server.once("error", reject);
-      server.listen(0, "127.0.0.1", resolve);
-    });
-  }
-}
-
-async function readHttpSamples(servers) {
-  const [sessionServer, logServer] = servers;
-  return [
-    ...(await readSessionSamples(sessionServer)),
-    ...(await readLogSamples(logServer)),
-  ];
+async function startServer(server) {
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
+  });
 }
 
 async function readSessionSamples(sessionServer) {
@@ -199,20 +176,6 @@ async function readSessionSamples(sessionServer) {
       ),
     ],
     ["SessionDetailDto", await requestJson(sessionServer, sessionPath)],
-  ];
-}
-
-async function readLogSamples(logServer) {
-  const logList = await requestJson(logServer, "/api/logs");
-  return [
-    ["LogList", logList],
-    [
-      "LogPage",
-      await requestJson(
-        logServer,
-        "/api/logs/" + encodeURIComponent(logList.files[0].id),
-      ),
-    ],
   ];
 }
 
@@ -266,26 +229,13 @@ function contractSource(root, samples) {
     "SessionDetailDto",
   ];
   const imports = [
-    `import type { ${clientTypes.join(", ")} } from ${JSON.stringify(path.join(root, "trajectory-web/src/types/api.ts"))};`,
-    `import type { LogList, LogPage } from ${JSON.stringify(path.join(root, "log-web/src/types.ts"))};`,
+    `import type { ${clientTypes.join(", ")} } from ${JSON.stringify(path.join(root, "apps/web/src/types/api.ts"))};`,
   ];
   const declarations = samples.map(
     ([type, value], index) =>
       `const sample${index} = ${JSON.stringify(value)} satisfies ${type};`,
   );
   return [...imports, ...declarations].join("\n");
-}
-
-async function closeServers(servers) {
-  let failure;
-  for (const server of servers) {
-    try {
-      await closeServer(server);
-    } catch (error) {
-      failure = combineFailures(failure, error);
-    }
-  }
-  if (failure) throw failure;
 }
 
 function closeServer(server) {

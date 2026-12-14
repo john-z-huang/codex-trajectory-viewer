@@ -7,12 +7,7 @@ import {
   findPageId,
 } from "../cli-output.js";
 import { INVALID_COMMAND, isolatedChildEnv, runCliStep } from "../cli.js";
-import {
-  BROWSER_LOG_SCRIPT,
-  SESSION_GROUP_SCRIPT,
-  LOGS_PAGE_SCRIPT,
-  checksFor,
-} from "../page-checks.js";
+import { SESSION_GROUP_SCRIPT, checksFor } from "../page-checks.js";
 import { JSONL_BODY, TARGET_SESSION_TITLE } from "../harness.js";
 import { SUBAGENT_PAGE_SCRIPT } from "../subagent-checks.js";
 import { AGGREGATE_PAGE_SCRIPT } from "../aggregate-checks.js";
@@ -44,7 +39,7 @@ export async function runDevtoolsSmoke(harness, options) {
     sessionId: session.sessionId,
     pageId: result.pageId,
     network: result.network,
-    checks: checksFor(harness.target),
+    checks: checksFor(),
   };
 }
 
@@ -108,7 +103,6 @@ async function inspectPage(session) {
 }
 
 async function captureTreePage(session, pageId) {
-  if (session.target !== "main") return;
   await runCliStep({
     state: session.state,
     artifactDir: session.artifactDir,
@@ -151,7 +145,7 @@ async function identifyPage(session) {
 
 async function evaluatePage(session, pageId) {
   const scriptPath = path.join(session.artifactDir, "devtools-page-check.js");
-  await writeFile(scriptPath, pageScriptFor(session) + "\n", "utf8");
+  await writeFile(scriptPath, DEVTOOLS_PAGE_SCRIPT + "\n", "utf8");
   await runCliStep({
     state: session.state,
     artifactDir: session.artifactDir,
@@ -165,10 +159,6 @@ async function evaluatePage(session, pageId) {
     ],
     env: session.env,
   });
-}
-
-function pageScriptFor(session) {
-  return session.target === "logs" ? LOGS_PAGE_SCRIPT : DEVTOOLS_PAGE_SCRIPT;
 }
 
 async function readConsole(session, pageId) {
@@ -192,7 +182,7 @@ async function readNetwork(session, pageId) {
     args: ["list_network_requests", String(pageId), "--output-format=json"],
     env: session.env,
   });
-  const apiPath = session.target === "logs" ? "/api/logs" : "/api/sessions";
+  const apiPath = "/api/sessions";
   return assertNetworkOutput(
     result.stdout + "\n" + result.stderr,
     session.origin,
@@ -342,6 +332,5 @@ const DEVTOOLS_PAGE_SCRIPT = `async () => {
   const subagents = await (${SUBAGENT_PAGE_SCRIPT})();
   const tree = await (${TREE_PAGE_SCRIPT})();
   const aggregate = await (${AGGREGATE_PAGE_SCRIPT})();
-  const browserLogs = await (${BROWSER_LOG_SCRIPT})();
-  return { smokePassed: true, listTitles, detailTitle: targetTitle, jsonl, sqlite, subagents, tree, aggregate, api, browserLogs };
+  return { smokePassed: true, listTitles, detailTitle: targetTitle, jsonl, sqlite, subagents, tree, aggregate, api };
 }`;
