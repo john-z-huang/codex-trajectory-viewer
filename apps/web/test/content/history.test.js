@@ -8,6 +8,18 @@ const command = (startedAtMs, completedAtMs) => ({
   startedAtMs,
   completedAtMs,
 });
+test("代理活动支持按中文类型和协议值查找，代理协作仍单独筛选", () => {
+  const agent = { id: "one", type: "subAgentActivity", kind: "interacted" };
+  const other = { id: "two", type: "subAgentActivity", kind: "completed" };
+  const tool = { id: "call", type: "collabAgentToolCall", prompt: "交互" };
+  const turns = [{ id: "turn", items: [agent, tool, other] }];
+  for (const query of ["交互", "INTERACTED"]) {
+    assert.deepEqual(filtered(turns, query, agent.type)[0].items, [agent]);
+  }
+  assert.deepEqual(filtered(turns, "代理活动", "")[0].items, [agent, other]);
+  assert.deepEqual(filtered(turns, "交互", tool.type)[0].items, [tool]);
+});
+
 test("三路工具重叠时不重复计算并行时间，端点相接和零长活动不增加并发", () => {
   const stats = timing([
     command(0, 100),

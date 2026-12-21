@@ -15,6 +15,7 @@ import type { OpenSession } from "../../types/session.ts";
 import type { LocatedGroup } from "../../lib/group-location.ts";
 import type { ActivityGroup } from "../../lib/activity-groups.ts";
 import { ActivityGroups } from "../ActivityGroups.tsx";
+import { AgentActivity } from "../AgentActivity.tsx";
 import {
   relatedTurnDestination,
   type TurnSource,
@@ -60,12 +61,18 @@ function NodeLink({
   jump,
 }: Pick<Props, "turn" | "jump"> & { item: Activity }) {
   const ms = duration(withTimes(turn, item));
+  const agent = item.type === "subAgentActivity";
   return (
     <button className="history-link" onClick={() => jump(item)}>
       <b>{label(item)}</b>
-      <span>{summary(item)}</span>
+      {agent ? (
+        <AgentActivity item={item} />
+      ) : (
+        <span className="history-summary">{summary(item)}</span>
+      )}
       <small>
-        {text(item.status) || text(item.kind)} {ms != null && `${ms} ms`} ↗
+        {!agent && (text(item.status) || text(item.kind))}{" "}
+        {ms != null && `${ms} ms`} ↗
       </small>
     </button>
   );

@@ -198,11 +198,36 @@
 .history-link b {
   color: #315692;
 }
-.history-link span {
+.history-link .history-summary {
   flex: 1;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.agent-activity {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: baseline;
+  min-width: 0;
+  gap: 6px 18px;
+  color: #59667e;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.agent-activity code {
+  color: #252f44;
+}
+.agent-kind {
+  padding: 2px 8px;
+  border-radius: 5px;
+  color: #30538b;
+  background: #eaf0fa;
+}
+.agent-kind code {
+  margin-left: 6px;
+  color: inherit;
+  font-weight: 400;
 }
 .history-stats span {
   padding: 5px 9px;

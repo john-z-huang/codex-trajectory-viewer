@@ -93,6 +93,11 @@ function linkedTurnHistory(sessions) {
           id: params.cursor ? "earlier-worker" : "latest-worker",
           kind: params.cursor ? "interacted" : "started",
           agentThreadId: params.cursor ? "temporary-older" : "temporary-new",
+          agentPath: params.cursor
+            ? "/root/older"
+            : "/root/synthetic-worker-with-a-long-unbroken-agent-path",
+          model: params.cursor ? null : "synthetic-model",
+          reasoningEffort: params.cursor ? null : "high",
         },
       ];
       return result;

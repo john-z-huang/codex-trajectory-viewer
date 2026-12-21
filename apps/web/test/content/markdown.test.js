@@ -28,6 +28,41 @@ function render(item) {
   );
 }
 
+test("四种代理活动显示中文类型和协议值，路径与线程 ID 保持纯文本", () => {
+  for (const [kind, name] of [
+    ["started", "启动"],
+    ["interacted", "交互"],
+    ["interrupted", "中断"],
+    ["completed", "完成"],
+  ]) {
+    const markup = render({
+      type: "subAgentActivity",
+      id: "activity-1",
+      kind,
+      agentThreadId: "thread-1",
+      agentPath: "/root/**worker**/<img>",
+      model: null,
+      reasoningEffort: null,
+    });
+    assert.match(markup, /<strong>代理活动<\/strong>/);
+    assert.ok(markup.includes(name + "<code>" + kind + "</code>"));
+    assert.match(markup, /代理路径.*\/root\/\*\*worker\*\*\/&lt;img&gt;/);
+    assert.match(markup, /关联线程 ID.*thread-1/);
+    assert.doesNotMatch(markup, /<pre>|<img>|模型|推理强度/);
+  }
+});
+
+test("未知代理活动保留原类型，缺少字段的旧记录不猜测路径、模型或类型", () => {
+  const base = { type: "subAgentActivity", id: "old" };
+  for (const kind of ["futureKind", "constructor"]) {
+    const markup = render({ ...base, kind });
+    assert.ok(markup.includes("未知类型<code>" + kind + "</code>"));
+  }
+  const partial = render({ ...base, model: {}, reasoningEffort: 3 });
+  assert.match(partial, /未知类型.*代理路径.*未知.*关联线程 ID.*未知/);
+  assert.doesNotMatch(partial, /undefined|模型|推理强度|\[object Object\]/);
+});
+
 test("tool output preserves the order of Markdown text and plain attachments", () => {
   const output = [
     { type: "text", text: "## First" },

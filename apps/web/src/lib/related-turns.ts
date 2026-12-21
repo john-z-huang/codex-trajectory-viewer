@@ -5,6 +5,7 @@ import type {
   SessionListItem,
 } from "../types/api.ts";
 import { groupItems } from "./activity-groups.ts";
+import { AgentActivityKind } from "./agent-activity.ts";
 import { withTimes } from "./history.ts";
 import type { RelatedTurnDestination } from "../types/session.ts";
 
@@ -62,7 +63,7 @@ function interactionTime(
   if (
     parentThreadId === peer ||
     item?.type !== "subAgentActivity" ||
-    item.kind !== "interacted" ||
+    item.kind !== AgentActivityKind.Interacted ||
     item.agentThreadId !== peer
   )
     return;

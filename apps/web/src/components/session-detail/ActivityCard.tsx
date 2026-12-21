@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { Activity } from "../../types/api.ts";
 import { duration, label, pretty, text } from "../../lib/history.ts";
+import { AgentActivity } from "../AgentActivity.tsx";
 import MarkdownContent from "../MarkdownContent.tsx";
 
 function Content({ value }: { value: unknown }) {
@@ -24,6 +25,8 @@ function Body({ item: i }: { item: Activity }) {
       return <Content value={i.content} />;
     case "agentMessage":
       return <MarkdownContent>{text(i.text)}</MarkdownContent>;
+    case "subAgentActivity":
+      return <AgentActivity item={i} />;
     case "reasoning":
       return <pre>{[i.summary, i.content].flat().map(text).join("\n")}</pre>;
     case "plan":

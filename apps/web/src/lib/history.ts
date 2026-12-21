@@ -1,5 +1,6 @@
 import { overlap, union, sumMs } from "./trajectory/analysis/intervals.ts";
 import { detailRequestScheduler } from "./detail-request-scheduler.ts";
+import { agentActivityKindLabel } from "./agent-activity.ts";
 import type { HistoryPage, HistoryTurn, Activity } from "../types/api.ts";
 
 async function fetchPage(id: string, signal: AbortSignal, cursor?: string) {
@@ -63,7 +64,7 @@ export const labels: Record<string, string> = {
   mcpToolCall: "MCP 工具",
   dynamicToolCall: "动态工具",
   collabAgentToolCall: "代理协作",
-  subAgentActivity: "子代理",
+  subAgentActivity: "代理活动",
   webSearch: "网络搜索",
   functionCallOutput: "工具结果",
   contextCompaction: "上下文压缩",
@@ -77,6 +78,13 @@ export const label = (item: Activity) =>
   Object.hasOwn(labels, item.type) ? labels[item.type] : item.type;
 export const text = (v: unknown) => (typeof v === "string" ? v : "");
 export const pretty = (v: unknown) => JSON.stringify(v, null, 2);
+function matchesQuery(item: Activity, query: string) {
+  return (
+    (item.type === "subAgentActivity" &&
+      agentActivityKindLabel(item.kind).includes(query)) ||
+    (label(item) + " " + JSON.stringify(item)).toLowerCase().includes(query)
+  );
+}
 export function filtered(turns: HistoryTurn[], query: string, kind: string) {
   const q = query.trim().toLowerCase();
   if (!q && !kind) return turns;
@@ -85,9 +93,7 @@ export function filtered(turns: HistoryTurn[], query: string, kind: string) {
     if (matchesTurn && !kind) return [t];
     const items = t.items.filter(
       (item) =>
-        (!kind || item.type === kind) &&
-        (matchesTurn ||
-          (label(item) + " " + JSON.stringify(item)).toLowerCase().includes(q)),
+        (!kind || item.type === kind) && (matchesTurn || matchesQuery(item, q)),
     );
     return items.length ? [{ ...t, items }] : [];
   });

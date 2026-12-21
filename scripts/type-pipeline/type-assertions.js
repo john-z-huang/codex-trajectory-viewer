@@ -17,6 +17,7 @@ export async function verifyClientTypeAssertions(context) {
     source + "const next:string|null=historyPage.nextCursor;",
   );
   assert.equal(valid.code, 0, valid.output);
+  await verifyAgentActivityKinds(context);
   const invalid = await compileFixture(
     context,
     "history-negative",
@@ -28,6 +29,28 @@ export async function verifyClientTypeAssertions(context) {
   assert.match(invalid.output, /not assignable to type 'string'/);
   await assertClientTypeErrorsFail(context);
   await verifyProtocolTypes(context);
+}
+
+async function verifyAgentActivityKinds(context) {
+  const client = path.join(context.root, "apps/web/src/lib/agent-activity.ts");
+  const protocol = path.join(
+    context.root,
+    "packages/codex-app-server-protocol/src/v2/SubAgentActivityKind.ts",
+  );
+  // Web 独立构建无需协议包，在此检查新增、遗漏及拼写不一致的枚举值。
+  const result = await compileFixture(
+    context,
+    "agent-activity-kinds",
+    [
+      `import type { AgentActivityKind } from ${JSON.stringify(client)};`,
+      `import type { SubAgentActivityKind } from ${JSON.stringify(protocol)};`,
+      "type Kinds = `${AgentActivityKind}`;",
+      "type AssertEmpty<T extends never> = T;",
+      "type Missing = AssertEmpty<Exclude<SubAgentActivityKind, Kinds>>;",
+      "type Extra = AssertEmpty<Exclude<Kinds, SubAgentActivityKind>>;",
+    ].join("\n"),
+  );
+  assert.equal(result.code, 0, result.output);
 }
 
 async function verifyProtocolTypes({ root, tempRoot, compiler }) {

@@ -7,6 +7,7 @@ export function checksFor() {
     "unique activity during a parent interaction with multiple replies",
     "manual session opening",
     "protocol activity and JSON",
+    "agent activity filter, kind, metadata and raw JSON across views",
     "filter and pagination",
     "turn selector, summary and cross-view filters",
     "ordered activity groups, spans and folding in both views",
@@ -86,6 +87,38 @@ inputText(projectInput(),'Temporary conversation');
 await wait(()=>has('合成回复'),'打开临时会话');
 await wait(()=>temporary().textContent.includes('Temporary worker new')&&relation('Temporary worker new'),'从首屏补齐侧栏和详情中的代理');
 if(relation('Temporary worker older')||pins().textContent.includes('Temporary worker'))throw Error('未读轮次或临时代理越界');
+const kind=()=>inPanel('select[aria-label="活动类型"]');
+const pick=(field,value)=>{field.value=value;field.dispatchEvent(new Event('change',{bubbles:true}))};
+const checkAgentActivity=async()=>{
+ const option=[...kind().options].find(o=>o.value==='subAgentActivity');
+ if(option?.textContent!=='代理活动')throw Error('代理活动选项名称异常');
+ pick(kind(),option.value);
+ const card=await wait(()=>all(panel+'.history-card').length===1&&inPanel('[data-kind=subAgentActivity]'),'只显示代理活动');
+ if(card.querySelector('pre')||card.querySelector('header strong').textContent!=='代理活动')throw Error('代理活动未结构化展示');
+ const history=inPanel('.history'), previous=history.style.maxWidth;
+ history.style.maxWidth='360px';
+ const check=row=>{
+  const fields=row.querySelector('.agent-activity');
+  for(const value of ['启动','started','/root/synthetic-worker-with-a-long-unbroken-agent-path','temporary-new','synthetic-model','high']){
+   if(!fields?.innerText.includes(value))throw Error('缺少代理活动字段 '+value);
+  }
+  if(row.scrollWidth>row.clientWidth+1||fields.scrollWidth>fields.clientWidth+1)throw Error('代理活动字段溢出');
+ };
+ check(card);
+ card.querySelector('footer button').click();
+ const raw=JSON.parse((await wait(()=>card.querySelector('pre'),'代理活动协议 JSON')).textContent);
+ if(raw.kind!=='started'||raw.agentThreadId!=='temporary-new')throw Error('代理活动原值丢失');
+ card.querySelector('header button').click();
+ const node=await wait(()=>inPanel('.history-node .history-link'),'代理活动在树中查看');
+ check(node);
+ if(node.querySelector('b').textContent!=='代理活动'||kind().value!==option.value)throw Error('会话树代理活动类型或筛选异常');
+ node.click();
+ await wait(()=>inPanel('.history-card'),'返回代理活动卡片');
+ history.style.maxWidth=previous;
+ pick(kind(),'');
+ await wait(()=>has('合成回复')&&!kind().value,'恢复全部类型');
+};
+await checkAgentActivity();
 inPanel('.history-page button').click();
 await wait(()=>temporary().textContent.includes('Temporary worker older')&&relation('Temporary worker older')&&relation('Temporary worker new'),'翻页后两处保留所有子代理');
 inputText(projectInput(),'');
@@ -136,8 +169,6 @@ const checkAgentLinks=()=>{
 };
 const turns=()=>inPanel('select[aria-label="会话轮次"]');
 const groupPicker=()=>inPanel('.history-tools select[aria-label="定位活动组"]');
-const kind=()=>inPanel('select[aria-label="活动类型"]');
-const pick=(field,value)=>{field.value=value;field.dispatchEvent(new Event('change',{bubbles:true}))};
 const onlyTurn=id=>all(panel+'.history-turn').length===1&&inPanel('.history-turn').dataset.turnId===id;
 const overview=()=>inPanel('.turn-overview');
 // 校验同一轮在两个视图中沿用相同的组号，过滤时不泄露隐藏条目的统计。
