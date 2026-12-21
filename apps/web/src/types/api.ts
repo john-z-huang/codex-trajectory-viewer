@@ -38,7 +38,9 @@ export interface Activity {
 }
 export interface HistoryTurn {
   id: string;
+  clientTurnId?: string | null;
   rootTurnId?: string | null;
+  itemsView?: string;
   status: string;
   items: Activity[];
   itemTimes?: Record<

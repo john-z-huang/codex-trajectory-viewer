@@ -70,19 +70,17 @@ export const pretty = (v: unknown) => JSON.stringify(v, null, 2);
 export function filtered(turns: HistoryTurn[], query: string, kind: string) {
   const q = query.trim().toLowerCase();
   if (!q && !kind) return turns;
-  return turns
-    .map((t) => ({
-      ...t,
-      items: t.items.filter(
-        (item) =>
-          (!kind || item.type === kind) &&
-          (!q ||
-            (label(item) + " " + JSON.stringify(item))
-              .toLowerCase()
-              .includes(q)),
-      ),
-    }))
-    .filter((t) => t.items.length);
+  return turns.flatMap((t) => {
+    const matchesTurn = !q || t.id.toLowerCase() === q;
+    if (matchesTurn && !kind) return [t];
+    const items = t.items.filter(
+      (item) =>
+        (!kind || item.type === kind) &&
+        (matchesTurn ||
+          (label(item) + " " + JSON.stringify(item)).toLowerCase().includes(q)),
+    );
+    return items.length ? [{ ...t, items }] : [];
+  });
 }
 export function duration(item: Activity) {
   if (typeof item.durationMs === "number" && item.durationMs >= 0)
