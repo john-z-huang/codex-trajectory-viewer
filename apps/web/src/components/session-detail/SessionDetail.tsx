@@ -2,6 +2,9 @@ import { useId, useState, useRef, useMemo } from "react";
 import { SessionHeader, Relations } from "./SessionHeader.tsx";
 import { SessionTree } from "../session-tree/index.ts";
 import { ActivityCard } from "./ActivityCard.tsx";
+import { TurnOverview } from "./TurnOverview.tsx";
+import { TurnPicker } from "./TurnPicker.tsx";
+import { turnSummaries } from "../../lib/turn-summary.ts";
 import { filtered, label, pretty, withTimes } from "../../lib/history.ts";
 import type {
   HistoryPage,
@@ -20,18 +23,24 @@ interface Props {
   loading: boolean;
   cancel: () => void;
 }
-function useView({ detail }: Props) {
+function useFilters({ detail, cancel }: Props) {
   const { turns } = detail;
-  const [tree, setTree] = useState(false);
+  const [turnId, setTurnId] = useState("");
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState("");
-  const id = useId();
-  const root = useRef<HTMLDivElement>(null);
-  const [selected, select] = useState("");
-  const visible = useMemo(
-    () => filtered(turns, query, kind),
-    [turns, query, kind],
+  const start = useRef<HTMLDivElement>(null);
+  const choices = useMemo(
+    () => turnSummaries(turns, !!detail.nextCursor),
+    [turns, detail.nextCursor],
   );
+  const summaries = useMemo(
+    () => new Map(choices.map((s) => [s.turn.id, s])),
+    [choices],
+  );
+  const visible = useMemo(() => {
+    const scope = turnId ? turns.filter((turn) => turn.id === turnId) : turns;
+    return filtered(scope, query, kind);
+  }, [turns, query, kind, turnId]);
   const types = useMemo(
     () =>
       new Map(
@@ -39,6 +48,37 @@ function useView({ detail }: Props) {
       ),
     [turns],
   );
+  function choose(id: string) {
+    cancel();
+    setTurnId(id);
+    start.current?.scrollIntoView({ block: "nearest" });
+  }
+  function reset() {
+    choose("");
+    setQuery("");
+    setKind("");
+  }
+  return {
+    start,
+    choices,
+    summaries,
+    turnId,
+    choose,
+    reset,
+    query,
+    setQuery,
+    kind,
+    setKind,
+    types,
+    visible,
+  };
+}
+function useView(props: Props) {
+  const filters = useFilters(props);
+  const [tree, setTree] = useState(false);
+  const id = useId();
+  const root = useRef<HTMLDivElement>(null);
+  const [selected, select] = useState("");
   function jump(turnId: string, item: Activity) {
     const key = JSON.stringify([turnId, item.id]);
     select(key);
@@ -54,18 +94,13 @@ function useView({ detail }: Props) {
     });
   }
   return {
+    ...filters,
     id,
     root,
     tree,
     setTree,
-    query,
-    setQuery,
-    kind,
-    setKind,
     selected,
     jump,
-    visible,
-    types,
   };
 }
 interface ViewProps {
@@ -104,6 +139,11 @@ function Toolbar({ view, props: { cancel } }: ViewProps) {
   return (
     <div className="history-tools">
       <Tabs view={view} />
+      <TurnPicker
+        choices={view.choices}
+        turnId={view.turnId}
+        choose={view.choose}
+      />
       <input
         aria-label="查找活动"
         type="search"
@@ -132,50 +172,45 @@ function Toolbar({ view, props: { cancel } }: ViewProps) {
     </div>
   );
 }
-function Paging({
+function PageActions({
   view,
   props: { detail, loading, cancel, loadMore },
 }: ViewProps) {
-  const { visible, query, kind } = view;
-  const { turns } = detail;
+  const { query, kind, turnId } = view;
+  const searching = turnId ? "" : query.trim();
+  const narrowed = turnId || query.trim() || kind;
   return (
-    <>
-      {" "}
-      <div className="history-page">
-        <span>
-          {visible.reduce((n, t) => n + t.items.length, 0)} 项活动 ·{" "}
-          {detail.nextCursor ? "仅统计已加载部分" : "已读完"}
-          {(query || kind) && " · 已筛选"}
-        </span>
-        {loading ? (
-          <button onClick={cancel}>取消读取</button>
-        ) : (
-          detail.nextCursor && (
-            <button onClick={() => void loadMore(query.trim(), kind)}>
-              {query.trim() ? "在更早的轮次中查找" : "加载更早的轮次"}
-            </button>
-          )
-        )}
-      </div>
-      {!visible.length && (
-        <p role="status">
-          {turns.length ? "已加载范围内没有匹配记录" : "暂无历史轮次"}
-        </p>
+    <div className="history-page-actions">
+      {loading ? (
+        <button onClick={cancel}>取消读取</button>
+      ) : (
+        detail.nextCursor && (
+          <button onClick={() => void loadMore(searching, kind)}>
+            {searching ? "在更早的轮次中查找" : "加载更早的轮次"}
+          </button>
+        )
       )}
-    </>
+      {narrowed && <button onClick={view.reset}>清除筛选</button>}
+    </div>
   );
 }
-function TurnHeader({ turn }: { turn: HistoryTurn }) {
+function Paging({ view, props }: ViewProps) {
+  const { visible, turnId } = view;
+  const { turns, nextCursor } = props.detail;
+  const empty = turnId ? "本轮没有匹配的活动" : "已加载范围内没有匹配记录";
   return (
     <>
-      <b>
-        {turn.startedAt != null
-          ? new Date(turn.startedAt * 1000).toLocaleString()
-          : "时间未知"}
-      </b>{" "}
-      · {turn.status} ·{" "}
-      {turn.durationMs == null ? "耗时未知" : turn.durationMs + " ms"} ·{" "}
-      {turn.items.length} 项
+      <div className="history-page">
+        <span aria-live="polite">
+          显示 {visible.length} / {turns.length} 轮 ·{" "}
+          {visible.reduce((n, t) => n + t.items.length, 0)} 项活动 ·{" "}
+          {nextCursor ? "仅统计已加载部分" : "已读完"}
+        </span>
+        <PageActions view={view} props={props} />
+      </div>
+      {!visible.length && (
+        <p role="status">{turns.length ? empty : "暂无历史轮次"}</p>
+      )}
     </>
   );
 }
@@ -186,15 +221,15 @@ function TurnSection({ view, props, turn }: ViewProps & { turn: HistoryTurn }) {
     detail: { thread },
     onOpenSession,
   } = props;
-  const header = <TurnHeader turn={turn} />;
+  const summary = view.summaries.get(turn.id)!;
   const anchor = (item: Activity) => JSON.stringify([turn.id, item.id]);
   return (
-    <section className="history-turn" key={turn.id}>
+    <section className="history-turn" data-turn-id={turn.id}>
+      <TurnOverview summary={summary} shown={turn.items.length} />
       {turn.error != null && <pre role="alert">{pretty(turn.error)}</pre>}
       {tree ? (
         <details open>
-          <summary>{header}</summary>
-          <code>{turn.id}</code>
+          <summary>活动树 · {turn.items.length} 项活动</summary>
           <SessionTree
             turn={turn}
             sessions={sessions}
@@ -204,26 +239,20 @@ function TurnSection({ view, props, turn }: ViewProps & { turn: HistoryTurn }) {
           />
         </details>
       ) : (
-        <>
-          <details>
-            <summary>{header}</summary>
-            <pre>{pretty({ ...turn, items: undefined })}</pre>
-          </details>
-          {turn.items.map((i) => (
-            <div
-              key={i.id}
-              tabIndex={-1}
-              data-key={anchor(i)}
-              data-selected={selected === anchor(i)}
-            >
-              <ActivityCard
-                timed={withTimes(turn, i)}
-                item={i}
-                jump={() => jump(turn.id, i)}
-              />
-            </div>
-          ))}
-        </>
+        turn.items.map((i) => (
+          <div
+            key={i.id}
+            tabIndex={-1}
+            data-key={anchor(i)}
+            data-selected={selected === anchor(i)}
+          >
+            <ActivityCard
+              timed={withTimes(turn, i)}
+              item={i}
+              jump={() => jump(turn.id, i)}
+            />
+          </div>
+        ))
       )}
     </section>
   );
@@ -235,6 +264,7 @@ export function SessionDetail(props: Props) {
     <div className="history" ref={root}>
       <SessionHeader {...props} />
       <Relations {...props} />
+      <div ref={view.start} />
       <Toolbar view={view} props={props} />
       <div
         role="tabpanel"

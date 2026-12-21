@@ -5,6 +5,7 @@ export function checksFor() {
     "manual session opening",
     "protocol activity and JSON",
     "filter and pagination",
+    "turn selector, summary and cross-view filters",
     "tree and source navigation",
     "parallel time",
     "child thread",
@@ -34,7 +35,13 @@ await wait(()=>all('.session-item').some(n=>n.textContent.includes('Guardian会�
 (await wait(()=>all('.session-item').find(node=>node.textContent.includes(title)),'打开目标会话')).click();
 await wait(()=>has('synthetic output')&&has('合成工具结果')&&has('futureActivity'),'完整活动');
 const views=()=>all(panel+'.history-tools [role=tab]');
+const turns=()=>inPanel('select[aria-label="会话轮次"]');
+const kind=()=>inPanel('select[aria-label="活动类型"]');
+const pick=(field,value)=>{field.value=value;field.dispatchEvent(new Event('change',{bubbles:true}))};
+const onlyTurn=id=>all(panel+'.history-turn').length===1&&inPanel('.history-turn').dataset.turnId===id;
+const overview=()=>inPanel('.turn-overview');
 if(views().map(node=>node.textContent).join('/')!=='会话轨迹/会话树'||views()[0].ariaSelected!=='true')throw Error('视图异常');
+if(!turns().options[1].textContent.includes('最新一轮')||!turns().options[1].textContent.includes('合成问题')||overview().textContent.includes('**合成问题**'))throw Error('轮次预览异常');
 inPanel('.history-card footer button').click();
 await wait(()=>inPanel('.history-card footer button[aria-expanded=true]')&&has('"userMessage"'),'协议 JSON');
 const search=inPanel('input[type=search]');
@@ -45,6 +52,24 @@ inPanel('.history-page button').click();
 await wait(()=>inPanel('.history-card')?.textContent.includes('较早的历史'),'向前搜索');
 change('');
 await wait(()=>inPanel('[data-kind=commandExecution]'),'清空筛选');
+if(turns().options.length!==3||!turns().options[1].textContent.includes('较早的历史'))throw Error('翻页后轮次列表异常');
+pick(turns(),'earlier');
+await wait(()=>onlyTurn('earlier')&&overview().textContent.includes('第 1 轮'),'选择较早轮次');
+inPanel('[aria-label="下一轮"]').click();
+await wait(()=>onlyTurn('latest')&&overview().textContent.includes('合成回复'),'下一轮摘要');
+pick(kind(),'commandExecution');
+change('synthetic');
+await wait(()=>all(panel+'.history-card').length===1&&overview().textContent.includes('整轮 5 项活动')&&overview().textContent.includes('匹配 1 项'),'整轮与可见活动计数');
+views()[1].click();
+await wait(()=>onlyTurn('latest')&&turns().value==='latest'&&all(panel+'.history-node').length===1,'会话树共享筛选');
+inPanel('.turn-details > summary').click();
+await wait(()=>inPanel('.turn-details[open] dd code')?.textContent==='latest','轮次元数据');
+inPanel('[aria-label="上一轮"]').click();
+await wait(()=>turns().value==='earlier'&&has('本轮没有匹配的活动'),'单轮空结果');
+inPanel('.history-page-actions button').click();
+await wait(()=>!turns().value&&!kind().value&&!search.value&&all(panel+'.history-turn').length===2,'清除所有筛选');
+views()[0].click();
+await wait(()=>inPanel('[data-kind=commandExecution]'),'恢复完整轨迹');
 inPanel('[data-kind=commandExecution] header button').click();
 await wait(()=>views()[1].ariaSelected==='true'&&has('并行时长 50 ms'),'会话树统计');
 (await wait(()=>all(panel+'.history-link').find(n=>n.textContent.includes('echo synthetic')),'命令节点')).click();
@@ -52,8 +77,13 @@ await wait(()=>inPanel('[data-selected=true] [data-kind=commandExecution]'),'返
 const relation=word=>all(panel+'.history-relations button').find(n=>n.textContent.includes(word));
 (await wait(()=>relation('Guardian会话'),'审查入口')).click();
 await wait(()=>inPanel('h1')?.textContent==='Guardian review'&&has('合成回复'),'审查详情');
+pick(turns(),'latest');
+await wait(()=>turns().value==='latest'&&onlyTurn('latest'),'单独选择审查轮次');
+inPanel('.history-page button').click();
+await wait(()=>turns().options.length===3&&turns().value==='latest'&&onlyTurn('latest')&&overview().textContent.includes('第 2 轮'),'前插历史保留当前轮次');
 (await wait(()=>relation('父会话'),'返回主会话')).click();
 await wait(()=>inPanel('h1')?.textContent===title&&all('.session-tabs [role=tab]').length===2,'复用主会话标签');
+if(turns().value)throw Error('标签之间的轮次选择互相影响');
 (await wait(()=>relation('子代理会话'),'子代理入口')).click();
 await wait(()=>all('.session-tabs [role=tab]').length===3&&has('paginated')&&has('合成回复'),'子代理跳转');
 views()[1].click();
