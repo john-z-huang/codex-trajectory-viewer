@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { normalizeSessionAgents } from "../../src/lib/session-identity.ts";
+import { sessionLinks } from "../../src/lib/session-parent-relations.ts";
 import {
   buildSessionGroups,
   projectSidebarRows,
@@ -28,6 +29,34 @@ function records(groups, expanded) {
     expanded: new Set(expanded),
   }).filter((row) => row.session);
 }
+
+test("轨迹只链接直接子会话，嵌套 Guardian 可返回父代理，冲突和重复父 ID 不跳转", () => {
+  const root = session("root", { cwd: "/app" });
+  const child = session("child", { cwd: "/app", parentThreadId: "root" });
+  const review = session("review", {
+    cwd: "/other",
+    parentThreadId: "child",
+    guardian: true,
+  });
+  const sessions = [root, child, review];
+  const links = (summary, thread = {}) =>
+    sessionLinks(sessions, {
+      summary,
+      thread: { id: summary.sessionId, ...thread },
+    });
+  assert.deepEqual(links(root).links, [
+    { session: child, label: "子代理会话" },
+  ]);
+  assert.deepEqual(links(child).links, [
+    { session: review, label: "Guardian会话" },
+    { session: root, label: "父会话" },
+  ]);
+  assert.deepEqual(links(review).links, [{ session: child, label: "父会话" }]);
+  assert.match(links(review, { parentThreadId: "root" }).warning, /冲突/);
+  sessions.push({ ...child, id: "duplicate" });
+  assert.match(links(review).warning, /重复/);
+  assert.deepEqual(links(child).links, [{ session: root, label: "父会话" }]);
+});
 
 test("普通子代理与 Guardian 的混合多级链统一归入 Root 项目，保留自身 cwd", () => {
   const inputs = normalizeSessionAgents([

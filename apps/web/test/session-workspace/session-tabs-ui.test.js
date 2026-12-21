@@ -178,9 +178,9 @@ test("Guardian 会话在侧栏显示 Guardian会话而不显示子代理标签",
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
 
-    await act(async () =>
-      rootElement.querySelector(".session-group-toggle").click(),
-    );
+    const group = rootElement.querySelector(".session-group-toggle");
+    assert.match(group.textContent, /Guardian会话 · 父会话未知/);
+    await act(async () => group.click());
     const row = rootElement.querySelector(".session-list .session-item");
     const badge = row?.querySelector(".session-agent-badge");
     const supportingLabel = row?.querySelector(".session-copy small");

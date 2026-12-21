@@ -1,4 +1,6 @@
+import { useMemo } from "react";
 import { sessionDisplayTitle } from "../../lib/session-identity.ts";
+import { sessionLinks } from "../../lib/session-parent-relations.ts";
 import { pretty } from "../../lib/history.ts";
 import type { HistoryPage, SessionListItem } from "../../types/api.ts";
 import type { OpenSession } from "../../types/session.ts";
@@ -43,35 +45,34 @@ export function SessionHeader({ detail, sessions }: Props) {
     </div>
   );
 }
-function relationTitle(thread: HistoryPage["thread"], s: SessionListItem) {
-  if (s.threadId === thread.forkedFromId) return "分支来源";
-  return (s.threadId ?? s.sessionId) === thread.parentThreadId
-    ? "父会话"
-    : "子代理";
-}
 export function Relations({ detail, sessions, onOpenSession }: Props) {
-  const { thread, summary, goal } = detail;
-  const relatives = summary.agent?.conflict
-    ? []
-    : sessions.filter(
-        (s) =>
-          (s.threadId ?? s.sessionId) !== thread.id &&
-          !s.agent?.conflict &&
-          (s.threadId === thread.parentThreadId ||
-            s.agent?.parentThreadId === thread.id ||
-            s.threadId === thread.forkedFromId),
-      );
+  const { thread, goal } = detail;
+  const { links, warning } = useMemo(
+    () => sessionLinks(sessions, detail),
+    [sessions, detail],
+  );
   return (
     <>
-      {" "}
-      {summary.agent?.conflict && <p role="alert">父会话关联冲突，无法跳转</p>}
-      <div className="history-relations">
-        {relatives.map((s) => (
-          <button key={s.id} onClick={() => onOpenSession(s.id)}>
-            {relationTitle(thread, s)} · {sessionDisplayTitle(s)}
-          </button>
-        ))}
-      </div>
+      {warning && <p role="alert">{warning}，无法跳转</p>}
+      {links.length > 0 && (
+        <nav aria-label="关联会话" className="history-relations">
+          {links.map(({ session, label }) => (
+            <button
+              key={session.id}
+              title={session.threadId ?? session.sessionId}
+              onClick={() => onOpenSession(session.id)}
+            >
+              {label} · {sessionDisplayTitle(session)}
+              {session.guardian && (
+                <small>
+                  {" "}
+                  · {(session.threadId ?? session.sessionId).slice(-8)}
+                </small>
+              )}
+            </button>
+          ))}
+        </nav>
+      )}
       {goal && (
         <p>
           目标 · {goal.objective} {goal.status}

@@ -51,9 +51,17 @@ interface SessionGroupToggleProps {
   onToggle(key: string): void;
 }
 
+function unlinkedAgentLabel({ node }: AggregateRow) {
+  const { session } = node;
+  if (node.parent || !session || (!session.guardian && !session.agent))
+    return "";
+  return `${sessionKindLabel(session)} · ${node.warning ?? "父会话未知"}`;
+}
+
 function SessionGroupToggle({ row, index, onToggle }: SessionGroupToggleProps) {
   const { node } = row;
   const title = node.session ? sessionDisplayTitle(node.session) : node.title;
+  const unlinked = unlinkedAgentLabel(row);
   return (
     <button
       type="button"
@@ -61,13 +69,16 @@ function SessionGroupToggle({ row, index, onToggle }: SessionGroupToggleProps) {
       data-sidebar-key={row.key}
       data-sidebar-index={index}
       aria-expanded={row.expanded}
-      aria-label={`${row.expanded ? "收起" : "展开"}会话组：${title}`}
+      aria-label={`${row.expanded ? "收起" : "展开"}会话组：${title}${unlinked ? "，" + unlinked : ""}`}
       onClick={() => onToggle(node.key)}
     >
       <span aria-hidden="true">{row.expanded ? "▾" : "▸"}</span>
       <span className="session-copy">
         <strong>{title}</strong>
-        <small>{node.count} 个会话</small>
+        <small>
+          {unlinked && `${unlinked} · `}
+          {node.count} 个会话
+        </small>
       </span>
     </button>
   );
