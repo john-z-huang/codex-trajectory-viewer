@@ -5,6 +5,8 @@ import type { SidebarRow } from "../../lib/session-groups.ts";
 
 interface SessionSearchListProps {
   label: string;
+  showThreadId?: boolean;
+  showTotalCount?: boolean;
   collapsed: ReadonlySet<string>;
   onToggleProject(key: string): void;
   empty?: string;
@@ -47,7 +49,15 @@ function ProjectHeading({ row, index, ...props }: SidebarRowProps) {
           <strong>{group.name}</strong>
           <small>{group.cwd || "工作目录未知"}</small>
         </span>
-        <span>{group.sessions.length}</span>
+        <span
+          title={
+            props.showTotalCount ? undefined : "仅统计主会话（Root Agent）"
+          }
+        >
+          {props.showTotalCount
+            ? group.sessions.length
+            : group.rootSessionCount}
+        </span>
       </button>
     </div>
   );
@@ -59,6 +69,7 @@ function SidebarRowView(props: SidebarRowProps) {
   return (
     <SessionListRow
       row={row}
+      showThreadId={props.showThreadId}
       index={index}
       size={props.rows.length}
       activeSessionId={props.activeSessionId}

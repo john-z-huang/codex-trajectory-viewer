@@ -2,6 +2,7 @@ import { TARGET_SESSION_TITLE } from "./harness/fixtures.js";
 export function checksFor() {
   return [
     "empty workspace",
+    "local projects, root groups, subagents, Guardian reviews, session IDs and switching",
     "pinned projects, temporary search, collapse and configuration",
     "empty pins, search by session title and retained tab",
     "unique activity during a parent interaction with multiple replies",
@@ -45,11 +46,53 @@ const inputText=(field,value)=>{Object.getOwnPropertyDescriptor(HTMLInputElement
 const editPins=async()=>{one('.project-section-heading button').click();return wait(()=>one('.pin-dialog[open]'),'配置弹窗')};
 const project=await wait(()=>pins()?.querySelector('.project-heading'),'置顶项目');
 await wait(()=>pins().textContent.includes(title),'置顶会话');
+const headingCount=list=>list.querySelector('.project-heading > span:last-child')?.textContent;
+if(headingCount(pins())!=='2'||!pins().querySelector('.session-group-toggle').textContent.includes('3 个会话'))throw Error('置顶项目应显示两个根会话，首组应含三个会话');
 if(pins().textContent.includes('Temporary conversation')||temporary())throw Error('启动时展示了未置顶会话');
 project.click();
 await wait(()=>project.getAttribute('aria-expanded')==='false'&&!pins().textContent.includes(title),'完整收起项目');
+if(headingCount(pins())!=='2')throw Error('折叠项目后根会话数变化');
 project.click();
 await wait(()=>pins().textContent.includes(title),'重新展开项目');
+// 目录包含置顶和未置顶项目。代理沿父级计入根项目，切换目录不关闭标签。
+const picker=()=>one('.project-trigger');
+const catalogList=()=>one('.session-list[aria-label="项目会话列表"]');
+picker().click();
+const choice=await wait(()=>one('.project-choice[title="/synthetic/project"]'),'本地项目目录');
+if(all('.project-choice').length!==2||choice.querySelector('.project-count').textContent!=='2 个会话')throw Error('下拉框应只计活动和归档根会话');
+if(choice.getBoundingClientRect().width>one('.sidebar').clientWidth)throw Error('项目选项溢出侧栏');
+choice.focus();
+choice.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+await wait(()=>!one('.project-options')&&document.activeElement===picker(),'退出下拉框并恢复焦点');
+picker().click();
+(await wait(()=>one('.project-choice[title="/synthetic/project"]'),'重新展开项目目录')).click();
+const catalogGroups=()=>[...catalogList().querySelectorAll('.session-group-toggle')];
+const catalogItems=()=>[...catalogList().querySelectorAll('.session-item')];
+await wait(()=>catalogList()&&catalogGroups().length===2,'按主会话和归档根会话分组');
+if(headingCount(catalogList())!=='2')throw Error('项目会话标题应只统计根会话');
+if(catalogItems().length||!catalogGroups()[0].textContent.includes(title)||!catalogGroups()[0].textContent.includes('3 个会话'))throw Error('项目会话默认展开或根组计数错误');
+catalogGroups()[0].click();
+await wait(()=>catalogItems().length===3,'展开主会话、子代理与 Guardian');
+if(one('.session-tab-panel')||!catalogItems()[0].textContent.includes(title)||!catalogList().textContent.includes('CLI smoke child')||!catalogList().textContent.includes('Guardian review'))throw Error('展开组提前打开详情或代理归属异常');
+inputText(projectInput(),'Guardian review');
+await wait(()=>catalogGroups().length===1&&catalogItems().length===2&&catalogItems()[0].textContent.includes(title)&&catalogItems()[1].textContent.includes('Guardian review'),'筛选审查会话保留根会话');
+if(picker().querySelector('.project-count').textContent!=='2 个会话'||headingCount(catalogList())!=='2')throw Error('选择项目或筛选后根会话数变化');
+if(!catalogGroups()[0].textContent.includes('3 个会话'))throw Error('筛选后组内会话总数变化');
+inputText(projectInput(),'archived');
+const archivedGroup=await wait(()=>catalogGroups().length===1&&catalogGroups()[0].textContent.includes('archived')&&catalogGroups()[0],'筛选归档根会话');
+archivedGroup.click();
+const archivedRow=await wait(()=>catalogList().querySelectorAll('.session-item').length===1&&catalogList().querySelector('.session-item'),'按归档线程 ID 筛选');
+if(archivedRow.querySelector('.project-session-id').textContent!=='archived')throw Error('会话 ID 缺失');
+archivedRow.click();
+await wait(()=>inPanel('h1')?.textContent==='合成会话 archived'&&has('合成回复'),'从目录打开归档会话');
+picker().click();
+(await wait(()=>one('.project-choice[title="/synthetic/other"]'),'未置顶项目')).click();
+await wait(()=>catalogList()?.textContent.includes('Temporary conversation')&&!projectInput().value,'切换项目并清除局部筛选');
+if(catalogList().textContent.includes(title)||!has('合成回复'))throw Error('切换项目混入旧列表或丢失标签');
+one('.project-section-heading button').click();
+await wait(()=>pins()?.textContent.includes(title)&&has('合成回复'),'返回置顶且保留详情');
+one('.session-tab-close').click();
+await wait(()=>!one('.session-tab-panel'),'关闭目录打开的标签');
 inputText(projectInput(),'other');
 await wait(()=>temporary()?.textContent.includes('Temporary conversation'),'搜索其他项目');
 if(pins().textContent.includes('Temporary conversation'))throw Error('搜索结果混入置顶列表');
@@ -143,6 +186,14 @@ await openPeer('reply-5');
 await wait(()=>focusedGroup('earlier-worker')&&!inPanel('.group-notice'),'返回原交互组');
 all('.session-tab-close').at(-1).click();
 await wait(()=>inPanel('h1')?.textContent==='Temporary conversation','关闭补查代理标签');
+picker().click();
+(await wait(()=>one('.project-choice[title="/synthetic/other"]'),'重新查询本地项目')).click();
+const relatedGroup=await wait(()=>catalogList()&&catalogGroups().length===1&&catalogGroups()[0].textContent.includes('3 个会话')&&catalogGroups()[0],'两页补查的代理归入同一根会话');
+relatedGroup.click();
+await wait(()=>catalogList()?.textContent.includes('Temporary worker older')&&catalogItems().length===3,'两页详情补齐两个代理');
+if(picker().querySelector('.project-count').textContent!=='1 个会话'||headingCount(catalogList())!=='1')throw Error('补查的代理不应计入项目根会话数');
+one('.project-section-heading button').click();
+await wait(()=>pins()&&has('合成回复'),'从项目目录返回空置顶列表');
 one('.session-tab-close').click();
 await wait(()=>one('.welcome'),'关闭临时标签');
 const restore=await editPins();

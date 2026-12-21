@@ -78,6 +78,7 @@ test("普通子代理与 Guardian 的混合多级链统一归入 Root 项目，�
   assert.equal(groups.length, 1);
   assert.equal(groups[0].cwd, "/work/root");
   assert.equal(groups[0].roots.length, 1);
+  assert.equal(groups[0].rootSessionCount, 1);
   assert.equal(groups[0].roots[0].count, 5);
   assert.equal(
     projectSidebarRows(groups, { search: "", expanded: new Set() }).length,
@@ -130,6 +131,7 @@ test("父记录缺失时，不同 cwd 的同父代理及其后代聚合到项目
   assert.equal(groups.length, 1);
   assert.equal(groups[0].cwd, "");
   assert.equal(groups[0].roots.length, 1);
+  assert.equal(groups[0].rootSessionCount, 0);
   const root = groups[0].roots[0];
   assert.equal(root.session, undefined);
   assert.equal(root.count, 3);
@@ -137,6 +139,21 @@ test("父记录缺失时，不同 cwd 的同父代理及其后代聚合到项目
   assert.deepEqual(
     rows.map((row) => row.session.id),
     ["file-first", "file-nested", "file-second"],
+  );
+});
+
+test("独立显示的无父级子代理和 Guardian 不计入项目主会话数", () => {
+  const [group] = buildSessionGroups([
+    {
+      ...session("worker", { cwd: "/agents" }),
+      agent: { parentThreadId: null },
+    },
+    session("review", { cwd: "/agents", guardian: true }),
+  ]);
+  assert.equal(group.rootSessionCount, 0);
+  assert.deepEqual(
+    group.roots.map((node) => node.count),
+    [1, 1],
   );
 });
 
@@ -180,6 +197,7 @@ test("跨 cwd 的普通代理与 Guardian 循环关系不丢记录", () => {
     session("b", { cwd: "/work/b", parentThreadId: "a", guardian: true }),
   ]);
   const cycleRecords = records(cycle, ["session:file-a", "session:file-b"]);
+  assert.ok(cycle.every((group) => group.rootSessionCount === 0));
   assert.deepEqual(cycleRecords.map((row) => row.session.id).sort(), [
     "file-a",
     "file-b",

@@ -30,6 +30,7 @@ export interface SessionNode {
 
 export interface SessionProject extends ProjectGroup<SessionListItem> {
   roots: SessionNode[];
+  rootSessionCount: number;
 }
 
 interface ParentNodes {
@@ -157,7 +158,12 @@ function createForest(
   for (const node of nodes) node.parent?.children.push(node);
   const roots = nodes.filter((node) => !node.parent);
   summarizeTree(roots);
-  return { ...group, roots };
+  // 顶层还会显示缺失父级的占位行和无法挂接的代理，只统计实际主会话。
+  const rootSessionCount = roots.filter(
+    ({ session }) =>
+      session && !session.agent && !session.guardian && !session.parentThreadId,
+  ).length;
+  return { ...group, roots, rootSessionCount };
 }
 
 export function buildSessionGroups(
