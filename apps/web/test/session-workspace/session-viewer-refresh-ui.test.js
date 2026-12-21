@@ -16,34 +16,7 @@ async function settleReact() {
   await act(async () => new Promise((resolve) => setImmediate(resolve)));
 }
 
-function windowPayload(session, text) {
-  const raw = JSON.stringify({
-    type: "response_item",
-    payload: {
-      type: "message",
-      role: "assistant",
-      content: [{ type: "output_text", text }],
-    },
-  });
-  const byteLength = new TextEncoder().encode(raw).byteLength;
-  return {
-    ...session,
-    filename: `${session.id}.jsonl`,
-    supplement: [],
-    subagents: [],
-    rollout: {
-      revision: `revision-${text}`,
-      totalLines: 1,
-      totalBytes: byteLength,
-      pageSize: 32,
-      startLine: 1,
-      endLine: 1,
-      warnings: [],
-    },
-    lines: [{ lineNumber: 1, byteLength, raw }],
-  };
-}
-
+import { windowResponse as windowPayload } from "./fixtures/session-tabs-ui-helpers.js";
 test("刷新状态覆盖列表与全部详情请求，列表失败和关闭标签都能收敛", async () => {
   const window = new Window({ url: "http://localhost/" });
   const original = new Map();

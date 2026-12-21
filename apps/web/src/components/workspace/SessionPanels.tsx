@@ -8,7 +8,7 @@ function SessionWelcome({ count }: { count: number }) {
       <p>
         {count
           ? "从左侧列表打开一段本地 Codex 运行轨迹。"
-          : "确认 CODEX_HOME 指向包含 sessions 或 archived_sessions 的目录，然后刷新。"}
+          : "请确认本机 Codex CLI 和数据目录可用，然后刷新。"}
       </p>
     </div>
   );

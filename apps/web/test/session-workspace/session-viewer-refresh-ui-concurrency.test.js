@@ -16,34 +16,7 @@ async function settleReact() {
   await act(async () => new Promise((resolve) => setImmediate(resolve)));
 }
 
-function windowPayload(session, text) {
-  const raw = JSON.stringify({
-    type: "response_item",
-    payload: {
-      type: "message",
-      role: "assistant",
-      content: [{ type: "output_text", text }],
-    },
-  });
-  const byteLength = new TextEncoder().encode(raw).byteLength;
-  return {
-    ...session,
-    filename: `${session.id}.jsonl`,
-    supplement: [],
-    subagents: [],
-    rollout: {
-      revision: `revision-${text}`,
-      totalLines: 1,
-      totalBytes: byteLength,
-      pageSize: 32,
-      startLine: 1,
-      endLine: 1,
-      warnings: [],
-    },
-    lines: [{ lineNumber: 1, byteLength, raw }],
-  };
-}
-
+import { windowResponse as windowPayload } from "./fixtures/session-tabs-ui-helpers.js";
 test("10 个打开标签刷新时 JSON body 并发不超过两个，全部 settle 后才结束批次", async () => {
   const window = new Window({ url: "http://localhost/" });
   const original = new Map();
@@ -107,7 +80,7 @@ test("10 个打开标签刷新时 JSON body 并发不超过两个，全部 settl
           status: 404,
           json: async () => ({ error: "missing synthetic session" }),
         });
-      if (url.searchParams.get("view") === "window" && refreshMode) {
+      if (!url.search && refreshMode) {
         const body = deferred();
         const call = {
           id,
@@ -129,17 +102,13 @@ test("10 个打开标签刷新时 JSON body 并发不超过两个，全部 settl
           },
         });
       }
-      if (url.searchParams.get("view") === "window") {
+      if (!url.search) {
         return Promise.resolve({
           ok: true,
           json: async () => windowPayload(session, `initial ${session.title}`),
         });
       }
-      if (url.searchParams.get("view") === "history")
-        return Promise.resolve({
-          ok: true,
-          json: async () => ({ supplement: [] }),
-        });
+
       return Promise.resolve({
         ok: false,
         status: 400,
@@ -179,7 +148,7 @@ test("10 个打开标签刷新时 JSON body 并发不超过两个，全部 settl
       10,
     );
     assert.equal(
-      host.querySelectorAll('[role="tabpanel"] .event-card').length,
+      host.querySelectorAll('[role="tabpanel"] .history-card').length,
       10,
     );
 
@@ -229,7 +198,7 @@ test("10 个打开标签刷新时 JSON body 并发不超过两个，全部 settl
     assert.equal(activeBodies, 0);
     assert.equal(host.querySelector(".refresh-button").textContent, "↻　刷新");
     const refreshedCards = [
-      ...host.querySelectorAll('[role="tabpanel"] .event-card'),
+      ...host.querySelectorAll('[role="tabpanel"] .history-card'),
     ];
     assert.equal(refreshedCards.length, 10);
     for (const card of refreshedCards)

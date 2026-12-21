@@ -1,5 +1,9 @@
 import { property } from "./json-fields.ts";
-import type { ContentPart } from "../types/timeline.ts";
+export interface ContentPart {
+  kind?: string;
+  label?: string;
+  text?: string;
+}
 
 function stringify(value: unknown): string | undefined {
   if (typeof value === "string") return value;

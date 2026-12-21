@@ -16,7 +16,16 @@ export async function readSessionList(
       signal,
     });
     if (!receiver.isCurrent()) return;
-    if (!response.ok) throw new Error(`会话列表读取失败（${response.status}）`);
+    if (!response.ok) {
+      const message = property(
+        await Promise.resolve()
+          .then(() => response.json())
+          .catch(() => null),
+        "error",
+      );
+      if (typeof message === "string") throw new Error(message);
+      throw new Error(`会话列表读取失败（${response.status}）`);
+    }
     const payload: unknown = await response.json();
     if (receiver.isCurrent())
       receiver.setSessions(normalizeSessionAgents<SessionSummaryDto>(payload));

@@ -69,22 +69,12 @@ export function SessionPanel(props: SessionPanelProps) {
       )}
       <SessionDetail
         detail={state.detail}
-        sessions={props.sessions}
-        destination={props.destination}
-        timeline={state.entries}
-        rollout={state.rollout}
-        currentLine={state.currentLine}
-        pageLoading={state.pageLoading}
-        searchLoading={state.searchLoading}
+        sessions={props.sessions ?? []}
         active={active}
-        historyLoading={state.historyLoading}
-        historySearchLoading={state.historySearchLoading}
-        onNavigateLine={state.loadLine}
-        onSearch={state.searchNext}
-        onRevisionStale={state.recoverStaleRevision}
-        onLoadHistoryPage={state.loadHistoryPage}
-        onSearchHistory={state.searchHistory}
         onOpenSession={props.onOpenSession}
+        loadMore={state.loadMore}
+        loading={state.loading}
+        cancel={state.cancel}
       />
     </>
   );

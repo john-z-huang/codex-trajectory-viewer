@@ -15,7 +15,7 @@ export interface AgentIdentity {
 export interface SessionIdentity {
   id?: string;
   sessionId?: string;
-  parentThreadId?: string;
+  parentThreadId?: string | null;
   title?: string;
   preview?: string;
   cwd?: string;
@@ -50,16 +50,10 @@ export interface ProjectGroup<T extends SessionIdentity = SessionIdentity> {
   latest: number;
 }
 
-export type SessionDestination =
-  | { source: "aggregate" }
-  | {
-      source: "jsonl" | "sqlite";
-      position: number;
-      filterType?: string;
-      table?: string;
-      page?: number;
-      revision?: string | number;
-    };
+export interface SessionDestination {
+  turnId: string;
+  itemId?: string;
+}
 export type OpenSession = (
   sessionId: string,
   destination?: SessionDestination,
