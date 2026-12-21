@@ -24,14 +24,14 @@ test("pnpm 仅发现活动包，应用和集成测试通过本地工作区链接
     "@codex-trajectory/codex-app-server-protocol":
       "packages/codex-app-server-protocol",
     "@codex-trajectory/web": "apps/web",
-    "@codex-trajectory/rollout-preview": "packages/rollout-preview",
+    "@codex-trajectory/session-preview": "packages/session-preview",
     "@codex-trajectory/integration-tests": "integration-tests",
     "@codex-trajectory/tooling": "tooling",
   });
   for (const [consumer, dependency] of [
-    ["apps/server", "rollout-preview"],
+    ["apps/server", "session-preview"],
     ["apps/server", "codex-app-server-protocol"],
-    ["apps/web", "rollout-preview"],
+    ["apps/web", "session-preview"],
     ["integration-tests", "server"],
     ["integration-tests", "web"],
   ]) {

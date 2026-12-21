@@ -9,7 +9,7 @@ import {
   timedFetch,
 } from "./support.js";
 
-const preview = "packages/rollout-preview";
+const preview = "packages/session-preview";
 
 // 从相同锁文件安装最小工作区，确保两个应用单独构建时无需兄弟应用、工具包和归档。
 export async function verifyIsolatedPackages(context) {
@@ -38,7 +38,7 @@ export async function verifyIsolatedPackages(context) {
     });
     assert.equal(
       await realpath(
-        path.join(isolated, "node_modules/@codex-trajectory/rollout-preview"),
+        path.join(isolated, "node_modules/@codex-trajectory/session-preview"),
       ),
       await realpath(path.join(root, preview)),
     );

@@ -15,13 +15,13 @@ test("开发模式等待 shared 与 Server watch 编译成功后才启动编译�
   assert.ok(children[0].args.includes("tsconfig.json"));
   assert.equal(
     children[0].options.cwd,
-    path.join(context.root, "packages/rollout-preview"),
+    path.join(context.root, "packages/session-preview"),
   );
   assert.equal(
     children[0].args[0],
     path.join(
       context.root,
-      "packages/rollout-preview/node_modules/typescript/bin/tsc",
+      "packages/session-preview/node_modules/typescript/bin/tsc",
     ),
   );
   children[0].stdout.write("Found 1 error. Watching for file changes.\n");

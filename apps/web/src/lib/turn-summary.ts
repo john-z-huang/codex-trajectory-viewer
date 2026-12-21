@@ -1,4 +1,4 @@
-import { withoutSetupBlocks } from "@codex-trajectory/rollout-preview/source";
+import { withoutSetupBlocks } from "@codex-trajectory/session-preview/source";
 import type { Activity, HistoryTurn } from "../types/api.ts";
 import type { RelatedTurnDestination } from "../types/session.ts";
 import { activityCounts, groupItems } from "./activity-groups.ts";

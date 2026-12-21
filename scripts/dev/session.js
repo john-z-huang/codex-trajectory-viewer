@@ -38,7 +38,7 @@ class DevelopmentSession {
     this.options = options;
     this.serverRoot = path.join(options.root, "apps/server");
     this.webRoot = path.join(options.root, "apps/web");
-    this.sharedRoot = path.join(options.root, "packages/rollout-preview");
+    this.sharedRoot = path.join(options.root, "packages/session-preview");
     this.ready = new Promise((resolve, reject) => {
       this.resolveReady = resolve;
       this.rejectReady = reject;

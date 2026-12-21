@@ -9,5 +9,5 @@
     "noEmitOnError": true,
     "types": []
   },
-  "include": ["rollout-preview.ts"]
+  "include": ["session-preview.ts"]
 }

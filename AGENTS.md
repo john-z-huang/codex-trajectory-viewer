@@ -39,7 +39,7 @@
 - Node.js 和 pnpm 版本以根 [package.json](package.json) 为准。各包声明直接依赖，内部依赖用 `workspace:*`，共用根 `pnpm-lock.yaml` 和 `tsconfig.base.json`。保持严格类型检查，不用 `any`、`allowJs` 或忽略类型错误绕过检查。升级 TypeScript 时精确锁定最新稳定的 6.x 版本。
 - [Web](apps/web/README.md) 的 `apps/web/src/` 使用 TS/TSX。组件按功能放入 `components/`，跨功能通过各目录的 `index.ts` 引用，目录内直接引用实现。跨组件的详情和分页状态放在 `hooks/`，纯逻辑放在 `lib/`。HTTP DTO 在 `types/` 独立维护，不导入服务端内部类型。CSS 由 `style.css` 按级联顺序导入。
 - [Server](apps/server/README.md) 的 `apps/server/server/index.ts` 负责组合和启动，保留 `createAppServer`、`discoverSessions` 导出。使用 NodeNext ESM，相对导入保留 `.js` 扩展名。只编译本包 `server/`，开发、测试和生产使用 `server-dist/` 的 JavaScript。
-- [共享预览包](packages/rollout-preview/README.md) 仅放纯预览逻辑。Server 通过默认入口使用编译产物，Web 通过 `/source` 使用 TS。部署包含共享包清单、`dist/` 和服务端 Effect 运行依赖。两个应用独立构建，不生成或清理对方的产物。
+- [共享会话预览包](packages/session-preview/README.md) 仅放纯预览逻辑。Server 通过默认入口使用编译产物，Web 通过 `/source` 使用 TS。部署包含共享包清单、`dist/` 和服务端 Effect 运行依赖。两个应用独立构建，不生成或清理对方的产物。
 - `archive/` 不参与工作区安装、构建、测试和质量检查。活动包不得引用归档代码。历史 MCP 事件仍由 Web 解析和展示。
 
 ## 验证

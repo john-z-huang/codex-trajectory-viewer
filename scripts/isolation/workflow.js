@@ -125,7 +125,7 @@ async function assertSharedPackageDependencies(checkout) {
       await readFile(path.join(checkout, packageName, "package.json"), "utf8"),
     );
     assert.equal(
-      manifest.dependencies?.["@codex-trajectory/rollout-preview"],
+      manifest.dependencies?.["@codex-trajectory/session-preview"],
       "workspace:*",
       packageName + " must declare its shared package dependency",
     );

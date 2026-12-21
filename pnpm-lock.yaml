@@ -22,9 +22,9 @@ importers:
 
   apps/server:
     dependencies:
-      '@codex-trajectory/rollout-preview':
+      '@codex-trajectory/session-preview':
         specifier: workspace:*
-        version: link:../../packages/rollout-preview
+        version: link:../../packages/session-preview
       effect:
         specifier: 4.2.0
         version: 4.2.0
@@ -41,9 +41,9 @@ importers:
 
   apps/web:
     dependencies:
-      '@codex-trajectory/rollout-preview':
+      '@codex-trajectory/session-preview':
         specifier: workspace:*
-        version: link:../../packages/rollout-preview
+        version: link:../../packages/session-preview
       react:
         specifier: 19.3.1
         version: 19.3.1
@@ -100,7 +100,7 @@ importers:
         specifier: 6.0.3
         version: 6.0.3
 
-  packages/rollout-preview:
+  packages/session-preview:
     devDependencies:
       tsx:
         specifier: 'catalog:'

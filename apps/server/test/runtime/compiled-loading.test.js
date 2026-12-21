@@ -51,7 +51,7 @@ test("编译后的 Server 无前端源码和生产 TypeScript loader 仍可独�
       runtime,
       "node_modules",
       "@codex-trajectory",
-      "rollout-preview",
+      "session-preview",
     );
     await mkdir(shared, { recursive: true });
     await writeFile(path.join(runtime, "package.json"), '{"type":"module"}');
@@ -62,13 +62,13 @@ test("编译后的 Server 无前端源码和生产 TypeScript loader 仍可独�
     );
     await cp(
       new URL(
-        "../../../../packages/rollout-preview/package.json",
+        "../../../../packages/session-preview/package.json",
         import.meta.url,
       ),
       path.join(shared, "package.json"),
     );
     await cp(
-      new URL("../../../../packages/rollout-preview/dist", import.meta.url),
+      new URL("../../../../packages/session-preview/dist", import.meta.url),
       path.join(shared, "dist"),
       { recursive: true },
     );
@@ -86,9 +86,9 @@ test("编译后的 Server 无前端源码和生产 TypeScript loader 仍可独�
         path.join(
           "node_modules",
           "@codex-trajectory",
-          "rollout-preview",
+          "session-preview",
           "dist",
-          "rollout-preview.js",
+          "session-preview.js",
         ),
       ),
     );
@@ -114,7 +114,7 @@ test("编译后的 Server 无前端源码和生产 TypeScript loader 仍可独�
     ]);
     assert.deepEqual(
       await readdir(path.join(runtime, "node_modules", "@codex-trajectory")),
-      ["rollout-preview"],
+      ["session-preview"],
     );
     const home = path.join(temp, "synthetic-codex");
     const userHome = path.join(temp, "synthetic-user-home");
@@ -122,7 +122,7 @@ test("编译后的 Server 无前端源码和生产 TypeScript loader 仍可独�
     await mkdir(userHome);
     const script = `import assert from "node:assert/strict";
       import { createAppServer } from ${JSON.stringify(pathToFileURL(path.join(runtime, "server-dist/index.js")).href)};
-      assert.ok(import.meta.resolve("@codex-trajectory/rollout-preview").endsWith("/dist/rollout-preview.js"));
+      assert.ok(import.meta.resolve("@codex-trajectory/session-preview").endsWith("/dist/session-preview.js"));
       await assert.rejects(import("react"), { code: "ERR_MODULE_NOT_FOUND" });
       const home = process.env.CODEX_HOME;
       const server = createAppServer({client:{async request(){return {data:[],nextCursor:null}}}, home, sqliteHome: home, root: ${JSON.stringify(runtime)} });

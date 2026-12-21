@@ -5,8 +5,8 @@ import { hashes, runPnpm } from "./support.js";
 
 const targets = {
   shared: {
-    output: "packages/rollout-preview/dist",
-    files: ["rollout-preview.js", "rollout-preview.d.ts"],
+    output: "packages/session-preview/dist",
+    files: ["session-preview.js", "session-preview.d.ts"],
   },
   server: { output: "apps/server/server-dist", files: ["index.js"] },
   web: { output: "apps/web/dist", files: ["index.html"] },

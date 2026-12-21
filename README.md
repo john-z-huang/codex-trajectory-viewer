@@ -50,7 +50,7 @@ Web 与 API 只监听本机回环地址。浏览器不请求消息内的图片�
 | [Server](apps/server/README.md)                        | Node.js HTTP 服务、协议实现、只读查询组合与 Effect 4.2.0 |
 | [Web](apps/web/README.md)                              | React、Vite、标签工作区、会话轨迹和会话树                |
 | [协议包](packages/codex-app-server-protocol/README.md) | 固定版本的官方 TypeScript 类型和许可                     |
-| [预览包](packages/rollout-preview/README.md)           | 共用预览文本处理                                         |
+| [会话预览包](packages/session-preview/README.md)       | 会话标题和轮次摘要的共用文本处理                         |
 | [集成测试](integration-tests/README.md)                | 真实隔离服务与 Vite 代理验证                             |
 | [工具](tooling/README.md)                              | ESLint 和 Prettier 配置及依赖                            |
 

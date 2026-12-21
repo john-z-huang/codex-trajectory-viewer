@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { withoutSetupBlocks } from "../rollout-preview.ts";
-import { withoutSetupBlocks as compiled } from "../dist/rollout-preview.js";
+import { withoutSetupBlocks } from "../session-preview.ts";
+import { withoutSetupBlocks as compiled } from "../dist/session-preview.js";
 
 test("source and compiled previews remove consecutive complete setup blocks", () => {
   const input =

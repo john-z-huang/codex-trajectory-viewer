@@ -4,7 +4,7 @@ import type {
   ThreadListParams,
   ThreadSourceKind,
 } from "@codex-trajectory/codex-app-server-protocol/v2";
-import { withoutSetupBlocks } from "@codex-trajectory/rollout-preview";
+import { withoutSetupBlocks } from "@codex-trajectory/session-preview";
 import { CodexClient, HistoryError, type Queries } from "./client.js";
 import { projectScope } from "./project-scope.js";
 import { classify, descendants } from "./thread-lineage.js";
