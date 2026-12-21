@@ -41,7 +41,10 @@
     "format:check": "node scripts/quality.js format:check",
     "format:all": "node scripts/quality.js format:all",
     "format:check:all": "node scripts/quality.js format:check:all",
-    "check": "pnpm run lint && pnpm run format:check"
+    "check": "pnpm run lint && pnpm run format:check",
+    "protocol:update": "node scripts/update-codex-protocol.js",
+    "protocol:check": "node scripts/update-codex-protocol.js --check",
+    "test:app-server": "pnpm run build:server && VIEWER_TEST_CODEX=codex node --test integration-tests/test/app-server-readonly.test.js"
   },
   "packageManager": "pnpm@10.18.3"
 }

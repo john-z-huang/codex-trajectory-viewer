@@ -19,9 +19,11 @@
     "test": "pnpm run build && node --test \"test/**/*.test.js\""
   },
   "dependencies": {
-    "@codex-trajectory/rollout-preview": "workspace:*"
+    "@codex-trajectory/rollout-preview": "workspace:*",
+    "effect": "4.2.0"
   },
   "devDependencies": {
+    "@codex-trajectory/codex-app-server-protocol": "workspace:*",
     "@types/node": "catalog:",
     "typescript": "6.0.3"
   }

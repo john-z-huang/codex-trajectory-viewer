@@ -25,7 +25,13 @@ importers:
       '@codex-trajectory/rollout-preview':
         specifier: workspace:*
         version: link:../../packages/rollout-preview
+      effect:
+        specifier: 4.2.0
+        version: 4.2.0
     devDependencies:
+      '@codex-trajectory/codex-app-server-protocol':
+        specifier: workspace:*
+        version: link:../../packages/codex-app-server-protocol
       '@types/node':
         specifier: 'catalog:'
         version: 22.20.5
@@ -87,6 +93,12 @@ importers:
       vite:
         specifier: 'catalog:'
         version: 8.3.4(@types/node@22.20.5)(esbuild@0.28.2)(tsx@4.23.15)
+
+  packages/codex-app-server-protocol:
+    devDependencies:
+      typescript:
+        specifier: 6.0.3
+        version: 6.0.3
 
   packages/rollout-preview:
     devDependencies:
@@ -682,6 +694,9 @@ packages:
 
   devlop@1.1.0:
     resolution: {integrity: sha512-RWmIqhcFf1lRYBvNmr7qTNuyCt/7/ns2jbpp1+PalgE/rDQcBT0fioSMUpJ93irlUhC5hrg4cYqe6U+0ImW0rA==}
+
+  effect@4.2.0:
+    resolution: {integrity: sha512-F5lnrhVrAME4UWzeguo4Wi7PEKzWB9hLWa23FU1ZN5j3mY0EgJkLw0Oi+7Xu06IS+ek6Lyhop1lT3mN0+f6yvQ==}
 
   entities@7.0.1:
     resolution: {integrity: sha512-TWrgLOFUQTH994YUyl1yT4uyavY5nNB5muff+RtWaqNVCAK408b5ZnnbNAUEWLTCpum9w6arT70i1XdQ4UeOPA==}
@@ -1754,6 +1769,8 @@ snapshots:
   devlop@1.1.0:
     dependencies:
       dequal: 2.0.3
+
+  effect@4.2.0: {}
 
   entities@7.0.1: {}
 
