@@ -54,8 +54,6 @@ Web 与 API 只监听本机回环地址。浏览器不请求消息内的图片�
 | [集成测试](integration-tests/README.md)                | 真实隔离服务与 Vite 代理验证                             |
 | [工具](tooling/README.md)                              | ESLint 和 Prettier 配置及依赖                            |
 
-旧日志和 MCP 服务见[归档说明](archive/README.md)，不参与当前构建。
-
 ### 常用命令
 
 以下均为根目录脚本名。
