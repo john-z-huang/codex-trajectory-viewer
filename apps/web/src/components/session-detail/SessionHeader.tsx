@@ -1,8 +1,13 @@
 import { useMemo } from "react";
 import { sessionDisplayTitle } from "../../lib/session-identity.ts";
 import { sessionLinks } from "../../lib/session-parent-relations.ts";
+import { relatedTurnDestination } from "../../lib/related-turns.ts";
 import { pretty } from "../../lib/history.ts";
-import type { HistoryPage, SessionListItem } from "../../types/api.ts";
+import type {
+  HistoryPage,
+  HistoryTurn,
+  SessionListItem,
+} from "../../types/api.ts";
 import type { OpenSession } from "../../types/session.ts";
 interface Props {
   detail: HistoryPage;
@@ -45,7 +50,21 @@ export function SessionHeader({ detail, sessions }: Props) {
     </div>
   );
 }
-export function Relations({ detail, sessions, onOpenSession }: Props) {
+type RelationsProps = Props & { sourceTurn?: HistoryTurn };
+
+function openRelation(props: RelationsProps, session: SessionListItem) {
+  const { detail, sourceTurn, onOpenSession } = props;
+  const destination =
+    sourceTurn &&
+    relatedTurnDestination(session, {
+      threadId: detail.thread.id,
+      turn: sourceTurn,
+    });
+  onOpenSession(session.id, destination);
+}
+
+export function Relations(props: RelationsProps) {
+  const { detail, sessions } = props;
   const { thread, goal } = detail;
   const { links, warning } = useMemo(
     () => sessionLinks(sessions, detail),
@@ -60,7 +79,7 @@ export function Relations({ detail, sessions, onOpenSession }: Props) {
             <button
               key={session.id}
               title={session.threadId ?? session.sessionId}
-              onClick={() => onOpenSession(session.id)}
+              onClick={() => openRelation(props, session)}
             >
               {label} · {sessionDisplayTitle(session)}
               {session.guardian && (

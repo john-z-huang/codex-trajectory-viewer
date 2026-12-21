@@ -12,6 +12,7 @@ export function checksFor() {
     "tree and source navigation",
     "parallel time",
     "child thread",
+    "related child turns, pagination and reused tabs",
     "guardian review",
     "API HTTP 200",
     "console",
@@ -117,7 +118,7 @@ const checkGroups=(selector,filtered)=>{
   if(groups().length!==1||!heading.includes('匹配 1 / 2 项')||heading.includes('MCP')||heading.includes('跨度'))throw Error('筛选改变了原始组或统计范围');
   return;
  }
- if(groups().length!==4||!heading.includes('MCP 工具 1')||!heading.includes('跨度 150 ms'))throw Error('完整活动分组异常');
+ if(groups().length!==5||!heading.includes('MCP 工具 1')||!heading.includes('跨度 150 ms'))throw Error('完整活动分组异常');
  const rows=tools.querySelectorAll(selector);
  if(rows.length!==2||!rows[0].textContent.includes('echo synthetic')||!rows[1].textContent.includes('lookup'))throw Error('组内条目顺序异常');
  // 原生详情折叠后可能保留子元素的布局矩形，直接检查可见性及组高度。
@@ -130,7 +131,7 @@ const checkGroups=(selector,filtered)=>{
  if(!tools.open||!rows[0].checkVisibility()||tools.offsetHeight!==expandedHeight)throw Error('展开活动组失败');
 };
 if(views().map(node=>node.textContent).join('/')!=='会话轨迹/会话树'||views()[0].ariaSelected!=='true')throw Error('视图异常');
-if(all(panel+'.history-tools select').length!==2||!overview().textContent.includes('4 个活动组'))throw Error('活动组总数或筛选控件异常');
+if(all(panel+'.history-tools select').length!==2||!overview().textContent.includes('5 个活动组'))throw Error('活动组总数或筛选控件异常');
 checkGroups('.history-card',false);
 if(!turns().options[1].textContent.includes('最新一轮')||!turns().options[1].textContent.includes('合成问题')||overview().textContent.includes('**合成问题**'))throw Error('轮次预览异常');
 inPanel('.history-card footer button').click();
@@ -150,7 +151,7 @@ inPanel('[aria-label="下一轮"]').click();
 await wait(()=>onlyTurn('latest')&&overview().textContent.includes('合成回复'),'下一轮摘要');
 pick(kind(),'commandExecution');
 change('synthetic');
-await wait(()=>all(panel+'.history-card').length===1&&overview().textContent.includes('整轮 5 项活动')&&overview().textContent.includes('匹配 1 项'),'整轮与可见活动计数');
+await wait(()=>all(panel+'.history-card').length===1&&overview().textContent.includes('整轮 6 项活动')&&overview().textContent.includes('匹配 1 项'),'整轮与可见活动计数');
 checkGroups('.history-card',true);
 views()[1].click();
 await wait(()=>onlyTurn('latest')&&turns().value==='latest'&&all(panel+'.history-node').length===1,'会话树共享筛选');
@@ -182,7 +183,51 @@ await wait(()=>inPanel('h1')?.textContent===title&&all('.session-tabs [role=tab]
 if(turns().value)throw Error('标签之间的轮次选择互相影响');
 (await wait(()=>relation('子代理会话'),'子代理入口')).click();
 await wait(()=>all('.session-tabs [role=tab]').length===3&&has('paginated')&&has('合成回复'),'子代理跳转');
+if(inPanel('.linked-turns')||!onlyTurn('child-new'))throw Error('普通入口意外限定轮次或预读历史');
 views()[1].click();
 await wait(()=>inPanel('.history-tree')&&views()[1].ariaSelected==='true','子代理会话树');
+// 同一标签先留有其他筛选，再从两个不同的根轮次进入子代理。
+pick(kind(),'commandExecution');
+inputText(inPanel('input[type=search]'),'不存在的命令');
+await wait(()=>!inPanel('.history-turn'),'子会话原有筛选');
+const linkFrom=async id=>{
+ (await wait(()=>relation('父会话'),'返回根会话')).click();
+ await wait(()=>inPanel('h1')?.textContent===title,'根会话标签激活');
+ views()[1].click();
+ const link=await wait(()=>all(panel+'[data-turn-id='+id+'] .history-node button').find(n=>n.textContent.includes('查看关联会话')),'树内子代理入口');
+ link.click();
+ await wait(()=>inPanel('.linked-turns')&&has('已读完'),'子会话跨页匹配');
+};
+await linkFrom('earlier');
+const visibleTurns=()=>all(panel+'.history-turn').map(row=>row.dataset.turnId).join(',');
+if(visibleTurns()!=='child-a,child-b'||turns().options.length!==3||!has('匹配 2 轮')||kind().value||inPanel('input[type=search]').value)throw Error('多轮匹配或原有筛选重置异常');
+views()[0].click();
+await wait(()=>inPanel('.history-card')&&visibleTurns()==='child-a,child-b','两视图统一关联范围');
+pick(turns(),'child-a');
+await wait(()=>onlyTurn('child-a'),'进一步选择某一关联轮次');
+await linkFrom('latest');
+if(turns().value!=='child-new'||!onlyTurn('child-new')||all('.session-tabs [role=tab]').length!==3)throw Error('复用子代理标签时未更新关联轮次');
+inPanel('.history-page-actions button').click();
+await wait(()=>!inPanel('.linked-turns')&&all(panel+'.history-turn').length===4,'解除关联轮次筛选');
+(await wait(()=>relation('父会话'),'从子代理回到会话树')).click();
+await wait(()=>inPanel('h1')?.textContent===title&&views()[1].ariaSelected==='true','根会话树');
+pick(turns(),'earlier');
+await wait(()=>onlyTurn('earlier'),'手动选中父轮次');
+(await wait(()=>relation('子代理会话'),'选定轮次的顶部子代理入口')).click();
+await wait(()=>inPanel('.linked-turns')&&visibleTurns()==='child-a,child-b','顶部入口沿用树中选定的轮次');
+inPanel('.history-page-actions button').click();
+await wait(()=>!inPanel('.linked-turns'),'清除顶部入口的关联');
+await linkFrom('earlier');
+if(visibleTurns()!=='child-a,child-b')throw Error('重复跳转同一轮未重新应用关联');
+(await wait(()=>relation('父会话'),'返回已选轮次的根会话')).click();
+await wait(()=>inPanel('h1')?.textContent===title&&onlyTurn('earlier'),'保留父会话原选择');
+pick(turns(),'');
+await wait(()=>all(panel+'.history-turn').length===2,'恢复全部父轮次');
+(await wait(()=>relation('子代理会话'),'返回子会话')).click();
+await wait(()=>inPanel('.linked-turns')&&visibleTurns()==='child-a,child-b','普通切换保留筛选');
+await linkFrom('latest');
+if(!onlyTurn('child-new'))throw Error('未切换到最新轮次');
+views()[1].click();
+await wait(()=>inPanel('.history-tree')&&onlyTurn('child-new'),'筛选后的子代理会话树');
 return {smokePassed:true,views:views().length}
 }`;

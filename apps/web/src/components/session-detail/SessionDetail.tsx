@@ -5,78 +5,23 @@ import { ActivityGroups } from "../ActivityGroups.tsx";
 import { ActivityCard } from "./ActivityCard.tsx";
 import { TurnOverview } from "./TurnOverview.tsx";
 import { TurnPicker } from "./TurnPicker.tsx";
-import { turnSummaries } from "../../lib/turn-summary.ts";
+import { useTurnFilters, type TurnFilterProps } from "./useTurnFilters.ts";
 import { visibleGroups } from "../../lib/activity-groups.ts";
-import { filtered, label, pretty, withTimes } from "../../lib/history.ts";
+import { pretty, withTimes } from "../../lib/history.ts";
 import type {
-  HistoryPage,
   HistoryTurn,
   SessionListItem,
   Activity,
 } from "../../types/api.ts";
 import type { OpenSession } from "../../types/session.ts";
 
-interface Props {
-  detail: HistoryPage;
+interface Props extends TurnFilterProps {
   sessions: readonly SessionListItem[];
-  active: boolean;
   onOpenSession: OpenSession;
-  loadMore: (q?: string, kind?: string) => Promise<void>;
   loading: boolean;
-  cancel: () => void;
-}
-function useFilters({ detail, cancel }: Props) {
-  const { turns } = detail;
-  const [turnId, setTurnId] = useState("");
-  const [query, setQuery] = useState("");
-  const [kind, setKind] = useState("");
-  const start = useRef<HTMLDivElement>(null);
-  const choices = useMemo(
-    () => turnSummaries(turns, !!detail.nextCursor),
-    [turns, detail.nextCursor],
-  );
-  const summaries = useMemo(
-    () => new Map(choices.map((s) => [s.turn.id, s])),
-    [choices],
-  );
-  const visible = useMemo(() => {
-    const scope = turnId ? turns.filter((turn) => turn.id === turnId) : turns;
-    return filtered(scope, query, kind);
-  }, [turns, query, kind, turnId]);
-  const types = useMemo(
-    () =>
-      new Map(
-        turns.flatMap((t) => t.items.map((i) => [i.type, label(i)] as const)),
-      ),
-    [turns],
-  );
-  function choose(id: string) {
-    cancel();
-    setTurnId(id);
-    start.current?.scrollIntoView({ block: "nearest" });
-  }
-  function reset() {
-    choose("");
-    setQuery("");
-    setKind("");
-  }
-  return {
-    start,
-    choices,
-    summaries,
-    turnId,
-    choose,
-    reset,
-    query,
-    setQuery,
-    kind,
-    setKind,
-    types,
-    visible,
-  };
 }
 function useView(props: Props) {
-  const filters = useFilters(props);
+  const filters = useTurnFilters(props);
   const [tree, setTree] = useState(false);
   const id = useId();
   const root = useRef<HTMLDivElement>(null);
@@ -139,7 +84,7 @@ function Tabs({ view }: { view: ViewProps["view"] }) {
     </div>
   );
 }
-function Toolbar({ view, props: { cancel } }: ViewProps) {
+function Toolbar({ view, props: { cancel, linkedTurn } }: ViewProps) {
   const { query, kind, types, setQuery, setKind } = view;
   return (
     <div className="history-tools">
@@ -147,6 +92,7 @@ function Toolbar({ view, props: { cancel } }: ViewProps) {
       <TurnPicker
         choices={view.choices}
         turnId={view.turnId}
+        linked={!!linkedTurn}
         choose={view.choose}
       />
       <input
@@ -179,19 +125,24 @@ function Toolbar({ view, props: { cancel } }: ViewProps) {
 }
 function PageActions({
   view,
-  props: { detail, loading, cancel, loadMore },
+  props: { detail, loading, cancel, loadMore, linkedTurn },
 }: ViewProps) {
   const { query, kind, turnId } = view;
   const searching = turnId ? "" : query.trim();
-  const narrowed = turnId || query.trim() || kind;
+  const narrowed = linkedTurn || turnId || query.trim() || kind;
+  const action = searching ? "在更早的轮次中查找" : "加载更早的轮次";
   return (
     <div className="history-page-actions">
       {loading ? (
         <button onClick={cancel}>取消读取</button>
       ) : (
         detail.nextCursor && (
-          <button onClick={() => void loadMore(searching, kind)}>
-            {searching ? "在更早的轮次中查找" : "加载更早的轮次"}
+          <button
+            onClick={() =>
+              void loadMore({ query: searching, kind, allPages: !!linkedTurn })
+            }
+          >
+            {linkedTurn ? "继续查找关联轮次" : action}
           </button>
         )
       )}
@@ -199,22 +150,45 @@ function PageActions({
     </div>
   );
 }
+function LinkedTurns({ view, props }: ViewProps) {
+  if (!props.linkedTurn) return null;
+  const count = view.choices.length;
+  const searching = !!props.detail.nextCursor;
+  return (
+    <div className="linked-turns" role="status">
+      <span>
+        关联根轮次 <code>{props.linkedTurn.rootTurnId}</code>
+      </span>
+      <strong>匹配 {count} 轮</strong>
+      {searching && (
+        <span>{props.loading ? "正在查找更早的关联轮次…" : "尚未查完"}</span>
+      )}
+      {!count && !searching && (
+        <span>
+          未找到对应轮次，旧历史可能缺少关联 ID。清除筛选可查看全部轮次。
+        </span>
+      )}
+    </div>
+  );
+}
 function Paging({ view, props }: ViewProps) {
   const { visible, turnId } = view;
-  const { turns, nextCursor } = props.detail;
+  const { nextCursor } = props.detail;
+  const total = view.choices.length;
   const empty = turnId ? "本轮没有匹配的活动" : "已加载范围内没有匹配记录";
   return (
     <>
+      <LinkedTurns view={view} props={props} />
       <div className="history-page">
         <span aria-live="polite">
-          显示 {visible.length} / {turns.length} 轮 ·{" "}
+          显示 {visible.length} / {total} 轮 ·{" "}
           {visible.reduce((n, t) => n + t.items.length, 0)} 项活动 ·{" "}
           {nextCursor ? "仅统计已加载部分" : "已读完"}
         </span>
         <PageActions view={view} props={props} />
       </div>
-      {!visible.length && (
-        <p role="status">{turns.length ? empty : "暂无历史轮次"}</p>
+      {!visible.length && !(props.linkedTurn && !total) && (
+        <p role="status">{total ? empty : "暂无历史轮次"}</p>
       )}
     </>
   );
@@ -275,7 +249,10 @@ export function SessionDetail(props: Props) {
   return (
     <div className="history" ref={root}>
       <SessionHeader {...props} />
-      <Relations {...props} />
+      <Relations
+        {...props}
+        sourceTurn={tree ? view.summaries.get(view.turnId)?.turn : undefined}
+      />
       <div ref={view.start} />
       <Toolbar view={view} props={props} />
       <div

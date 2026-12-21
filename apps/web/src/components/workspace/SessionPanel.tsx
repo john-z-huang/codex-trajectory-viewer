@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useSessionDetail } from "../../hooks/useSessionDetail.ts";
 import type { UseSessionDetailOptions } from "../../hooks/useSessionDetail.ts";
 import type { OpenSession, SessionDestination } from "../../types/session.ts";
@@ -56,6 +57,12 @@ function InitialPanelState({
 }
 export function SessionPanel(props: SessionPanelProps) {
   const { state, active } = usePanelState(props);
+  const [cleared, setCleared] = useState<SessionDestination>();
+  const { destination } = props;
+  const linkedTurn =
+    destination && destination !== cleared && "rootTurnId" in destination
+      ? destination
+      : undefined;
   if (!state.detail) return <InitialPanelState state={state} />;
   return (
     <>
@@ -69,6 +76,8 @@ export function SessionPanel(props: SessionPanelProps) {
       )}
       <SessionDetail
         detail={state.detail}
+        linkedTurn={linkedTurn}
+        clearLink={() => setCleared(destination)}
         sessions={props.sessions ?? []}
         active={active}
         onOpenSession={props.onOpenSession}

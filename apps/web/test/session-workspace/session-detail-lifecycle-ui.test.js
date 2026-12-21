@@ -93,6 +93,7 @@ async function setup() {
   }
   return {
     container,
+    vite,
     root,
     Harness,
     useSessionDetail,
@@ -117,6 +118,72 @@ async function setup() {
     },
   };
 }
+
+test("关联轮次可以取消和继续，晚到的旧页不会污染新筛选，清除后刷新仍显示全部", async (t) => {
+  const ui = await setup();
+  t.after(ui.cleanup);
+  const { SessionPanel } = await ui.vite.ssrLoadModule(
+    "/src/components/workspace/SessionPanel.tsx",
+  );
+  const latest = syntheticWindow("最近一轮");
+  latest.turns[0].rootTurnId = "recent";
+  const earlier = syntheticWindow("较早一轮");
+  earlier.turns[0].id = "older";
+  earlier.turns[0].rootTurnId = "older-root";
+  earlier.nextCursor = null;
+  const pending = [];
+  globalThis.fetch = async (url, { signal }) => {
+    if (!String(url).includes("cursor="))
+      return { ok: true, json: async () => latest };
+    const body = deferred();
+    pending.push({ signal, body });
+    return { ok: true, json: () => body.promise };
+  };
+  const open = (destination, refreshVersion = 0) =>
+    act(async () =>
+      ui.root.render(
+        React.createElement(SessionPanel, {
+          active: true,
+          sessionId: "synthetic-session",
+          destination,
+          refreshVersion,
+          onOpenSession() {},
+        }),
+      ),
+    );
+  const click = (text) =>
+    act(async () =>
+      [...ui.container.querySelectorAll(".history-page-actions button")]
+        .find((button) => button.textContent === text)
+        .click(),
+    );
+  const visible = () =>
+    [...ui.container.querySelectorAll(".history-turn")].map(
+      (row) => row.dataset.turnId,
+    );
+  await open({ rootTurnId: "older-root" });
+  assert.deepEqual(visible(), []);
+  assert.match(ui.container.textContent, /正在查找更早的关联轮次/);
+  await click("取消读取");
+  assert.equal(pending[0].signal.aborted, true);
+  assert.match(ui.container.textContent, /尚未查完/);
+  assert.equal(pending.length, 1);
+  await click("继续查找关联轮次");
+  const missing = { rootTurnId: "unknown" };
+  await open(missing);
+  assert.equal(pending[1].signal.aborted, true);
+  await act(async () => pending[1].body.resolve(earlier));
+  assert.match(ui.container.textContent, /正在查找更早的关联轮次/);
+  await act(async () => pending[2].body.resolve(earlier));
+  assert.match(ui.container.textContent, /未找到对应轮次/);
+  assert.deepEqual(visible(), []);
+  await click("清除筛选");
+  assert.deepEqual(visible(), ["older", "turn"]);
+  await open(missing, 1);
+  assert.deepEqual(visible(), ["turn"]);
+  assert.equal(ui.container.querySelector(".linked-turns"), null);
+  assert.equal(pending.length, 3);
+});
 
 test("多面板详情请求最多并发两个并优先活动标签，关闭面板会取消其排队请求", async () => {
   const ui = await setup();

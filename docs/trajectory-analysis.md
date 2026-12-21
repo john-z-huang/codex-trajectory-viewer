@@ -8,6 +8,12 @@
 
 活动类型分布与失败数按整轮返回的条目计算，失败指状态为 `failed` 的条目。改动文件只计入已完成的文件变更，按路径去重。应用文本或活动类型筛选后，摘要保留整轮上下文，单独标出匹配的活动数。下方会话树的耗时统计仅使用可见活动。
 
+## 子代理关联轮次
+
+会话树按 App Server 的 [`rootTurnId`](../packages/codex-app-server-protocol/src/v2/ThreadTurnsListTurn.ts) 关联父子轮次。它标识这条工作链的首轮，缺失时使用该轮自身的 `id`。只有双方标识完全相同才匹配，保留子会话中的轮次编号。相同的时间、文本或序号都不足以确定关联。
+
+从某一轮跳转到子代理会重置目标标签的旧筛选，并逐页查找该子会话的所有关联轮次。中途停止会显示“尚未查完”。读完仍无匹配时保留空结果，旧历史可能缺少关联信息。返回父会话或打开 Guardian review 时不会附加这个筛选。
+
 ## 轮内活动组
 
 App Server 的 [轮次](../packages/codex-app-server-protocol/src/v2/ThreadTurnsListTurn.ts) 包含有序的 [ThreadItem](../packages/codex-app-server-protocol/src/v2/ThreadItem.ts) 条目。活动组由前端生成，组号只表示本轮内的展示顺序，不写入协议数据，也不代表调用之间存在因果关系。

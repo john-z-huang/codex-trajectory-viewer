@@ -37,6 +37,11 @@ function useHistoryState() {
   };
 }
 type State = ReturnType<typeof useHistoryState>;
+export interface OlderPageOptions {
+  query?: string;
+  kind?: string;
+  allPages?: boolean;
+}
 function useFirstPage(
   state: State,
   request: { id: string; version: number },
@@ -74,9 +79,9 @@ function useFirstPage(
 async function readOlder(
   state: State,
   controller: AbortController,
-  filter: { query: string; kind: string },
+  filter: OlderPageOptions,
 ) {
-  const { query, kind } = filter;
+  const { query, kind = "", allPages } = filter;
   const { visited, setDetail } = state;
   let current = state.detail;
   while (current?.nextCursor) {
@@ -86,7 +91,8 @@ async function readOlder(
     visited.current.add(cursor);
     current = prepend(current, older, visited.current);
     setDetail(current);
-    if (!query || filtered(older.turns, query, kind).length) break;
+    if (!allPages && (!query || filtered(older.turns, query, kind).length))
+      break;
   }
 }
 export function useSessionDetail(
@@ -110,13 +116,13 @@ export function useSessionDetail(
   useEffect(() => {
     if (!active && pending.current) cancel();
   }, [active, cancel]);
-  async function loadMore(query = "", kind = "") {
+  async function loadMore(options: OlderPageOptions = {}) {
     if (!detail?.nextCursor || pending.current) return;
     const controller = (pending.current = new AbortController());
     setLoading(true);
     setError("");
     try {
-      await readOlder(state, controller, { query, kind });
+      await readOlder(state, controller, options);
     } catch (e) {
       if (!controller.signal.aborted)
         setError(e instanceof Error ? e.message : "读取失败");

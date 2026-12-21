@@ -36,6 +36,21 @@
 .history-page-actions {
   flex-wrap: wrap;
 }
+.linked-turns {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-top: 12px;
+  padding: 9px 12px;
+  background: #e9effa;
+  color: #37517f;
+  border-radius: 7px;
+  font-size: 12px;
+}
+.linked-turns code {
+  overflow-wrap: anywhere;
+}
 .turn-overview {
   position: relative;
   border-top: 1px solid #d5ddeb;

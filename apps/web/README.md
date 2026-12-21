@@ -20,6 +20,10 @@ React + Vite 展示本地只读轨迹。[HTTP 类型](src/types/api.ts) 独立�
 
 [会话树](src/components/session-tree/SessionTree.tsx) 按轮次、活动组和条目展示记录，支持查看工具耗时、重叠区间和有明确 ID 的关联线程。两种视图共享分组与筛选条件，按轮次和条目 ID 互相定位。[分析规则](../../docs/trajectory-analysis.md) 说明分组边界、缺失指标及过滤范围。
 
+在代理活动下点击“查看关联会话”，子代理详情只显示与点击位置属于同一根轮次的记录。也可以先在会话树中选择一轮，再点击顶部的“子代理会话”。直接从侧栏或未选轮次的顶部入口打开会话时，不会新增轮次筛选。
+
+仅匹配一轮时自动选中该轮，多轮时可以从“关联轮次”中继续选择。查找会自动向前翻页，可以取消或继续。点击“清除筛选”恢复所有已加载的轮次。
+
 ### T3 Code 代码来源
 
 参考 T3 Code `ed917ee4b86d` 的 `packages/client-runtime/src/work-log/threadFeed.ts`、`apps/web/src/components/chat/` 和 `packages/shared/src/turnFoldReplies.ts` 中的活动展示与文本处理。轮次预览参考其中的 `apps/web/src/components/chat/timelineMinimapItems.ts`，以用户消息和助手答复识别轮次。[MIT 许可](public/third-party/t3code-LICENSE.txt) 随静态构建提供。运行时无需访问同级仓库。

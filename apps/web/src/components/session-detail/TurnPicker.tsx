@@ -3,10 +3,11 @@ import type { TurnSummary } from "../../lib/turn-summary.ts";
 interface Props {
   choices: TurnSummary[];
   turnId: string;
+  linked: boolean;
   choose: (id: string) => void;
 }
 
-export function TurnPicker({ choices, turnId, choose }: Props) {
+export function TurnPicker({ choices, turnId, choose, linked }: Props) {
   const index = choices.findIndex(({ turn }) => turn.id === turnId);
   return (
     <div className="turn-picker" role="group" aria-label="轮次筛选">
@@ -17,14 +18,18 @@ export function TurnPicker({ choices, turnId, choose }: Props) {
         title={choices[index]?.option ?? "筛选已加载的轮次"}
         onChange={(e) => choose(e.target.value)}
       >
-        <option value="">全部轮次（{choices.length}）</option>
+        {(!linked || choices.length !== 1) && (
+          <option value="">
+            {linked ? "关联轮次" : "全部轮次"}（{choices.length}）
+          </option>
+        )}
         {choices.map(({ turn, option }) => (
           <option key={turn.id} value={turn.id}>
             {option}
           </option>
         ))}
       </select>
-      {index >= 0 && (
+      {index >= 0 && (!linked || choices.length > 1) && (
         <>
           <button
             aria-label="上一轮"

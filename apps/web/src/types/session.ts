@@ -50,10 +50,11 @@ export interface ProjectGroup<T extends SessionIdentity = SessionIdentity> {
   latest: number;
 }
 
-export interface SessionDestination {
-  turnId: string;
-  itemId?: string;
+export interface RelatedTurnDestination {
+  rootTurnId: string;
 }
+export type SessionDestination =
+  { turnId: string; itemId?: string } | RelatedTurnDestination;
 export type OpenSession = (
   sessionId: string,
   destination?: SessionDestination,

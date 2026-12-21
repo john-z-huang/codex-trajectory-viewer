@@ -14,6 +14,7 @@ import {
 import type { OpenSession } from "../../types/session.ts";
 import type { ActivityGroup } from "../../lib/activity-groups.ts";
 import { ActivityGroups } from "../ActivityGroups.tsx";
+import { relatedTurnDestination } from "../../lib/related-turns.ts";
 
 function summary(i: Activity) {
   const body =
@@ -65,14 +66,32 @@ function NodeLink({
   );
 }
 
-export function SessionTree({
-  turn,
-  groups,
-  sessions,
-  threadId,
-  open,
-  jump,
-}: Props) {
+function RelatedSessions({ item, tree }: { item: Activity; tree: Props }) {
+  const { threadId, turn, sessions, open } = tree;
+  return related(item)
+    .filter((id) => id !== threadId)
+    .map((id) => {
+      const target = sessions.find((s) => (s.threadId ?? s.sessionId) === id);
+      if (!target || target.agent?.conflict)
+        return <small key={id}>无法定位 {id}</small>;
+      return (
+        <button
+          key={id}
+          onClick={() =>
+            open(
+              target.id,
+              relatedTurnDestination(target, { threadId, turn, item }),
+            )
+          }
+        >
+          查看关联会话 · {target.title}
+        </button>
+      );
+    });
+}
+
+export function SessionTree(props: Props) {
+  const { turn, groups, jump } = props;
   return (
     <div className="history-tree">
       <Stats turn={turn} />
@@ -85,18 +104,7 @@ export function SessionTree({
             key={item.id}
           >
             <NodeLink turn={turn} item={item} jump={jump} />
-            {related(item)
-              .filter((id) => id !== threadId)
-              .map((id) => {
-                const target = sessions.find((s) => s.threadId === id);
-                return target && !target.agent?.conflict ? (
-                  <button key={id} onClick={() => open(target.id)}>
-                    查看关联会话 · {target.title}
-                  </button>
-                ) : (
-                  <small key={id}>无法定位 {id}</small>
-                );
-              })}
+            <RelatedSessions item={item} tree={props} />
             {item.type === "collabAgentToolCall" && (
               <pre>{pretty(item.agentsStates)}</pre>
             )}

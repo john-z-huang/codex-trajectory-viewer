@@ -3,6 +3,7 @@ import type { Activity, HistoryTurn } from "../types/api.ts";
 import { activityCounts, groupItems } from "./activity-groups.ts";
 import { label, text } from "./history.ts";
 import { property } from "./json-fields.ts";
+import { rootTurnId } from "./related-turns.ts";
 
 const statuses = new Map([
   ["completed", "已完成"],
@@ -88,8 +89,14 @@ function position(index: number, length: number, hasEarlier: boolean) {
 }
 
 // 序号只用于展示。翻页会前插记录，筛选和跨视图定位始终使用协议 ID。
-export function turnSummaries(turns: HistoryTurn[], hasEarlier: boolean) {
-  return turns.map((turn, index) => {
+export function turnSummaries(
+  turns: HistoryTurn[],
+  hasEarlier: boolean,
+  linkedRootId?: string,
+) {
+  return turns.flatMap((turn, index) => {
+    // 沿用子会话原序号，只为匹配轮次计算活动组和摘要。
+    if (linkedRootId && rootTurnId(turn) !== linkedRootId) return [];
     const { prompt, reply, final } = messages(turn.items);
     const title = prompt || reply || fallback(turn);
     const number = position(index, turns.length, hasEarlier);
