@@ -25,7 +25,7 @@ export interface SessionIdentity {
   filename?: string;
   model?: unknown;
   source?: unknown;
-  archived?: boolean;
+  archived?: boolean | null;
   guardian?: boolean;
   agent?: AgentIdentity | null;
   thread_source?: unknown;
@@ -61,6 +61,8 @@ export interface RelatedTurnDestination {
     turnId: string;
     groupId?: string;
     itemId?: string;
+    relatedItemIds?: string[];
+    interaction?: { start: number; end: number };
   };
   returnTo?: GroupLocation;
 }

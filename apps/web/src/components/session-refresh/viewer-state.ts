@@ -8,20 +8,24 @@ import {
 } from "../../lib/session-tabs.ts";
 import { useSessionRefresh } from "./useSessionRefresh.ts";
 import { sessionNavigation } from "./navigation.ts";
+import { includeRelated, useRelatedSessions } from "./related-sessions.ts";
 
 // 清空临时搜索或取消置顶后，仅为已打开标签保留原项目的会话关系。
 function useWorkspaceSessions(
   tabs: SessionTabsState["tabs"],
-  pinned: SessionListItem[],
-  results: SessionListItem[],
+  {
+    pinnedSessions: pinned,
+    rows: results,
+    children,
+  }: ReturnType<typeof useRelatedSessions>,
 ) {
   const [retained, setRetained] = useState<SessionListItem[]>([]);
   const sessions = useMemo(() => {
     const rows = new Map(
       [...retained, ...results, ...pinned].map((s) => [s.id, s]),
     );
-    return [...rows.values()];
-  }, [retained, pinned, results]);
+    return includeRelated([...rows.values()], children);
+  }, [retained, pinned, results, children]);
   useEffect(() => {
     const ids = new Set(tabs.map((t) => t.sessionId));
     const paths = new Set(
@@ -45,11 +49,8 @@ export function useSessionViewer() {
   );
   const refresh = useSessionRefresh(tabState.tabs);
   const projectSearch = useProjectSearch(refresh.listVersion);
-  const sessions = useWorkspaceSessions(
-    tabState.tabs,
-    refresh.sessions,
-    projectSearch.rows,
-  );
+  const related = useRelatedSessions(refresh.sessions, projectSearch.rows);
+  const sessions = useWorkspaceSessions(tabState.tabs, related);
   const navigation = sessionNavigation({
     tabState,
     dispatchTabs,
@@ -61,7 +62,8 @@ export function useSessionViewer() {
     tabState,
     dispatchTabs,
     sessions,
-    pinnedSessions: refresh.sessions,
-    projectSearch,
+    pinnedSessions: related.pinnedSessions,
+    projectSearch: { ...projectSearch, rows: related.rows },
+    onRelatedSessions: related.onRelatedSessions,
   };
 }

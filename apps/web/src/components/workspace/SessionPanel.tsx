@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useSessionDetail } from "../../hooks/useSessionDetail.ts";
 import type { UseSessionDetailOptions } from "../../hooks/useSessionDetail.ts";
 import type { OpenSession, SessionDestination } from "../../types/session.ts";
-import type { SessionListItem } from "../../types/api.ts";
+import type { HistoryPage, SessionListItem } from "../../types/api.ts";
 import { SessionDetail } from "../session-detail/index.ts";
 
 export interface SessionPanelProps {
@@ -12,6 +12,7 @@ export interface SessionPanelProps {
   active?: boolean;
   onRequestStart?: UseSessionDetailOptions["onRequestStart"];
   onRequestSettled?: UseSessionDetailOptions["onRequestSettled"];
+  onRelatedSessions?(detail: HistoryPage): void;
   onOpenSession: OpenSession;
   destination?: SessionDestination;
   sessions?: readonly SessionListItem[];
@@ -58,7 +59,11 @@ function InitialPanelState({
 export function SessionPanel(props: SessionPanelProps) {
   const { state, active } = usePanelState(props);
   const [cleared, setCleared] = useState<SessionDestination>();
-  const { destination } = props;
+  const { destination, onRelatedSessions } = props;
+  const { detail } = state;
+  useEffect(() => {
+    if (detail?.relatedSessions?.length) onRelatedSessions?.(detail);
+  }, [detail, onRelatedSessions]);
   const linkedTurn =
     destination && destination !== cleared && "rootTurnId" in destination
       ? destination

@@ -11,6 +11,7 @@ import { join } from "node:path";
 const threadId = "01990000-1234-7111-8123-456789abcdef";
 const workerId = "01990000-1234-7111-8123-456789abcde1";
 const guardianId = "01990000-1234-7111-8123-456789abcde2";
+const worktreeWorkerId = "01990000-1234-7111-8123-456789abcde3";
 const timestamp = "2026-01-02T00:00:00.000Z";
 async function fixture(home) {
   const dir = join(home, "sessions/2026/01/02");
@@ -102,7 +103,9 @@ async function fixture(home) {
     lines.join("\n") + "\n",
   );
   // 子代理没有用户消息，普通列表不会返回它。Guardian 则需单独查询父线程。
-  for (const [id, subagent] of [
+  const worktree = join(home, "worktree");
+  await mkdir(worktree);
+  for (const [id, subagent, cwd = home] of [
     [
       workerId,
       {
@@ -113,12 +116,23 @@ async function fixture(home) {
         },
       },
     ],
+    [
+      worktreeWorkerId,
+      {
+        thread_spawn: {
+          parent_thread_id: threadId,
+          depth: 1,
+          agent_path: "/root/secondary",
+        },
+      },
+      worktree,
+    ],
     [guardianId, { other: "guardian" }],
   ]) {
     const metadata = row("session_meta", {
       id,
       timestamp,
-      cwd: home,
+      cwd,
       originator: "codex_cli_rs",
       cli_version: "0.179.0",
       model_provider: "openai",
@@ -273,11 +287,18 @@ test(
       const api = "http://127.0.0.1:" + app.address().port + "/api/sessions";
       const list = await (await fetch(api)).json();
       const byId = new Map(list.map((s) => [s.threadId, s]));
-      assert.equal(list.length, 3);
+      assert.deepEqual(
+        list.map((s) => s.threadId).sort(),
+        [threadId, workerId, guardianId, worktreeWorkerId].sort(),
+      );
       assert.equal(byId.get(workerId).agent.agentPath, "/root/worker");
+      assert.equal(
+        byId.get(worktreeWorkerId).agent.agentPath,
+        "/root/secondary",
+      );
       assert.equal(byId.get(guardianId).guardian, true);
       assert.equal(byId.get(guardianId).agent, null);
-      for (const id of [workerId, guardianId]) {
+      for (const id of [workerId, worktreeWorkerId, guardianId]) {
         const session = byId.get(id);
         assert.equal(session.parentThreadId, threadId);
         const result = await (await fetch(api + "/" + session.id)).json();

@@ -1,5 +1,6 @@
 import type { RefCallback } from "react";
 import { formatDate } from "../../lib/formatters.ts";
+import { archiveLabel } from "../../lib/projects.ts";
 import {
   normalizedAgentPath,
   sessionDisplayTitle,
@@ -128,7 +129,9 @@ function SessionRecordButton({
     >
       <span
         className={`session-icon ${session.archived ? "archived" : ""}`}
-        aria-label={session.archived ? "已归档" : "活动会话"}
+        aria-label={
+          session.archived === false ? "活动会话" : archiveLabel(session)
+        }
       >
         {session.archived ? "◷" : "◉"}
       </span>
@@ -184,7 +187,7 @@ function SessionMetadata({ session }: { session: SessionListItem }) {
         {session.tokens_used != null ? ` · ${session.tokens_used} tokens` : ""}
       </small>
       <small>
-        {sessionDate(session)} · {session.archived ? "已归档" : "活动"}
+        {sessionDate(session)} · {archiveLabel(session)}
         {session.source ? ` · ${session.source}` : ""}
       </small>
     </>

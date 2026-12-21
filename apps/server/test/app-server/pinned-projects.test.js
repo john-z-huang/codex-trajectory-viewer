@@ -54,7 +54,12 @@ test("首次空列表不触发查询，保存和清空置顶项目只影响本�
   assert.ok(
     client.calls.every((c) => c.method === "thread/list" && c.p.useStateDbOnly),
   );
-  for (const call of client.calls) assert.deepEqual(call.p.cwd, ["/work/a"]);
+  for (const { p } of client.calls) {
+    if (p.ancestorThreadId) {
+      assert.ok(["root", "old"].includes(p.ancestorThreadId));
+      assert.equal(p.cwd, undefined);
+    } else assert.deepEqual(p.cwd, ["/work/a"]);
+  }
   const count = client.calls.length;
   await put({ pinnedProjects: [] });
   assert.deepEqual(await (await fetch(list)).json(), []);
@@ -68,9 +73,7 @@ test("按需搜索仅为命中目录加载关系列表，精确路径不枚举�
   const [item] = await query("会话关键字");
   assert.equal(item.threadId, "other");
   assert.ok(
-    client.calls
-      .filter((c) => !c.p.cwd)
-      .every((c) => c.p.useStateDbOnly && !c.p.ancestorThreadId),
+    client.calls.filter((c) => !c.p.cwd).every((c) => c.p.useStateDbOnly),
   );
   assert.deepEqual(
     client.calls
@@ -83,8 +86,11 @@ test("按需搜索仅为命中目录加载关系列表，精确路径不枚举�
     (await query("/work/third")).map((s) => s.threadId),
     ["third"],
   );
-  for (const call of client.calls)
-    assert.deepEqual(call.p.cwd, ["/work/third"]);
+  for (const { p } of client.calls) {
+    assert.ok(p.useStateDbOnly);
+    if (p.ancestorThreadId) assert.equal(p.ancestorThreadId, "third");
+    else assert.deepEqual(p.cwd, ["/work/third"]);
+  }
   assert.deepEqual(await query("/work/a"), []);
   assert.deepEqual(await query("absent"), []);
   assert.equal((await fetch(list + "?q=")).status, 400);

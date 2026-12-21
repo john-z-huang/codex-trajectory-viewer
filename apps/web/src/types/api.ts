@@ -14,7 +14,7 @@ export interface SessionSummaryDto extends SessionIdentity {
   id: string;
   sessionId: string;
   threadId?: string;
-  archived: boolean;
+  archived: boolean | null;
   preview: string;
   cwd: string;
   timestamp: string;
@@ -54,6 +54,7 @@ export interface HistoryTurn {
 }
 export interface HistoryPage {
   summary: SessionSummaryDto;
+  relatedSessions?: SessionSummaryDto[];
   thread: {
     id: string;
     historyMode: string;

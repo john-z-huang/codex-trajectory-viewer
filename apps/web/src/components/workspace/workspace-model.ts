@@ -19,5 +19,6 @@ export interface SessionWorkspaceProps {
   onOpenSession: OpenSession;
   onRequestStart?: SessionPanelProps["onRequestStart"];
   onRequestSettled?: SessionPanelProps["onRequestSettled"];
+  onRelatedSessions?: SessionPanelProps["onRelatedSessions"];
   onPanelClosed?(panelId: string): void;
 }

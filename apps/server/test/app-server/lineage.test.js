@@ -1,7 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { discoverSessions } from "../../server-dist/index.js";
-import { HistoryError } from "../../server-dist/codex-app-server-protocol-impl-warp/index.js";
+import {
+  CodexAppServerProtocolImplWarp,
+  HistoryError,
+} from "../../server-dist/codex-app-server-protocol-impl-warp/index.js";
 import { history, thread } from "../support/history.js";
 
 const guardian = (id, parentThreadId) =>
@@ -104,4 +107,108 @@ test("关系查询连接中断时不返回不完整的会话列表", async () =>
     return send(method, params);
   };
   await assert.rejects(discoverSessions(client), { status: 503 });
+});
+
+test("按根线程补齐跨目录代理，逐页核对直接父级，不引入其他项目", async () => {
+  const root = thread();
+  const worker = { ...child("worker", root.id), cwd: "/worktree" };
+  const nested = { ...child("nested", worker.id), cwd: "/other" };
+  const unrelated = thread("other", { cwd: "/other" });
+  const client = history([root, worker, unrelated]);
+  const send = client.request;
+  client.request = async (method, params) => {
+    const reply = await send(method, params);
+    if (!params.ancestorThreadId) return reply;
+    assert.equal(params.ancestorThreadId, root.id);
+    assert.equal(params.useStateDbOnly, true);
+    if (params.cursor) return reply;
+    // 子线程可能比直接父级先到。即使服务忽略了实验参数也不能接收无关分支。
+    return {
+      data: [
+        nested,
+        unrelated,
+        child("stray", unrelated.id),
+        child("cycle", "cycle"),
+      ],
+      nextCursor: "parents",
+    };
+  };
+  const rows = await discoverSessions(client, { cwd: [root.cwd] });
+  assert.deepEqual(
+    rows.map(({ threadId, parentThreadId, cwd }) => [
+      threadId,
+      parentThreadId,
+      cwd,
+    ]),
+    [
+      ["nested", "worker", nested.cwd],
+      ["parent", null, root.cwd],
+      ["worker", "parent", worker.cwd],
+    ],
+  );
+  assert.ok(client.calls.every(({ method }) => method === "thread/list"));
+});
+
+test("按已读活动补查列表遗漏的代理，只开放核实过直接父级的详情", async () => {
+  const worker = (id, parentThreadId = "parent") =>
+    thread(id, {
+      preview: "",
+      source: { subAgent: { other: "worker" } },
+      parentThreadId,
+    });
+  const client = history([
+    thread(),
+    worker("new"),
+    worker("other", "another"),
+    worker("state"),
+    {
+      ...child("conflict", "another"),
+      cwd: "/other",
+      parentThreadId: "parent",
+    },
+  ]);
+  client.items.push(
+    { type: "subAgentActivity", id: "started", agentThreadId: "new" },
+    {
+      type: "collabAgentToolCall",
+      id: "wait",
+      tool: "wait",
+      senderThreadId: "parent",
+      receiverThreadIds: ["new", "other", "missing", "wrong", "conflict"],
+      agentsStates: { state: {}, new: {} },
+    },
+  );
+  const send = client.request;
+  client.request = async (method, params) => {
+    if (params.threadId === "wrong") return { thread: worker("different") };
+    if (params.threadId === "missing") throw new HistoryError("未找到");
+    return send(method, params);
+  };
+  const api = new CodexAppServerProtocolImplWarp(client);
+  const list = await api.list({ cwd: [thread().cwd] });
+  assert.deepEqual(
+    list.map((row) => row.threadId),
+    ["parent"],
+  );
+  const read = (id) =>
+    api.detail(id, new URL("http://localhost"), new AbortController().signal);
+  const detail = await read(list[0].id);
+  assert.deepEqual(detail.relatedSessions.map((row) => row.threadId).sort(), [
+    "new",
+    "state",
+  ]);
+  assert.equal(detail.relatedSessions[0].archived, null);
+  assert.equal(client.calls.filter(({ p }) => p.threadId === "new").length, 1);
+  assert.ok(
+    client.calls
+      .filter(({ method }) => method === "thread/read")
+      .every(({ p }) => p.includeTurns === false),
+  );
+  await assert.rejects(read(Buffer.from("other").toString("base64url")), {
+    status: 404,
+  });
+  const workerDetail = await read(
+    detail.relatedSessions.find((row) => row.threadId === "new").id,
+  );
+  assert.equal(workerDetail.thread.id, "new");
 });

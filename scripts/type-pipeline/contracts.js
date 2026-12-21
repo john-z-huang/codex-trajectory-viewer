@@ -3,7 +3,7 @@ import { writeFile } from "node:fs/promises";
 import { once } from "node:events";
 import path from "node:path";
 import { compile } from "./compiler.js";
-import { history } from "../../apps/server/test/support/history.js";
+import { history, thread } from "../../apps/server/test/support/history.js";
 import { createAppServer } from "../../apps/server/server-dist/index.js";
 
 export async function verifyWireContracts({
@@ -12,7 +12,27 @@ export async function verifyWireContracts({
   clientConfig,
   compiler,
 }) {
-  const server = createAppServer({ client: history() });
+  const parent = thread();
+  const client = history([
+    parent,
+    thread("child", {
+      preview: "",
+      parentThreadId: parent.id,
+      source: { subAgent: { other: "worker" } },
+      historyMode: "paginated",
+    }),
+    thread("archive", { archived: true }),
+  ]);
+  client.items.push({
+    type: "subAgentActivity",
+    id: "start",
+    agentThreadId: "child",
+  });
+  await writeFile(
+    path.join(tempRoot, "pinned-projects.json"),
+    JSON.stringify({ pinnedProjects: [parent.cwd] }),
+  );
+  const server = createAppServer({ client, configDir: tempRoot });
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   try {
@@ -24,6 +44,12 @@ export async function verifyWireContracts({
     }
     const sessions = await read("");
     const pages = await Promise.all(sessions.map((row) => read("/" + row.id)));
+    const [agent] = pages.find(
+      (page) => page.thread.id === parent.id,
+    ).relatedSessions;
+    assert.equal(agent.threadId, "child");
+    assert.equal(agent.archived, null);
+    pages.push(await read("/" + agent.id));
     assert.deepEqual(
       new Set(pages.map((p) => p.thread.historyMode)),
       new Set(["paginated", "legacy"]),

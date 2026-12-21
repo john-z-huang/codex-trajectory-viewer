@@ -40,6 +40,14 @@ export function prepend(
   const ids = new Set(current.turns.map((t) => t.id));
   return {
     ...current,
+    relatedSessions: [
+      ...new Map(
+        [
+          ...(current.relatedSessions ?? []),
+          ...(older.relatedSessions ?? []),
+        ].map((session) => [session.id, session]),
+      ).values(),
+    ],
     turns: [...older.turns.filter((t) => !ids.has(t.id)), ...current.turns],
     nextCursor: older.nextCursor,
   };

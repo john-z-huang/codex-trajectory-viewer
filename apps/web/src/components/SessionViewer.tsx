@@ -28,6 +28,7 @@ export function SessionViewer() {
         onOpenSession={state.openSession}
         onRequestStart={state.onPanelRequestStart}
         onRequestSettled={state.onPanelRequestSettled}
+        onRelatedSessions={state.onRelatedSessions}
         onPanelClosed={state.onPanelClosed}
       />
     </main>

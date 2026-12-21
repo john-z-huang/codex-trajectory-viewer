@@ -1,6 +1,10 @@
 import type { SessionSummaryDto } from "../types/api.ts";
 import { property } from "./json-fields.ts";
 import { normalizeSessionAgents } from "./session-identity.ts";
+import {
+  projectSessionsByRoot,
+  resolveSessionParents,
+} from "./session-parent-relations.ts";
 
 async function request(url: string, options: RequestInit, action: string) {
   const response = await fetch(url, { cache: "no-store", ...options });
@@ -49,5 +53,7 @@ export async function projectSessions(signal: AbortSignal, query = "") {
     { signal },
     "会话列表读取",
   );
-  return normalizeSessionAgents<SessionSummaryDto>(data);
+  const sessions = normalizeSessionAgents<SessionSummaryDto>(data);
+  // 标签缓存和侧栏按同一个根项目保留会话，子代理自身的 cwd 仍供详情展示。
+  return projectSessionsByRoot(sessions, resolveSessionParents(sessions));
 }

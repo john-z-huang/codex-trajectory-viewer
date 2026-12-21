@@ -34,6 +34,7 @@ export function SessionPanels(props: SessionWorkspaceProps) {
             active={tab.id === props.activeTabId}
             onRequestStart={props.onRequestStart}
             onRequestSettled={props.onRequestSettled}
+            onRelatedSessions={props.onRelatedSessions}
             onOpenSession={props.onOpenSession}
           />
         </section>

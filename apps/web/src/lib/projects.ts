@@ -14,6 +14,11 @@ export function projectName(cwd: string): string {
   return trimmed.split(/[\\/]/).at(-1) || cwd;
 }
 
+export function archiveLabel(session: SessionIdentity) {
+  if (session.archived === null) return "归档状态未知";
+  return session.archived ? "已归档" : "活动";
+}
+
 export function matchesSession(
   session: SessionIdentity,
   query: string,
@@ -29,7 +34,7 @@ export function matchesSession(
     session.sessionId,
     session.parentThreadId,
     session.filename,
-    session.archived ? "已归档" : "活动",
+    archiveLabel(session),
     sessionKindLabel(session),
     agent ? "子代理 子代理会话" : "",
     agent?.agentPath,

@@ -13,6 +13,7 @@ import {
   type DiscoveryOptions,
 } from "./discovery.js";
 import { projectKey } from "./project-scope.js";
+import { relatedSessions } from "./related-sessions.js";
 
 export { discoverSessions };
 export { CodexClient, HistoryError, type Queries } from "./client.js";
@@ -36,12 +37,7 @@ export class CodexAppServerProtocolImplWarp {
       signal,
     });
   }
-  async detail(id: string, url: URL, signal: AbortSignal) {
-    const cursor = parseCursor(url);
-    const summary = this.index.get(id);
-    if (!summary) throw new HistoryError("会话不存在，请刷新列表。", 404);
-    const threadId = summary.threadId;
-    signal.throwIfAborted();
+  private async readThread(threadId: string) {
     const { thread } = await this.client.request("thread/read", {
       threadId,
       includeTurns: false,
@@ -51,6 +47,15 @@ export class CodexAppServerProtocolImplWarp {
       !["legacy", "paginated"].includes(thread.historyMode)
     )
       throw new HistoryError("线程或历史版本不匹配。");
+    return thread;
+  }
+  async detail(id: string, url: URL, signal: AbortSignal) {
+    const cursor = parseCursor(url);
+    const summary = this.index.get(id);
+    if (!summary) throw new HistoryError("会话不存在，请刷新列表。", 404);
+    const threadId = summary.threadId;
+    signal.throwIfAborted();
+    const thread = await this.readThread(threadId);
     signal.throwIfAborted();
     const paginated = thread.historyMode === "paginated";
     const page = await this.client.request("thread/turns/list", {
@@ -72,12 +77,22 @@ export class CodexAppServerProtocolImplWarp {
           (r) => r.goal,
           () => undefined,
         );
+    const nextCursor = nextPage(
+      page.nextCursor,
+      new Set(cursor ? [cursor] : []),
+    );
+    const related = await relatedSessions(this.client, this.index, {
+      parent: summary,
+      turns,
+      signal,
+    });
     return {
       summary,
+      relatedSessions: related,
       thread,
       goal,
       turns: turns.reverse(),
-      nextCursor: nextPage(page.nextCursor, new Set(cursor ? [cursor] : [])),
+      nextCursor,
       itemsRevision: page.itemsRevision ?? null,
     };
   }

@@ -7,6 +7,7 @@ import type {
 import { withoutSetupBlocks } from "@codex-trajectory/rollout-preview";
 import { CodexClient, HistoryError, type Queries } from "./client.js";
 import { projectScope } from "./project-scope.js";
+import { classify, descendants } from "./thread-lineage.js";
 
 const sources: ThreadSourceKind[] = [
   "cli",
@@ -20,25 +21,6 @@ const sources: ThreadSourceKind[] = [
   "subAgentOther",
   "unknown",
 ];
-
-function classify(thread: Thread) {
-  const source = thread.source;
-  const sub =
-    typeof source === "object" && "subAgent" in source ? source.subAgent : null;
-  const spawn =
-    sub && typeof sub === "object" && "thread_spawn" in sub
-      ? sub.thread_spawn
-      : null;
-  const guardian =
-    thread.threadSource === "guardian_review" ||
-    Boolean(
-      sub &&
-      typeof sub === "object" &&
-      "other" in sub &&
-      sub.other === "guardian",
-    );
-  return { sub, spawn, guardian };
-}
 
 function agentIdentity(
   thread: Thread,
@@ -55,9 +37,7 @@ function agentIdentity(
   };
 }
 function identity(thread: Thread) {
-  const { sub, spawn, guardian } = classify(thread);
-  const parentThreadId =
-    thread.parentThreadId ?? spawn?.parent_thread_id ?? null;
+  const { sub, spawn, guardian, parentThreadId } = classify(thread);
   const agent =
     !guardian && (parentThreadId || sub || thread.threadSource === "subagent")
       ? agentIdentity(thread, spawn, parentThreadId)
@@ -70,10 +50,13 @@ function identity(thread: Thread) {
     source: typeof thread.source === "string" ? thread.source : kind,
   };
 }
-function summary(thread: Thread, archived: boolean) {
+export function sessionKey(threadId: string) {
+  return Buffer.from(threadId).toString("base64url");
+}
+export function summary(thread: Thread, archived: boolean | null) {
   const { id, sessionId, preview, cwd } = thread;
   return {
-    id: Buffer.from(id).toString("base64url"),
+    id: sessionKey(id),
     sessionId: id,
     threadId: id,
     treeId: sessionId,
@@ -116,7 +99,7 @@ interface ListedThread {
 }
 type Threads = Map<string, ListedThread>;
 
-function unavailable(error: unknown) {
+export function unavailable(error: unknown) {
   // 关系筛选不受支持或单条元数据不可读时保留原记录。连接故障和超时仍需报告。
   if (error instanceof HistoryError && error.status !== 502) throw error;
   return null;
@@ -128,15 +111,11 @@ function remember(threads: Threads, thread: Thread, scope: ListScope) {
   const existing = threads.get(thread.id);
   if (!existing) {
     threads.set(thread.id, { thread, archived: scope.archived });
-  } else if (
-    scope.ancestorThreadId &&
-    thread.parentThreadId &&
-    !existing.thread.parentThreadId
-  ) {
+  } else if (scope.ancestorThreadId && !existing.thread.parentThreadId) {
     // 关系查询可能命中普通列表已有的记录。只补直接父级，祖先不一定是父级。
     existing.thread = {
       ...existing.thread,
-      parentThreadId: thread.parentThreadId,
+      parentThreadId: classify(thread).parentThreadId,
     };
   }
 }
@@ -215,16 +194,12 @@ async function readParent(client: Queries, entry: ListedThread) {
   if (thread?.id !== current.id) return;
   entry.thread = {
     ...current,
-    parentThreadId:
-      thread.parentThreadId ?? classify(thread).spawn?.parent_thread_id ?? null,
+    parentThreadId: classify(thread).parentThreadId,
     threadSource: thread.threadSource ?? current.threadSource,
   };
 }
 
-function queryEach(
-  entries: ListedThread[],
-  query: (entry: ListedThread) => Promise<void>,
-) {
+export function queryEach<T>(entries: T[], query: (entry: T) => Promise<void>) {
   return Effect.runPromise(
     Effect.forEach(
       entries,
@@ -245,15 +220,19 @@ async function completeLineage(
     const { agent, guardian } = identity(thread);
     return !agent && !guardian;
   });
-  await queryEach(roots, ({ thread }) => {
+  await queryEach(roots, async ({ thread }) => {
+    // cwd 只限定根项目，子代理可在独立工作目录中运行。
     const scope = {
       archived: false,
       ancestorThreadId: thread.id,
-      cwd: options.cwd,
+      useStateDbOnly: true,
     };
-    return walk(client, { scope, signal: options.signal }, (child) =>
-      remember(threads, child, scope),
+    const candidates: Thread[] = [];
+    await walk(client, { scope, signal: options.signal }, (child) =>
+      candidates.push(child),
     );
+    for (const child of descendants(thread.id, candidates))
+      remember(threads, child, scope);
   });
   // Guardian 不一定在派生关系中。仅在已有来源和关系查询均缺少父 ID 时回读元数据。
   const missing = [...threads.values()].filter(({ thread }) => {
