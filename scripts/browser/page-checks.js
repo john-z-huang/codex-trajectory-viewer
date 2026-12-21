@@ -110,6 +110,25 @@ const overview=()=>inPanel('.turn-overview');
 // 校验同一轮在两个视图中沿用相同的组号，过滤时不泄露隐藏条目的统计。
 const groups=()=>all(panel+'[data-turn-id=latest] .activity-group');
 const toolGroup=()=>groups().find(g=>g.querySelector('summary').textContent.includes('工具活动'));
+const checkLocation=async (turnId,groupId)=>{
+ const target=await wait(()=>all(panel+'.activity-group[data-located=true]').find(g=>g.dataset.groupId===groupId&&g.closest('.history-turn').dataset.turnId===turnId),'定位活动组 '+turnId+' / '+groupId);
+ const heading=target.querySelector('summary');
+ await wait(()=>target.open&&heading.checkVisibility()&&document.activeElement===heading,'展开并聚焦活动组标题');
+ const top=heading.getBoundingClientRect().top;
+ const bar=inPanel('.history-tools').getBoundingClientRect().bottom;
+ if(top<bar-1||top>innerHeight-30)throw Error('活动组标题被遮挡 '+top+' / '+bar);
+ if(target.offsetHeight>innerHeight&&Math.abs(top-bar-8)>2)throw Error('长活动组未从组首开始 '+top+' / '+bar);
+};
+const locateTools=async ()=>{
+ const picker=inPanel('[data-turn-id=latest] .group-picker');
+ if(picker.options.length!==6||!picker.options[2].textContent.includes('工具活动'))throw Error('活动组定位选项异常');
+ const target=toolGroup();
+ target.open=false;
+ const tree=target.closest('.history-turn > details');
+ if(tree)tree.open=false;
+ pick(picker,'cmd');
+ await checkLocation('latest','cmd');
+};
 const checkGroups=(selector,filtered)=>{
  const tools=toolGroup();
  const heading=tools?.querySelector('summary').textContent;
@@ -133,6 +152,8 @@ const checkGroups=(selector,filtered)=>{
 if(views().map(node=>node.textContent).join('/')!=='会话轨迹/会话树'||views()[0].ariaSelected!=='true')throw Error('视图异常');
 if(all(panel+'.history-tools select').length!==2||!overview().textContent.includes('5 个活动组'))throw Error('活动组总数或筛选控件异常');
 checkGroups('.history-card',false);
+await locateTools();
+await locateTools();
 if(!turns().options[1].textContent.startsWith('第 1 轮 · 合成问题')||overview().querySelector('h2').textContent!=='第 1 轮'||overview().textContent.includes('**合成问题**'))throw Error('首屏轮次正向编号或预览异常');
 inPanel('.history-card footer button').click();
 await wait(()=>inPanel('.history-card footer button[aria-expanded=true]')&&has('"userMessage"'),'协议 JSON');
@@ -168,6 +189,7 @@ inPanel('[data-kind=commandExecution] header button').click();
 await wait(()=>views()[1].ariaSelected==='true'&&has('并行时长 50 ms'),'会话树统计');
 checkGroups('.history-node',false);
 await wait(()=>document.activeElement===toolGroup().querySelector('.history-node'),'在组内定位节点');
+await locateTools();
 (await wait(()=>all(panel+'.history-link').find(n=>n.textContent.includes('echo synthetic')),'命令节点')).click();
 await wait(()=>inPanel('[data-selected=true] [data-kind=commandExecution]'),'返回活动');
 await wait(()=>document.activeElement===toolGroup().querySelector('[data-key]'),'返回组内原始条目');

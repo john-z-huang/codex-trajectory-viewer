@@ -11,7 +11,7 @@ import {
   pretty,
   withTimes,
 } from "../../lib/history.ts";
-import type { OpenSession } from "../../types/session.ts";
+import type { OpenSession, GroupLocation } from "../../types/session.ts";
 import type { ActivityGroup } from "../../lib/activity-groups.ts";
 import { ActivityGroups } from "../ActivityGroups.tsx";
 import { relatedTurnDestination } from "../../lib/related-turns.ts";
@@ -43,6 +43,7 @@ function related(i: Activity) {
 interface Props {
   turn: HistoryTurn;
   groups: ActivityGroup[];
+  located?: GroupLocation;
   sessions: readonly SessionListItem[];
   threadId: string;
   open: OpenSession;
@@ -95,7 +96,7 @@ export function SessionTree(props: Props) {
   return (
     <div className="history-tree">
       <Stats turn={turn} />
-      <ActivityGroups groups={groups}>
+      <ActivityGroups groups={groups} located={props.located}>
         {(item) => (
           <div
             className="history-node"

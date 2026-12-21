@@ -118,6 +118,14 @@
 .turn-metrics {
   gap: 4px 14px;
 }
+.history .group-picker {
+  max-width: 100%;
+  padding: 4px 7px;
+  color: #2c5594;
+  font-size: 12px;
+  field-sizing: content;
+  text-overflow: ellipsis;
+}
 .turn-metrics strong {
   color: #2c5594;
   font-weight: 550;
@@ -193,6 +201,11 @@
 .activity-group > summary strong {
   color: #284670;
   font-size: 13px;
+}
+.activity-group[data-located="true"] > summary {
+  background: #e3edff;
+  box-shadow: inset 3px 0 #4267c1;
+  color: #244984;
 }
 .group-number {
   color: #49618a;

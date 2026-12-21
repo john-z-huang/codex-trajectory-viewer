@@ -30,6 +30,7 @@ function standaloneTitle(item: Activity) {
 }
 
 interface ItemGroup {
+  id: string;
   number: number;
   family: string | undefined;
   title: string;
@@ -45,6 +46,8 @@ export function groupItems(items: readonly Activity[]) {
       last.items.push(item);
     } else {
       groups.push({
+        // 以整组第一项为锚点，筛选隐藏它后仍沿用同一个组 ID。
+        id: item.id,
         number: groups.length + 1,
         family,
         title: family ?? standaloneTitle(item),
@@ -91,6 +94,7 @@ export function visibleGroups(groups: ItemGroup[], turn: HistoryTurn) {
     if (!items.length) return [];
     return [
       {
+        id: group.id,
         number: group.number,
         title: group.title,
         total: group.items.length,

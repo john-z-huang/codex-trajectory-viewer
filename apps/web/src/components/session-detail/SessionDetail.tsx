@@ -1,10 +1,11 @@
-import { useId, useState, useRef, useMemo } from "react";
+import { useId, useState, useMemo } from "react";
 import { SessionHeader, Relations } from "./SessionHeader.tsx";
 import { SessionTree } from "../session-tree/index.ts";
 import { ActivityGroups } from "../ActivityGroups.tsx";
 import { ActivityCard } from "./ActivityCard.tsx";
 import { TurnOverview } from "./TurnOverview.tsx";
 import { TurnPicker } from "./TurnPicker.tsx";
+import { useGroupNavigation } from "./useGroupNavigation.ts";
 import { useTurnFilters, type TurnFilterProps } from "./useTurnFilters.ts";
 import { visibleGroups } from "../../lib/activity-groups.ts";
 import { pretty, withTimes } from "../../lib/history.ts";
@@ -24,15 +25,17 @@ function useView(props: Props) {
   const filters = useTurnFilters(props);
   const [tree, setTree] = useState(false);
   const id = useId();
-  const root = useRef<HTMLDivElement>(null);
   const [selected, select] = useState("");
+  const navigation = useGroupNavigation(tree);
   function jump(turnId: string, item: Activity) {
+    navigation.locate();
     const key = JSON.stringify([turnId, item.id]);
     select(key);
     setTree(!tree);
     requestAnimationFrame(() => {
       const target = Array.from(
-        root.current?.querySelectorAll<HTMLElement>("[data-key]") ?? [],
+        navigation.root.current?.querySelectorAll<HTMLElement>("[data-key]") ??
+          [],
       ).find((e) => e.dataset.key === key);
       let section = target?.closest("details");
       while (section) {
@@ -45,8 +48,8 @@ function useView(props: Props) {
   }
   return {
     ...filters,
+    ...navigation,
     id,
-    root,
     tree,
     setTree,
     selected,
@@ -93,7 +96,10 @@ function Toolbar({ view, props: { cancel, linkedTurn } }: ViewProps) {
         choices={view.choices}
         turnId={view.turnId}
         linked={!!linkedTurn}
-        choose={view.choose}
+        choose={(id) => {
+          view.locate();
+          view.choose(id);
+        }}
       />
       <input
         aria-label="查找活动"
@@ -101,6 +107,7 @@ function Toolbar({ view, props: { cancel, linkedTurn } }: ViewProps) {
         placeholder="查找正文、命令、ID…"
         value={query}
         onChange={(e) => {
+          view.locate();
           cancel();
           setQuery(e.target.value);
         }}
@@ -109,6 +116,7 @@ function Toolbar({ view, props: { cancel, linkedTurn } }: ViewProps) {
         aria-label="活动类型"
         value={kind}
         onChange={(e) => {
+          view.locate();
           cancel();
           setKind(e.target.value);
         }}
@@ -146,7 +154,16 @@ function PageActions({
           </button>
         )
       )}
-      {narrowed && <button onClick={view.reset}>清除筛选</button>}
+      {narrowed && (
+        <button
+          onClick={() => {
+            view.locate();
+            view.reset();
+          }}
+        >
+          清除筛选
+        </button>
+      )}
     </div>
   );
 }
@@ -195,12 +212,9 @@ function Paging({ view, props }: ViewProps) {
 }
 function TurnSection({ view, props, turn }: ViewProps & { turn: HistoryTurn }) {
   const { tree, jump, selected } = view;
-  const {
-    sessions,
-    detail: { thread },
-    onOpenSession,
-  } = props;
+  const { sessions, detail, onOpenSession } = props;
   const summary = view.summaries.get(turn.id)!;
+  const located = view.located?.turnId === turn.id ? view.located : undefined;
   const groups = useMemo(
     () => visibleGroups(summary.groups, turn),
     [summary.groups, turn],
@@ -208,7 +222,7 @@ function TurnSection({ view, props, turn }: ViewProps & { turn: HistoryTurn }) {
   const anchor = (item: Activity) => JSON.stringify([turn.id, item.id]);
   return (
     <section className="history-turn" data-turn-id={turn.id}>
-      <TurnOverview summary={summary} shown={turn.items.length} />
+      <TurnOverview summary={summary} groups={groups} locate={view.locate} />
       {turn.error != null && <pre role="alert">{pretty(turn.error)}</pre>}
       {tree ? (
         <details open>
@@ -216,20 +230,21 @@ function TurnSection({ view, props, turn }: ViewProps & { turn: HistoryTurn }) {
           <SessionTree
             turn={turn}
             groups={groups}
+            located={located}
             sessions={sessions}
-            threadId={thread.id}
+            threadId={detail.thread.id}
             open={onOpenSession}
             jump={(i) => jump(turn.id, i)}
           />
         </details>
       ) : (
-        <ActivityGroups groups={groups}>
+        <ActivityGroups groups={groups} located={located}>
           {(i) => (
             <div
               key={i.id}
               tabIndex={-1}
               data-key={anchor(i)}
-              data-selected={selected === anchor(i)}
+              data-selected={!view.located && selected === anchor(i)}
             >
               <ActivityCard
                 timed={withTimes(turn, i)}

@@ -2,11 +2,15 @@ import type { ReactNode } from "react";
 import type { ActivityGroup } from "../lib/activity-groups.ts";
 import type { Activity } from "../types/api.ts";
 
+import type { GroupLocation } from "../types/session.ts";
+
 function GroupSummary({ group }: { group: ActivityGroup }) {
   const { number, title, items, total, counts, spanMs, failed } = group;
   return (
     <summary>
-      <span className="group-number">第 {number} 组</span>
+      <span className="group-number" title={`活动组 ID · ${group.id}`}>
+        第 {number} 组
+      </span>
       <strong>{title}</strong>
       {total > 1 && (
         <span>
@@ -33,12 +37,19 @@ function GroupSummary({ group }: { group: ActivityGroup }) {
 
 interface Props {
   groups: ActivityGroup[];
+  located?: GroupLocation;
   children: (item: Activity) => ReactNode;
 }
 
-export function ActivityGroups({ groups, children }: Props) {
+export function ActivityGroups({ groups, children, located }: Props) {
   return groups.map((group) => (
-    <details className="activity-group" open key={group.number}>
+    <details
+      className="activity-group"
+      open
+      key={group.id}
+      data-group-id={group.id}
+      data-located={group.id === located?.groupId}
+    >
       <GroupSummary group={group} />
       {group.items.map(children)}
     </details>
