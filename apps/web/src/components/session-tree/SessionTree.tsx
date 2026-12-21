@@ -11,10 +11,14 @@ import {
   pretty,
   withTimes,
 } from "../../lib/history.ts";
-import type { OpenSession, GroupLocation } from "../../types/session.ts";
+import type { OpenSession } from "../../types/session.ts";
+import type { LocatedGroup } from "../../lib/group-location.ts";
 import type { ActivityGroup } from "../../lib/activity-groups.ts";
 import { ActivityGroups } from "../ActivityGroups.tsx";
-import { relatedTurnDestination } from "../../lib/related-turns.ts";
+import {
+  relatedTurnDestination,
+  type TurnSource,
+} from "../../lib/related-turns.ts";
 
 function summary(i: Activity) {
   const body =
@@ -43,9 +47,9 @@ function related(i: Activity) {
 interface Props {
   turn: HistoryTurn;
   groups: ActivityGroup[];
-  located?: GroupLocation;
   sessions: readonly SessionListItem[];
-  threadId: string;
+  source: TurnSource;
+  located?: LocatedGroup;
   open: OpenSession;
   jump: (item: Activity) => void;
 }
@@ -67,10 +71,18 @@ function NodeLink({
   );
 }
 
-function RelatedSessions({ item, tree }: { item: Activity; tree: Props }) {
-  const { threadId, turn, sessions, open } = tree;
+function RelatedSessions({
+  item,
+  groupId,
+  tree,
+}: {
+  item: Activity;
+  groupId: string;
+  tree: Props;
+}) {
+  const { source, sessions, open } = tree;
   return related(item)
-    .filter((id) => id !== threadId)
+    .filter((id) => id !== source.threadId)
     .map((id) => {
       const target = sessions.find((s) => (s.threadId ?? s.sessionId) === id);
       if (!target || target.agent?.conflict)
@@ -81,7 +93,7 @@ function RelatedSessions({ item, tree }: { item: Activity; tree: Props }) {
           onClick={() =>
             open(
               target.id,
-              relatedTurnDestination(target, { threadId, turn, item }),
+              relatedTurnDestination(target, { ...source, groupId, item }),
             )
           }
         >
@@ -97,7 +109,7 @@ export function SessionTree(props: Props) {
     <div className="history-tree">
       <Stats turn={turn} />
       <ActivityGroups groups={groups} located={props.located}>
-        {(item) => (
+        {(item, group) => (
           <div
             className="history-node"
             tabIndex={-1}
@@ -105,7 +117,7 @@ export function SessionTree(props: Props) {
             key={item.id}
           >
             <NodeLink turn={turn} item={item} jump={jump} />
-            <RelatedSessions item={item} tree={props} />
+            <RelatedSessions item={item} groupId={group.id} tree={props} />
             {item.type === "collabAgentToolCall" && (
               <pre>{pretty(item.agentsStates)}</pre>
             )}

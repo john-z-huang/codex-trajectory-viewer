@@ -6,19 +6,30 @@ import {
 } from "../../src/lib/related-turns.ts";
 import { turnSummaries } from "../../src/lib/turn-summary.ts";
 
-const source = { threadId: "parent", turn: { id: "turn-1" } };
 const target = { threadId: "worker", parentThreadId: "parent" };
 const item = {
+  id: "request",
   type: "collabAgentToolCall",
   tool: "sendInput",
   senderThreadId: "parent",
   receiverThreadIds: ["worker"],
 };
+const source = { threadId: "parent", turn: { id: "turn-1", items: [item] } };
 
 test("子代理按根轮次关联，消息、客户端 ID、时间和列表顺序都不参与匹配", () => {
   const destination = relatedTurnDestination(target, { ...source, item });
-  assert.deepEqual(destination, { rootTurnId: "turn-1" });
-  assert.deepEqual(relatedTurnDestination(target, source), destination);
+  assert.deepEqual(destination, {
+    rootTurnId: "turn-1",
+    source: {
+      threadId: "parent",
+      turnId: "turn-1",
+      groupId: "request",
+      itemId: "request",
+    },
+  });
+  const fromHeader = relatedTurnDestination(target, source);
+  assert.equal(fromHeader.rootTurnId, destination.rootTurnId);
+  assert.equal(fromHeader.source.groupId, "request");
   const turns = [
     { id: "first", rootTurnId: "turn-1" },
     { id: "second", rootTurnId: "turn-10", clientTurnId: "turn-1" },
@@ -41,23 +52,29 @@ test("子代理按根轮次关联，消息、客户端 ID、时间和列表顺�
 });
 
 test("有更早的根轮次时沿用工作链，代理生命周期和派生记录都可定位", () => {
-  const nested = { ...source, turn: { id: "middle", rootTurnId: "original" } };
+  const nested = {
+    ...source,
+    turn: { id: "middle", rootTurnId: "original", items: [item] },
+  };
   const worker = { threadId: "worker" };
   const activity = {
+    id: "notification",
     type: "subAgentActivity",
     agentThreadId: "worker",
     kind: "started",
   };
-  for (const origin of [activity, { ...item, tool: "spawnAgent" }])
-    assert.deepEqual(
-      relatedTurnDestination(worker, { ...nested, item: origin }),
-      {
-        rootTurnId: "original",
-      },
-    );
+  for (const origin of [activity, { ...item, tool: "spawnAgent" }]) {
+    const link = relatedTurnDestination(worker, {
+      ...nested,
+      turn: { ...nested.turn, items: [origin] },
+      item: origin,
+    });
+    assert.equal(link.rootTurnId, "original");
+    assert.equal(link.source.groupId, origin.id);
+  }
 });
 
-test("反向、冲突、非子代理和 Guardian 链接不带子代理轮次条件", () => {
+test("没有父子证据的反向链接、冲突、非子代理和 Guardian 不携带定位信息", () => {
   for (const session of [
     { ...target, guardian: true },
     { ...target, agent: { conflict: true } },

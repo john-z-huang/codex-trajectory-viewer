@@ -13,6 +13,8 @@ export function checksFor() {
     "parallel time",
     "child thread",
     "related child turns, pagination and reused tabs",
+    "group start navigation, round trip and ambiguous links",
+    "return from child messages with independent IDs to the originating parent group",
     "guardian review",
     "API HTTP 200",
     "console",
@@ -110,7 +112,7 @@ const overview=()=>inPanel('.turn-overview');
 // 校验同一轮在两个视图中沿用相同的组号，过滤时不泄露隐藏条目的统计。
 const groups=()=>all(panel+'[data-turn-id=latest] .activity-group');
 const toolGroup=()=>groups().find(g=>g.querySelector('summary').textContent.includes('工具活动'));
-const checkLocation=async (turnId,groupId)=>{
+const checkLocation=async (turnId,groupId,fallback=false)=>{
  const target=await wait(()=>all(panel+'.activity-group[data-located=true]').find(g=>g.dataset.groupId===groupId&&g.closest('.history-turn').dataset.turnId===turnId),'定位活动组 '+turnId+' / '+groupId);
  const heading=target.querySelector('summary');
  await wait(()=>target.open&&heading.checkVisibility()&&document.activeElement===heading,'展开并聚焦活动组标题');
@@ -118,6 +120,7 @@ const checkLocation=async (turnId,groupId)=>{
  const bar=inPanel('.history-tools').getBoundingClientRect().bottom;
  if(top<bar-1||top>innerHeight-30)throw Error('活动组标题被遮挡 '+top+' / '+bar);
  if(target.offsetHeight>innerHeight&&Math.abs(top-bar-8)>2)throw Error('长活动组未从组首开始 '+top+' / '+bar);
+ if(!!target.querySelector('.group-notice')!==fallback)throw Error('未唯一匹配的提示异常');
 };
 const locateTools=async ()=>{
  const picker=inPanel('[data-turn-id=latest] .group-picker');
@@ -216,19 +219,44 @@ const linkFrom=async id=>{
  (await wait(()=>relation('父会话'),'返回根会话')).click();
  await wait(()=>inPanel('h1')?.textContent===title,'根会话标签激活');
  views()[1].click();
- const link=await wait(()=>all(panel+'[data-turn-id='+id+'] .history-node button').find(n=>n.textContent.includes('查看关联会话')),'树内子代理入口');
+ const group=id==='earlier'?'parent-first':'interact';
+ const link=await wait(()=>all(panel+'[data-turn-id='+id+'] [data-group-id='+group+'] .history-node button').filter(n=>n.textContent.includes('查看关联会话')).at(-1),'树内子代理入口');
  link.click();
  await wait(()=>inPanel('.linked-turns')&&has('已读完'),'子会话跨页匹配');
 };
 await linkFrom('earlier');
+await checkLocation('child-a','child-first');
+// 父会话首轮的创建、等待分属两组。每次通过同一条子代理消息返回各自的来源组。
+const openAgentItem=async (turnId,itemId)=>{
+ const row=await wait(()=>all(panel+'.history-node').find(n=>n.dataset.key===JSON.stringify([turnId,itemId])),'代理活动 '+itemId);
+ const link=[...row.querySelectorAll('button')].find(n=>n.textContent.includes('查看关联会话'));
+ if(!link)throw Error('代理活动缺少跳转入口 '+itemId);
+ link.click();
+};
+await openAgentItem('child-a','child-reply');
+await checkLocation('earlier','parent-first');
+await openAgentItem('earlier','wait-child');
+await checkLocation('child-a','child-first');
+await openAgentItem('child-a','child-reply');
+await checkLocation('earlier','wait-child');
+await openAgentItem('earlier','delegate');
+await checkLocation('child-a','child-first');
+const backLink=all(panel+'[data-group-id=child-first] .history-node button').filter(n=>n.textContent.includes('查看关联会话'))[1];
+backLink.click();
+await wait(()=>inPanel('h1')?.textContent===title,'从子代理组内返回父会话');
+await checkLocation('earlier','parent-first');
+all(panel+'[data-group-id=parent-first] .history-node button').filter(n=>n.textContent.includes('查看关联会话'))[1].click();
+await checkLocation('child-a','child-first');
 const visibleTurns=()=>all(panel+'.history-turn').map(row=>row.dataset.turnId).join(',');
 if(visibleTurns()!=='child-a,child-b'||turns().options.length!==3||!has('匹配 2 轮')||kind().value||inPanel('input[type=search]').value)throw Error('多轮匹配或原有筛选重置异常');
 if(!turns().options[1].textContent.startsWith('第 1 轮 · ')||!turns().options[2].textContent.startsWith('第 3 轮 · '))throw Error('关联筛选改变了子会话轮次原序号');
 views()[0].click();
 await wait(()=>inPanel('.history-card')&&visibleTurns()==='child-a,child-b','两视图统一关联范围');
+await checkLocation('child-a','child-first');
 pick(turns(),'child-a');
 await wait(()=>onlyTurn('child-a'),'进一步选择某一关联轮次');
 await linkFrom('latest');
+await checkLocation('child-new','in',true);
 if(turns().value!=='child-new'||!onlyTurn('child-new')||all('.session-tabs [role=tab]').length!==3)throw Error('复用子代理标签时未更新关联轮次');
 inPanel('.history-page-actions button').click();
 await wait(()=>!inPanel('.linked-turns')&&all(panel+'.history-turn').length===4,'解除关联轮次筛选');

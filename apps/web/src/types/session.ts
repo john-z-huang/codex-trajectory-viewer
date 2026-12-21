@@ -56,6 +56,13 @@ export interface GroupLocation {
 }
 export interface RelatedTurnDestination {
   rootTurnId: string;
+  source?: {
+    threadId: string;
+    turnId: string;
+    groupId?: string;
+    itemId?: string;
+  };
+  returnTo?: GroupLocation;
 }
 export type SessionDestination =
   { turnId: string; itemId?: string } | RelatedTurnDestination;

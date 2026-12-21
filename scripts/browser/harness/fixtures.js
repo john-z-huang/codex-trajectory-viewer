@@ -5,11 +5,49 @@ import { history, thread } from "../../../apps/server/test/support/history.js";
 
 export const TARGET_SESSION_TITLE = "CLI smoke detail target";
 
+function collaboration(id) {
+  return {
+    type: "collabAgentToolCall",
+    id,
+    tool: "sendInput",
+    status: "completed",
+    senderThreadId: "parent",
+    receiverThreadIds: ["child"],
+    agentsStates: {},
+  };
+}
+
 function linkedTurnHistory(sessions) {
   const client = history(sessions);
   const request = client.request;
   client.request = async (method, params) => {
     const result = await request(method, params);
+    if (
+      method === "thread/items/list" &&
+      params.threadId === "child" &&
+      params.turnId === "child-a" &&
+      !result.nextCursor
+    ) {
+      // 分页子会话从条目接口取活动。关联调用位于长组第二项，两端组首 ID 不同。
+      const activities = [
+        collaboration("child-first"),
+        { ...collaboration("delegate"), tool: "spawnAgent" },
+        {
+          ...collaboration("child-reply"),
+          tool: "sendMessage",
+          senderThreadId: "child",
+          receiverThreadIds: ["parent"],
+        },
+        ...Array.from({ length: 11 }, (_, i) => collaboration("more-" + i)),
+      ];
+      return {
+        ...result,
+        data: [
+          ...result.data,
+          ...activities.map((item) => ({ turnId: params.turnId, item })),
+        ],
+      };
+    }
     if (method !== "thread/turns/list") return result;
     const turn = result.data[0];
     if (params.threadId === "parent") {
@@ -34,7 +72,15 @@ function linkedTurnHistory(sessions) {
           {
             ...turn,
             rootTurnId: params.cursor ? "original" : null,
-            items: [...turn.items, activity],
+            items: params.cursor
+              ? [
+                  ...turn.items,
+                  collaboration("parent-first"),
+                  activity,
+                  { type: "plan", id: "progress", text: "合成计划" },
+                  { ...collaboration("wait-child"), tool: "wait" },
+                ]
+              : [...turn.items, activity],
           },
         ],
       };

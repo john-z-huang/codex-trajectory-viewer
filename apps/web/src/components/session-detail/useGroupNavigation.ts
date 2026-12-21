@@ -1,5 +1,10 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import type { GroupLocation } from "../../types/session.ts";
+import {
+  locateRelatedGroup,
+  type LocatedGroup,
+} from "../../lib/group-location.ts";
+import type { RelatedTurnDestination } from "../../types/session.ts";
+import type { TurnFilterProps, useTurnFilters } from "./useTurnFilters.ts";
 
 // 聚焦组标题而非组内节点。先展开外层活动树，按当前工具栏实际高度留出空间。
 function revealGroup(root: HTMLDivElement) {
@@ -19,12 +24,34 @@ function revealGroup(root: HTMLDivElement) {
   heading.scrollIntoView({ block: "start", inline: "nearest" });
 }
 
-export function useGroupNavigation(tree: boolean) {
+type Filters = ReturnType<typeof useTurnFilters>;
+
+export function useGroupNavigation(
+  props: TurnFilterProps,
+  filters: Filters,
+  tree: boolean,
+) {
   const root = useRef<HTMLDivElement>(null);
-  const [located, select] = useState<GroupLocation>();
-  function locate(group?: GroupLocation) {
+  const { active, linkedTurn, detail } = props;
+  const { choices, restored, visible } = filters;
+  const handled = useRef<RelatedTurnDestination | undefined>(undefined);
+  const [selection, select] = useState<LocatedGroup>();
+  const located = visible.some((t) => t.id === selection?.turnId)
+    ? selection
+    : undefined;
+  function locate(group?: LocatedGroup) {
+    handled.current = linkedTurn;
     select(group);
   }
+  useLayoutEffect(() => {
+    if (!active || handled.current === linkedTurn) return;
+    if (linkedTurn && !restored && detail.nextCursor) {
+      select(undefined);
+      return;
+    }
+    handled.current = linkedTurn;
+    select(linkedTurn && locateRelatedGroup(choices, linkedTurn));
+  }, [active, linkedTurn, restored, detail.nextCursor, choices]);
   useLayoutEffect(() => {
     if (located && root.current) revealGroup(root.current);
   }, [located, root, tree]);

@@ -2,6 +2,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { OlderPageOptions } from "../../hooks/useSessionDetail.ts";
 import { filtered, label } from "../../lib/history.ts";
 import { turnSummaries } from "../../lib/turn-summary.ts";
+import { rootTurnId } from "../../lib/related-turns.ts";
 import type { HistoryPage } from "../../types/api.ts";
 import type { RelatedTurnDestination } from "../../types/session.ts";
 
@@ -16,9 +17,19 @@ export interface TurnFilterProps {
 
 function useTurnScope({ detail, linkedTurn }: TurnFilterProps) {
   const { turns } = detail;
+  const restored =
+    linkedTurn?.returnTo &&
+    turns.some(
+      (t) =>
+        t.id === linkedTurn.returnTo?.turnId &&
+        rootTurnId(t) === linkedTurn.rootTurnId,
+    )
+      ? linkedTurn.returnTo
+      : undefined;
+  const scopeLink = restored ? undefined : linkedTurn;
   const choices = useMemo(
-    () => turnSummaries(turns, linkedTurn),
-    [turns, linkedTurn],
+    () => turnSummaries(turns, scopeLink),
+    [turns, scopeLink],
   );
   const summaries = useMemo(
     () => new Map(choices.map((s) => [s.turn.id, s])),
@@ -32,25 +43,15 @@ function useTurnScope({ detail, linkedTurn }: TurnFilterProps) {
       ),
     [scope],
   );
-  return { choices, summaries, scope, types };
+  return { choices, summaries, scope, types, restored, scopeLink };
 }
 
-export function useTurnFilters(props: TurnFilterProps) {
-  const { linkedTurn, active, cancel, loadMore, clearLink } = props;
-  const { scope, ...options } = useTurnScope(props);
+function useFilterState(props: TurnFilterProps) {
+  const { cancel, clearLink } = props;
   const [picked, setPicked] = useState("");
-  const turnId = linkedTurn && scope.length === 1 ? scope[0].id : picked;
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState("");
   const start = useRef<HTMLDivElement>(null);
-  const applied = useRef<RelatedTurnDestination | undefined>(undefined);
-  const visible = useMemo(() => {
-    const selected = turnId
-      ? scope.filter((turn) => turn.id === turnId)
-      : scope;
-    return filtered(selected, query, kind);
-  }, [scope, query, kind, turnId]);
-
   function choose(id: string) {
     cancel();
     setPicked(id);
@@ -62,27 +63,53 @@ export function useTurnFilters(props: TurnFilterProps) {
     setKind("");
     clearLink();
   }
-  useLayoutEffect(() => {
-    // 每次树节点点击都有独立目标。普通切换标签、分页和取消不应重新触发跳转。
-    if (!active || !linkedTurn || applied.current === linkedTurn) return;
-    applied.current = linkedTurn;
-    cancel();
-    setPicked("");
-    setQuery("");
-    setKind("");
-    start.current?.scrollIntoView({ block: "start" });
-    void loadMore({ allPages: true });
-  }, [active, linkedTurn, cancel, loadMore]);
   return {
+    picked,
+    setPicked,
     start,
-    ...options,
-    turnId,
     choose,
     reset,
     query,
     setQuery,
     kind,
     setKind,
-    visible,
   };
+}
+
+export function useTurnFilters(props: TurnFilterProps) {
+  const { linkedTurn, active, cancel, loadMore } = props;
+  const { scope, ...options } = useTurnScope(props);
+  const { restored, scopeLink } = options;
+  const { picked, setPicked, ...state } = useFilterState(props);
+  const { query, kind, start, setQuery, setKind } = state;
+  const turnId = scopeLink && scope.length === 1 ? scope[0].id : picked;
+  const applied = useRef<RelatedTurnDestination | undefined>(undefined);
+  const visible = useMemo(() => {
+    const selected = turnId
+      ? scope.filter((turn) => turn.id === turnId)
+      : scope;
+    return filtered(selected, query, kind);
+  }, [scope, query, kind, turnId]);
+  useLayoutEffect(() => {
+    // 每次树节点点击都有独立目标。普通切换标签、分页和取消不应重新触发跳转。
+    if (!active || !linkedTurn || applied.current === linkedTurn) return;
+    applied.current = linkedTurn;
+    cancel();
+    setPicked((id) => (id && restored ? restored.turnId : ""));
+    setQuery("");
+    setKind("");
+    start.current?.scrollIntoView({ block: "start" });
+    if (!restored) void loadMore({ allPages: true });
+  }, [
+    active,
+    linkedTurn,
+    cancel,
+    loadMore,
+    restored,
+    start,
+    setPicked,
+    setQuery,
+    setKind,
+  ]);
+  return { ...state, ...options, turnId, visible };
 }

@@ -207,6 +207,12 @@
   box-shadow: inset 3px 0 #4267c1;
   color: #244984;
 }
+.group-notice {
+  color: #805113;
+  background: #fff4df;
+  border-radius: 5px;
+  padding: 1px 6px;
+}
 .group-number {
   color: #49618a;
 }

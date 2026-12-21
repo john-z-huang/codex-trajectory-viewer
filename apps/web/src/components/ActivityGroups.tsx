@@ -1,10 +1,15 @@
 import type { ReactNode } from "react";
 import type { ActivityGroup } from "../lib/activity-groups.ts";
 import type { Activity } from "../types/api.ts";
+import type { LocatedGroup } from "../lib/group-location.ts";
 
-import type { GroupLocation } from "../types/session.ts";
-
-function GroupSummary({ group }: { group: ActivityGroup }) {
+function GroupSummary({
+  group,
+  fallback,
+}: {
+  group: ActivityGroup;
+  fallback?: boolean;
+}) {
   const { number, title, items, total, counts, spanMs, failed } = group;
   return (
     <summary>
@@ -26,6 +31,11 @@ function GroupSummary({ group }: { group: ActivityGroup }) {
           </span>
         ))}
       {failed > 0 && <b className="group-failures">{failed} 项失败</b>}
+      {fallback && (
+        <span className="group-notice" role="status">
+          无法唯一关联活动组，已定位到本轮第一组
+        </span>
+      )}
       {items.length > 1 && (
         <span className="group-span">
           跨度 {spanMs == null ? "未知" : spanMs + " ms"}
@@ -37,8 +47,8 @@ function GroupSummary({ group }: { group: ActivityGroup }) {
 
 interface Props {
   groups: ActivityGroup[];
-  located?: GroupLocation;
-  children: (item: Activity) => ReactNode;
+  located?: LocatedGroup;
+  children: (item: Activity, group: ActivityGroup) => ReactNode;
 }
 
 export function ActivityGroups({ groups, children, located }: Props) {
@@ -50,8 +60,11 @@ export function ActivityGroups({ groups, children, located }: Props) {
       data-group-id={group.id}
       data-located={group.id === located?.groupId}
     >
-      <GroupSummary group={group} />
-      {group.items.map(children)}
+      <GroupSummary
+        group={group}
+        fallback={group.id === located?.groupId && located.fallback}
+      />
+      {group.items.map((item) => children(item, group))}
     </details>
   ));
 }

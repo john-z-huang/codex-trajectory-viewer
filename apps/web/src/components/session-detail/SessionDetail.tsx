@@ -7,6 +7,7 @@ import { TurnOverview } from "./TurnOverview.tsx";
 import { TurnPicker } from "./TurnPicker.tsx";
 import { useGroupNavigation } from "./useGroupNavigation.ts";
 import { useTurnFilters, type TurnFilterProps } from "./useTurnFilters.ts";
+import { turnSource } from "../../lib/related-turns.ts";
 import { visibleGroups } from "../../lib/activity-groups.ts";
 import { pretty, withTimes } from "../../lib/history.ts";
 import type {
@@ -26,7 +27,7 @@ function useView(props: Props) {
   const [tree, setTree] = useState(false);
   const id = useId();
   const [selected, select] = useState("");
-  const navigation = useGroupNavigation(tree);
+  const navigation = useGroupNavigation(props, filters, tree);
   function jump(turnId: string, item: Activity) {
     navigation.locate();
     const key = JSON.stringify([turnId, item.id]);
@@ -87,7 +88,7 @@ function Tabs({ view }: { view: ViewProps["view"] }) {
     </div>
   );
 }
-function Toolbar({ view, props: { cancel, linkedTurn } }: ViewProps) {
+function Toolbar({ view, props: { cancel } }: ViewProps) {
   const { query, kind, types, setQuery, setKind } = view;
   return (
     <div className="history-tools">
@@ -95,7 +96,7 @@ function Toolbar({ view, props: { cancel, linkedTurn } }: ViewProps) {
       <TurnPicker
         choices={view.choices}
         turnId={view.turnId}
-        linked={!!linkedTurn}
+        linked={!!view.scopeLink}
         choose={(id) => {
           view.locate();
           view.choose(id);
@@ -133,9 +134,9 @@ function Toolbar({ view, props: { cancel, linkedTurn } }: ViewProps) {
 }
 function PageActions({
   view,
-  props: { detail, loading, cancel, loadMore, linkedTurn },
+  props: { detail, loading, cancel, loadMore },
 }: ViewProps) {
-  const { query, kind, turnId } = view;
+  const { query, kind, turnId, scopeLink: linkedTurn } = view;
   const searching = turnId ? "" : query.trim();
   const narrowed = linkedTurn || turnId || query.trim() || kind;
   const action = searching ? "在更早的轮次中查找" : "加载更早的轮次";
@@ -168,13 +169,13 @@ function PageActions({
   );
 }
 function LinkedTurns({ view, props }: ViewProps) {
-  if (!props.linkedTurn) return null;
+  if (!view.scopeLink) return null;
   const count = view.choices.length;
   const searching = !!props.detail.nextCursor;
   return (
     <div className="linked-turns" role="status">
       <span>
-        关联根轮次 <code>{props.linkedTurn.rootTurnId}</code>
+        关联根轮次 <code>{view.scopeLink.rootTurnId}</code>
       </span>
       <strong>匹配 {count} 轮</strong>
       {searching && (
@@ -185,6 +186,11 @@ function LinkedTurns({ view, props }: ViewProps) {
           未找到对应轮次，旧历史可能缺少关联 ID。清除筛选可查看全部轮次。
         </span>
       )}
+      {count > 0 &&
+        !searching &&
+        !view.choices.some((s) => s.groups.length) && (
+          <span>匹配轮次没有可定位的活动组</span>
+        )}
     </div>
   );
 }
@@ -204,7 +210,7 @@ function Paging({ view, props }: ViewProps) {
         </span>
         <PageActions view={view} props={props} />
       </div>
-      {!visible.length && !(props.linkedTurn && !total) && (
+      {!visible.length && !(view.scopeLink && !total) && (
         <p role="status">{total ? empty : "暂无历史轮次"}</p>
       )}
     </>
@@ -232,7 +238,7 @@ function TurnSection({ view, props, turn }: ViewProps & { turn: HistoryTurn }) {
             groups={groups}
             located={located}
             sessions={sessions}
-            threadId={detail.thread.id}
+            source={turnSource(detail, summary.turn, props.linkedTurn)}
             open={onOpenSession}
             jump={(i) => jump(turn.id, i)}
           />
@@ -266,7 +272,12 @@ export function SessionDetail(props: Props) {
       <SessionHeader {...props} />
       <Relations
         {...props}
-        sourceTurn={tree ? view.summaries.get(view.turnId)?.turn : undefined}
+        sourceTurn={
+          tree
+            ? view.summaries.get(view.located?.turnId ?? view.turnId)?.turn
+            : undefined
+        }
+        groupId={tree ? view.located?.groupId : undefined}
       />
       <div ref={view.start} />
       <Toolbar view={view} props={props} />

@@ -1,14 +1,21 @@
 import { useMemo } from "react";
 import { sessionDisplayTitle } from "../../lib/session-identity.ts";
 import { sessionLinks } from "../../lib/session-parent-relations.ts";
-import { relatedTurnDestination } from "../../lib/related-turns.ts";
+import {
+  relatedTurnDestination,
+  returnDestination,
+  turnSource,
+} from "../../lib/related-turns.ts";
 import { pretty } from "../../lib/history.ts";
 import type {
   HistoryPage,
   HistoryTurn,
   SessionListItem,
 } from "../../types/api.ts";
-import type { OpenSession } from "../../types/session.ts";
+import type {
+  OpenSession,
+  RelatedTurnDestination,
+} from "../../types/session.ts";
 interface Props {
   detail: HistoryPage;
   sessions: readonly SessionListItem[];
@@ -50,16 +57,20 @@ export function SessionHeader({ detail, sessions }: Props) {
     </div>
   );
 }
-type RelationsProps = Props & { sourceTurn?: HistoryTurn };
+type RelationsProps = Props & {
+  sourceTurn?: HistoryTurn;
+  groupId?: string;
+  linkedTurn?: RelatedTurnDestination;
+};
 
 function openRelation(props: RelationsProps, session: SessionListItem) {
-  const { detail, sourceTurn, onOpenSession } = props;
-  const destination =
-    sourceTurn &&
-    relatedTurnDestination(session, {
-      threadId: detail.thread.id,
-      turn: sourceTurn,
-    });
+  const { detail, sourceTurn, onOpenSession, linkedTurn, groupId } = props;
+  const destination = sourceTurn
+    ? relatedTurnDestination(session, {
+        ...turnSource(detail, sourceTurn, linkedTurn),
+        groupId,
+      })
+    : returnDestination(session.threadId ?? session.sessionId, linkedTurn);
   onOpenSession(session.id, destination);
 }
 
