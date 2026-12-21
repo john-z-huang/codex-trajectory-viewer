@@ -4,7 +4,9 @@ React + Vite 展示本地只读轨迹。[HTTP 类型](src/types/api.ts) 独立�
 
 ## 会话轨迹
 
-[会话详情](src/components/session-detail/SessionDetail.tsx) 提供活动类型筛选和文本查找。向前查找会逐页读取，遇到匹配页、结束或用户取消时停止。历史版本变化或重复游标会提示刷新。原始协议 JSON 可展开或复制。消息使用安全 Markdown，命令、输出、参数、diff 和未知条目保持纯文本。
+[会话详情](src/components/session-detail/SessionDetail.tsx) 的“全部轮次”下拉框按时间顺序列出已加载的轮次。选择一轮后可以前后切换，也能结合活动类型与文本查找。输入完整轮次 ID 可定位该轮。展开“轮次详情”查看轮次 ID、起止时间、改动文件和协议元数据。
+
+历史尚未读完时，轮次按距最新一轮的位置显示。加载更早的记录后仍按 ID 保留选择，读完后显示从第 1 轮开始的序号。选中单轮时，每次只加载一页更早记录。选择全部轮次后，向前查找会逐页读取，遇到匹配页、结束或用户取消时停止。历史版本变化或重复游标会提示刷新。原始协议 JSON 可展开或复制。消息使用安全 Markdown，命令、输出、参数、diff 和未知条目保持纯文本。
 
 ## 会话树
 
@@ -12,7 +14,7 @@ React + Vite 展示本地只读轨迹。[HTTP 类型](src/types/api.ts) 独立�
 
 ### T3 Code 代码来源
 
-参考 T3 Code `ed917ee4b86d` 的 `packages/client-runtime/src/work-log/threadFeed.ts`、`apps/web/src/components/chat/` 和 `packages/shared/src/turnFoldReplies.ts` 中的活动展示与文本处理。[MIT 许可](public/third-party/t3code-LICENSE.txt) 随静态构建提供。运行时无需访问同级仓库。
+参考 T3 Code `ed917ee4b86d` 的 `packages/client-runtime/src/work-log/threadFeed.ts`、`apps/web/src/components/chat/` 和 `packages/shared/src/turnFoldReplies.ts` 中的活动展示与文本处理。轮次预览参考其中的 `apps/web/src/components/chat/timelineMinimapItems.ts`，以用户消息和助手答复识别轮次。[MIT 许可](public/third-party/t3code-LICENSE.txt) 随静态构建提供。运行时无需访问同级仓库。
 
 ## 测试
 
