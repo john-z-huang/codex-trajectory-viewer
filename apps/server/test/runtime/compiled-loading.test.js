@@ -72,6 +72,14 @@ test("编译后的 Server 无前端源码和生产 TypeScript loader 仍可独�
       path.join(shared, "dist"),
       { recursive: true },
     );
+    const effect = path.join(runtime, "node_modules/effect");
+    await mkdir(effect);
+    for (const entry of ["package.json", "dist"])
+      await cp(
+        new URL("../../node_modules/effect/" + entry, import.meta.url),
+        path.join(effect, entry),
+        { recursive: true },
+      );
     const files = await filesUnder(runtime);
     assert.ok(
       files.includes(
@@ -102,6 +110,7 @@ test("编译后的 Server 无前端源码和生产 TypeScript loader 仍可独�
     );
     assert.deepEqual(await readdir(path.join(runtime, "node_modules")), [
       "@codex-trajectory",
+      "effect",
     ]);
     assert.deepEqual(
       await readdir(path.join(runtime, "node_modules", "@codex-trajectory")),
@@ -116,7 +125,7 @@ test("编译后的 Server 无前端源码和生产 TypeScript loader 仍可独�
       assert.ok(import.meta.resolve("@codex-trajectory/rollout-preview").endsWith("/dist/rollout-preview.js"));
       await assert.rejects(import("react"), { code: "ERR_MODULE_NOT_FOUND" });
       const home = process.env.CODEX_HOME;
-      const server = createAppServer({ home, sqliteHome: home, root: ${JSON.stringify(runtime)} });
+      const server = createAppServer({client:{async request(){return {data:[],nextCursor:null}}}, home, sqliteHome: home, root: ${JSON.stringify(runtime)} });
       try {
         await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
         const response = await fetch("http://127.0.0.1:" + server.address().port + "/api/sessions", {signal: AbortSignal.timeout(3000)});
