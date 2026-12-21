@@ -198,9 +198,15 @@
 .activity-group:not([open]) > summary {
   background: #e7edf7;
 }
-.activity-group > summary strong {
-  color: #284670;
-  font-size: 13px;
+.group-category {
+  max-width: 100%;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: #e1ebfa;
+  color: #31588c;
+  font-size: 12px;
+  font-weight: 550;
+  overflow-wrap: anywhere;
 }
 .activity-group[data-located="true"] > summary {
   background: #e3edff;

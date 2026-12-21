@@ -22,7 +22,7 @@ const phases = new Map([
   ["final_answer", "最终答复"],
 ]);
 
-function standaloneTitle(item: Activity) {
+function standaloneCategory(item: Activity) {
   if (item.type === "userMessage") return "用户输入";
   if (item.type === "agentMessage")
     return phases.get(text(item.phase)) ?? "助手消息";
@@ -33,7 +33,7 @@ interface ItemGroup {
   id: string;
   number: number;
   family: string | undefined;
-  title: string;
+  category: string;
   items: Activity[];
 }
 
@@ -50,7 +50,7 @@ export function groupItems(items: readonly Activity[]) {
         id: item.id,
         number: groups.length + 1,
         family,
-        title: family ?? standaloneTitle(item),
+        category: family ?? standaloneCategory(item),
         items: [item],
       });
     }
@@ -96,7 +96,7 @@ export function visibleGroups(groups: ItemGroup[], turn: HistoryTurn) {
       {
         id: group.id,
         number: group.number,
-        title: group.title,
+        category: group.category,
         total: group.items.length,
         items,
         spanMs: items.length > 1 ? spanMs(turn, items) : null,

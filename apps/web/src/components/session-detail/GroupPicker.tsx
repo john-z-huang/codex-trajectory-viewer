@@ -19,7 +19,7 @@ export function GroupPicker({ groups, onLocate }: Props) {
       </option>
       {groups.map((group) => (
         <option key={group.id} value={group.id}>
-          第 {group.number} 组 · {group.title} · {group.items.length} 项
+          第 {group.number} 组 · {group.category} · {group.items.length} 项
         </option>
       ))}
     </select>

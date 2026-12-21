@@ -43,8 +43,8 @@ test("同轮相邻工作成组，失败保留原位，消息、审查、压缩�
   );
   assert.equal(groups[2].failed, 1);
   assert.equal(groups[3].items[1].agentThreadId, "child");
-  assert.equal(groups[7].title, "futureActivity");
-  assert.equal(groups.at(-1).title, "最终答复");
+  assert.equal(groups[7].category, "futureActivity");
+  assert.equal(groups.at(-1).category, "最终答复");
   assert.deepEqual(groupItems([]), []);
 });
 
@@ -54,7 +54,7 @@ test("协议中的助手消息阶段分别展示，缺失阶段时不推断最�
     item(String(i), "agentMessage", { phase }),
   );
   assert.deepEqual(
-    groupItems(items).map((g) => g.title),
+    groupItems(items).map((g) => g.category),
     ["进度说明", "部分答复", "最终答复", "助手消息"],
   );
 });

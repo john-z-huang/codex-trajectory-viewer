@@ -140,7 +140,7 @@ const onlyTurn=id=>all(panel+'.history-turn').length===1&&inPanel('.history-turn
 const overview=()=>inPanel('.turn-overview');
 // 校验同一轮在两个视图中沿用相同的组号，过滤时不泄露隐藏条目的统计。
 const groups=()=>all(panel+'[data-turn-id=latest] .activity-group');
-const toolGroup=()=>groups().find(g=>g.querySelector('summary').textContent.includes('工具活动'));
+const toolGroup=()=>groups().find(g=>g.querySelector('summary .group-category')?.textContent==='工具活动');
 const checkLocation=async (turnId,groupId,fallback=false)=>{
  const target=await wait(()=>all(panel+'.activity-group[data-located=true]').find(g=>g.dataset.groupId===groupId&&g.closest('.history-turn').dataset.turnId===turnId),'定位活动组 '+turnId+' / '+groupId);
  const heading=target.querySelector('summary');

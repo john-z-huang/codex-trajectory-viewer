@@ -20,13 +20,13 @@ function GroupSummary({
   group: ActivityGroup;
   location?: LocatedGroup;
 }) {
-  const { number, title, items, total, counts, spanMs, failed } = group;
+  const { number, category, items, total, counts, spanMs, failed } = group;
   return (
     <summary>
       <span className="group-number" title={`活动组 ID · ${group.id}`}>
         第 {number} 组
       </span>
-      <strong>{title}</strong>
+      <span className="group-category">{category}</span>
       {total > 1 && (
         <span>
           {items.length === total
