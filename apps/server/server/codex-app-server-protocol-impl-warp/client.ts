@@ -113,7 +113,8 @@ class Connection {
         version: "0.1.0",
         title: null,
       },
-      capabilities: null,
+      // thread/list 的 ancestorThreadId 需要显式启用，查询白名单不变。
+      capabilities: { experimentalApi: true, requestAttestation: false },
     })
       .then((result) => {
         if (typeof result?.userAgent !== "string")

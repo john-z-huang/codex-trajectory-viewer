@@ -99,6 +99,7 @@ test("只读客户端复用连接，拒绝所有非查询，不向服务发送�
       "initialized",
       "thread/list",
       "thread/list",
+      "thread/list",
       "thread/read",
       "thread/turns/list",
       "thread/goal/get",

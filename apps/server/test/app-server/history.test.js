@@ -18,10 +18,17 @@ test("归档、同树线程、完整工具输出和跨页历史", async (t) => {
   assert.equal(list.length, 3);
   assert.equal(list.filter((t) => t.archived).length, 1);
   assert.deepEqual(
-    client.calls.map((c) => c.p.archived),
+    client.calls.filter((c) => !c.p.ancestorThreadId).map((c) => c.p.archived),
     [false, true],
   );
   assert.ok(client.calls[0].p.sourceKinds.includes("subAgent"));
+  assert.deepEqual(
+    client.calls
+      .filter((c) => c.p.ancestorThreadId)
+      .map((c) => c.p.ancestorThreadId)
+      .sort(),
+    ["archive", "parent"],
+  );
   const root = list.find((t) => t.threadId === "parent"),
     child = list.find((t) => t.threadId === "child");
   assert.equal(child.agent.parentThreadId, root.threadId);
@@ -51,7 +58,8 @@ test("归档、同树线程、完整工具输出和跨页历史", async (t) => {
 test("重复游标停止，空页可以有后续，重复线程只列一次", async () => {
   let n = 0;
   const rows = await discoverSessions({
-    async request() {
+    async request(_method, params) {
+      if (params.ancestorThreadId) return { data: [], nextCursor: null };
       return {
         data: ++n === 1 ? [] : [thread()],
         nextCursor: n === 1 ? "more" : null,

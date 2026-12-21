@@ -21,6 +21,8 @@
 | thread/items/list       | 逐轮按升序补齐条目，Effect.forEach 限制每页同时读取两轮，返回顺序固定                                          |
 | thread/goal/get         | 首屏可选查询，失败不影响轨迹                                                                                   |
 
+Codex CLI 0.179.0 的普通活动列表会略过没有预览的子代理。Warp 在握手时声明 `experimentalApi`，对每个根线程使用 `thread/list` 的实验参数 `ancestorThreadId` 分页补查活动后代，仍按返回的直接父线程建立层级。Guardian 和其他缺少父线程的代理只补查 `thread/read` 元数据。两阶段各最多并发 4 个查询。服务不支持关系筛选时只能显示普通列表发现的线程，缺少明确父 ID 的会话不会按标题或工作目录推断归属。
+
 HTTP 仅提供[固定查询路由](server/http/app-handler.ts)。代理归属冲突会保留双方 ID，禁用不确定的关联。分页外层时间独立存放在 itemTimes，原始条目可直接核对。旧历史中官方未返回的临时命令事件不会从磁盘恢复。
 
 ## 测试与参考

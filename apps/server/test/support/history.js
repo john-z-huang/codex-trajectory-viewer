@@ -65,8 +65,27 @@ export function history(
       calls.push({ method, p });
       const target = threads.find((t) => t.id === p.threadId);
       switch (method) {
-        case "thread/list":
-          return page(threads.filter((t) => !!t.archived === p.archived));
+        case "thread/list": {
+          const rows = threads.filter((t) => !!t.archived === p.archived);
+          // 模拟官方列表：无预览的活动线程只随关系查询返回，普通列表不带审查父 ID。
+          if (p.ancestorThreadId)
+            return page(
+              rows.filter(
+                (t) =>
+                  t.source?.subAgent?.thread_spawn?.parent_thread_id ===
+                  p.ancestorThreadId,
+              ),
+            );
+          return page(
+            rows
+              .filter((t) => t.archived || t.preview)
+              .map((t) =>
+                t.source?.subAgent?.other === "guardian"
+                  ? { ...t, parentThreadId: null }
+                  : t,
+              ),
+          );
+        }
         case "thread/read":
           return { thread: target };
         case "thread/goal/get":

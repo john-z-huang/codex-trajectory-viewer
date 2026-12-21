@@ -1,5 +1,7 @@
+import * as Effect from "effect/Effect";
 import type {
   Thread,
+  ThreadListParams,
   ThreadSourceKind,
 } from "@codex-trajectory/codex-app-server-protocol/v2";
 import { withoutSetupBlocks } from "@codex-trajectory/rollout-preview";
@@ -56,7 +58,7 @@ function identity(thread: Thread) {
   const parentThreadId =
     thread.parentThreadId ?? spawn?.parent_thread_id ?? null;
   const agent =
-    !guardian && (parentThreadId || sub)
+    !guardian && (parentThreadId || sub || thread.threadSource === "subagent")
       ? agentIdentity(thread, spawn, parentThreadId)
       : null;
   const kind = sub ? "subAgent" : "custom";
@@ -96,30 +98,112 @@ export function nextPage(next: string | null, visited: Set<string>) {
   visited.add(next);
   return next;
 }
-async function collect(
-  client: Queries,
-  archived: boolean,
-  sessions: Map<string, Summary>,
-) {
+// 0.179.0 的实验筛选字段仅在组合层使用，稳定协议的生成文件保持原样。
+interface ListScope {
+  archived: boolean;
+  ancestorThreadId?: string;
+}
+interface ListedThread {
+  thread: Thread;
+  archived: boolean;
+}
+type Threads = Map<string, ListedThread>;
+
+function unavailable(error: unknown) {
+  // 关系筛选不受支持或单条元数据不可读时保留原记录。连接故障和超时仍需报告。
+  if (error instanceof HistoryError && error.status !== 502) throw error;
+  return null;
+}
+
+function remember(threads: Threads, thread: Thread, scope: ListScope) {
+  if (!thread?.id || typeof thread.id !== "string")
+    throw new HistoryError("线程标识无效。");
+  const existing = threads.get(thread.id);
+  if (!existing) {
+    threads.set(thread.id, { thread, archived: scope.archived });
+  } else if (
+    scope.ancestorThreadId &&
+    thread.parentThreadId &&
+    !existing.thread.parentThreadId
+  ) {
+    // 关系查询可能命中普通列表已有的记录。只补直接父级，祖先不一定是父级。
+    existing.thread = {
+      ...existing.thread,
+      parentThreadId: thread.parentThreadId,
+    };
+  }
+}
+
+async function collect(client: Queries, scope: ListScope, threads: Threads) {
   const seen = new Set<string>();
   let cursor: string | null = null;
   do {
-    const page = await client.request("thread/list", {
+    const params: ThreadListParams & ListScope = {
       cursor,
       limit: 100,
       modelProviders: [],
-      sourceKinds: sources,
-      archived,
+      sourceKinds: scope.ancestorThreadId ? undefined : sources,
+      ...scope,
       sortKey: "updated_at",
       sortDirection: "desc",
-    });
-    for (const t of page.data) {
-      if (!t?.id || typeof t.id !== "string")
-        throw new HistoryError("线程标识无效。");
-      if (!sessions.has(t.id)) sessions.set(t.id, summary(t, archived));
-    }
+    };
+    const request = client.request("thread/list", params);
+    const page = await (scope.ancestorThreadId
+      ? request.catch(unavailable)
+      : request);
+    if (!page) return;
+    for (const thread of page.data) remember(threads, thread, scope);
     cursor = nextPage(page.nextCursor, seen);
   } while (cursor);
+}
+
+async function readParent(client: Queries, entry: ListedThread) {
+  const current = entry.thread;
+  const response = await client
+    .request("thread/read", {
+      threadId: current.id,
+      includeTurns: false,
+    })
+    .catch(unavailable);
+  const thread = response?.thread;
+  if (thread?.id !== current.id) return;
+  entry.thread = {
+    ...current,
+    parentThreadId:
+      thread.parentThreadId ?? classify(thread).spawn?.parent_thread_id ?? null,
+    threadSource: thread.threadSource ?? current.threadSource,
+  };
+}
+
+function queryEach(
+  entries: ListedThread[],
+  query: (entry: ListedThread) => Promise<void>,
+) {
+  return Effect.runPromise(
+    Effect.forEach(
+      entries,
+      (entry) =>
+        Effect.tryPromise({ try: () => query(entry), catch: (error) => error }),
+      { concurrency: 4, discard: true },
+    ),
+  );
+}
+
+async function completeLineage(client: Queries, threads: Threads) {
+  // 普通活动列表会省略空预览线程，归档列表没有此限制。两类根都可能有活动后代。
+  const roots = [...threads.values()].filter(({ thread }) => {
+    const { agent, guardian } = identity(thread);
+    return !agent && !guardian;
+  });
+  await queryEach(roots, ({ thread }) =>
+    collect(client, { archived: false, ancestorThreadId: thread.id }, threads),
+  );
+  // Guardian 不一定在派生关系中。仅在已有来源和关系查询均缺少父 ID 时回读元数据。
+  const missing = [...threads.values()].filter(({ thread }) => {
+    const { agent, guardian, parentThreadId } = identity(thread);
+    return !parentThreadId && (guardian || agent !== null);
+  });
+  await queryEach(missing, (entry) => readParent(client, entry));
 }
 
 export async function discoverSessions(
@@ -137,14 +221,17 @@ export async function discoverSessions(
       await owned.close();
     }
   }
-  const sessions = new Map<string, Summary>();
-  await collect(source, false, sessions);
-  await collect(source, true, sessions);
-  return [...sessions.values()].sort(
-    (a, b) =>
-      b.updatedAt.localeCompare(a.updatedAt) ||
-      a.threadId.localeCompare(b.threadId),
-  );
+  const threads: Threads = new Map();
+  await collect(source, { archived: false }, threads);
+  await collect(source, { archived: true }, threads);
+  await completeLineage(source, threads);
+  return [...threads.values()]
+    .map(({ thread, archived }) => summary(thread, archived))
+    .sort(
+      (a, b) =>
+        b.updatedAt.localeCompare(a.updatedAt) ||
+        a.threadId.localeCompare(b.threadId),
+    );
 }
 
 function profile(thread: Thread, spawn: ReturnType<typeof classify>["spawn"]) {
