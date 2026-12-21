@@ -12,18 +12,22 @@
 
 [组合层](server/codex-app-server-protocol-impl-warp/index.ts) 实现查看器语义。[客户端](server/codex-app-server-protocol-impl-warp/client.ts) 在首次请求时启动专属 stdio 子进程，一次握手后复用，拒绝审批和工具请求。断开后拒绝未完成请求，下一次读取建立新连接。退出时先关闭标准输入，必要时终止自己创建的子进程。查询超时默认 30 秒。
 
-| 方法                    | 使用范围                                                                                                       |
-| ----------------------- | -------------------------------------------------------------------------------------------------------------- |
-| initialize、initialized | 初始化连接                                                                                                     |
-| thread/list             | [会话发现](server/codex-app-server-protocol-impl-warp/discovery.ts) 分别翻页读取活动和归档线程，按线程 ID 去重 |
-| thread/read             | 只取元数据，includeTurns 为 false                                                                              |
-| thread/turns/list       | legacy 请求 full，paginated 请求 notLoaded                                                                     |
-| thread/items/list       | 逐轮按升序补齐条目，Effect.forEach 限制每页同时读取两轮，返回顺序固定                                          |
-| thread/goal/get         | 首屏可选查询，失败不影响轨迹                                                                                   |
+| 方法                    | 使用范围                                                                                                                |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| initialize、initialized | 初始化连接                                                                                                              |
+| thread/list             | [会话发现](server/codex-app-server-protocol-impl-warp/discovery.ts) 按完整 cwd 限定活动、归档和后代查询，按线程 ID 去重 |
+| thread/read             | 只取元数据，includeTurns 为 false                                                                                       |
+| thread/turns/list       | legacy 请求 full，paginated 请求 notLoaded                                                                              |
+| thread/items/list       | 逐轮按升序补齐条目，Effect.forEach 限制每页同时读取两轮，返回顺序固定                                                   |
+| thread/goal/get         | 首屏可选查询，失败不影响轨迹                                                                                            |
 
 Codex CLI 0.179.0 的普通活动列表会略过没有预览的子代理。Warp 在握手时声明 `experimentalApi`，对每个根线程使用 `thread/list` 的实验参数 `ancestorThreadId` 分页补查活动后代，仍按返回的直接父线程建立层级。Guardian 和其他缺少父线程的代理只补查 `thread/read` 元数据。两阶段各最多并发 4 个查询。服务不支持关系筛选时只能显示普通列表发现的线程，缺少明确父 ID 的会话不会按标题或工作目录推断归属。
 
-HTTP 仅提供[固定查询路由](server/http/app-handler.ts)。代理归属冲突会保留双方 ID，禁用不确定的关联。分页外层时间独立存放在 itemTimes，原始条目可直接核对。旧历史中官方未返回的临时命令事件不会从磁盘恢复。
+HTTP 使用[固定路由](server/http/app-handler.ts)。唯一允许写入的是[查看器自己的置顶配置](server/pinned-projects.ts)。浏览器不能指定配置文件位置。配置缺失时创建空列表，读取失败时报告错误，空列表不触发历史查询。测试通过 `configDir` 指定隔离目录。
+
+置顶和完整路径查询都在 `thread/list` 的每一页传入 `cwd`，包含归档和关系补查。普通关键词搜索只在用户输入后执行。协议的 `searchTerm` 只匹配标题，因此服务端用 `useStateDbOnly` 逐页匹配索引中的路径、标题和预览等信息，只为命中的未置顶目录查询关系。清空搜索不撤销已发现的详情 ID。
+
+代理归属冲突会保留双方 ID，禁用不确定的关联。分页外层时间独立存放在 itemTimes，原始条目可直接核对。旧历史中官方未返回的临时命令事件不会从磁盘恢复。
 
 ## 测试与参考
 
