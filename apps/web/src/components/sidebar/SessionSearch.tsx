@@ -9,6 +9,7 @@ import { useSidebarWindow } from "./useSidebarWindow.ts";
 import { useSidebarNavigation } from "./useSidebarNavigation.ts";
 import type { useProjectSearch } from "../../hooks/useProjectSearch.ts";
 import { PinnedProjectsDialog } from "./PinnedProjectsDialog.tsx";
+import { ProjectPicker } from "./ProjectPicker.tsx";
 import { projectName } from "../../lib/projects.ts";
 
 export interface SessionSearchProps {
@@ -23,6 +24,7 @@ export interface SessionSearchProps {
 }
 
 interface SearchHeaderProps {
+  projectSearch?: SessionSearchProps["projectSearch"];
   search: string;
   loading: boolean;
   onSearch(value: string): void;
@@ -30,11 +32,15 @@ interface SearchHeaderProps {
 }
 
 function SearchHeader({
+  projectSearch,
   search,
   loading,
   onSearch,
   onRefresh,
 }: SearchHeaderProps) {
+  const placeholder = projectSearch?.selected
+    ? "筛选项目内的会话或 ID"
+    : "搜索项目或会话";
   return (
     <>
       <div className="side-heading">
@@ -49,13 +55,14 @@ function SearchHeader({
           ↻
         </button>
       </div>
+      {projectSearch && <ProjectPicker state={projectSearch} />}
       <label className="search-box">
         <span>⌕</span>
         <input
-          aria-label="搜索项目或会话"
+          aria-label={placeholder}
           value={search}
           onChange={(event) => onSearch(event.target.value)}
-          placeholder="搜索项目或会话"
+          placeholder={placeholder}
         />
       </label>
     </>
@@ -75,6 +82,7 @@ function projectGroups(sessions: readonly SessionListItem[], paths?: string[]) {
         latest: 0,
         sessions: [],
         roots: [],
+        rootSessionCount: 0,
       },
   );
   return [...ordered, ...groups.filter((group) => !group.cwd)];
@@ -87,6 +95,8 @@ interface ListProps extends Pick<
   search: string;
   label: string;
   empty?: string;
+  showThreadId?: boolean;
+  showTotalCount?: boolean;
 }
 
 function ProjectList(props: ListProps) {
@@ -115,6 +125,8 @@ function ProjectList(props: ListProps) {
   return (
     <SessionSearchList
       label={props.label}
+      showThreadId={props.showThreadId}
+      showTotalCount={props.showTotalCount}
       empty={props.empty}
       collapsed={collapsed}
       onToggleProject={(key) => setCollapsed((current) => toggle(current, key))}
@@ -150,12 +162,38 @@ function SearchResults({
         <span>未置顶</span>
       </div>
       <ProjectList
+        showTotalCount
         search={search}
         sessions={rows}
         activeSessionId={activeSessionId}
         onOpenSession={onOpenSession}
         empty={pending ? "正在搜索…" : error || "没有其他匹配的项目或会话"}
         label="临时搜索结果"
+      />
+    </>
+  );
+}
+
+function SelectedProject(props: SessionSearchProps) {
+  const { projectSearch } = props;
+  if (!projectSearch?.selected) return null;
+  return (
+    <>
+      <div className="project-section-heading">
+        <strong>项目会话</strong>
+        <button type="button" onClick={() => projectSearch.selectProject()}>
+          返回置顶
+        </button>
+      </div>
+      <ProjectList
+        key={projectSearch.selected.id}
+        showThreadId
+        label="项目会话列表"
+        search={projectSearch.search}
+        sessions={projectSearch.rows}
+        onOpenSession={props.onOpenSession}
+        activeSessionId={props.activeSessionId}
+        empty={projectSearch.pending ? "正在读取会话…" : projectSearch.error}
       />
     </>
   );
@@ -206,12 +244,17 @@ export function SessionSearch(props: SessionSearchProps) {
   return (
     <>
       <SearchHeader
+        projectSearch={props.projectSearch}
         search={search}
         loading={props.loading}
         onSearch={setSearch}
         onRefresh={props.onRefresh}
       />
-      <ProjectSections {...props} search={search} />
+      {props.projectSearch?.selected ? (
+        <SelectedProject {...props} />
+      ) : (
+        <ProjectSections {...props} search={search} />
+      )}
     </>
   );
 }

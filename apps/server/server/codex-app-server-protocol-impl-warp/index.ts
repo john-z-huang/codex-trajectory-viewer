@@ -13,16 +13,39 @@ import {
   type DiscoveryOptions,
 } from "./discovery.js";
 import { projectKey } from "./project-scope.js";
+import { groupProjects } from "./projects.js";
 import { relatedSessions } from "./related-sessions.js";
 
 export { discoverSessions };
 export { CodexClient, HistoryError, type Queries } from "./client.js";
 export class CodexAppServerProtocolImplWarp {
   private index = new Map<string, Summary>();
+  private catalog = groupProjects([]);
   constructor(private client: Queries) {}
+  async projects(signal: AbortSignal) {
+    const rows = await discoverSessions(this.client, {
+      signal,
+      useStateDbOnly: true,
+    });
+    signal.throwIfAborted();
+    // 只在完整读取后替换目录，选择项目沿用同一批摘要，不重复发现。
+    this.catalog = groupProjects(rows);
+    return [...this.catalog.values()].map(({ sessions, ...project }) => ({
+      ...project,
+      sessionCount: sessions.length,
+    }));
+  }
+  projectSessions(id: string) {
+    const project = this.catalog.get(id);
+    if (!project) throw new HistoryError("项目不存在，请刷新项目列表。", 404);
+    return this.register(project.sessions);
+  }
   async list(options: DiscoveryOptions = {}) {
     const rows = await discoverSessions(this.client, options);
     options.signal?.throwIfAborted();
+    return this.register(rows);
+  }
+  private register(rows: Summary[]) {
     // 其他搜索结果中的已打开标签仍需按原 ID 读取详情。
     for (const row of rows) this.index.set(row.id, row);
     return rows;

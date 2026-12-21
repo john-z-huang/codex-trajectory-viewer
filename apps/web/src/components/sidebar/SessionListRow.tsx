@@ -11,6 +11,7 @@ import type { AggregateRow, SessionRow } from "../../lib/session-groups.ts";
 
 interface SessionListRowProps {
   row: SessionRow | AggregateRow;
+  showThreadId?: boolean;
   index: number;
   size: number;
   activeSessionId?: string;
@@ -37,6 +38,7 @@ export function SessionListRow(props: SessionListRowProps) {
       ) : (
         <SessionRecordButton
           row={row}
+          showThreadId={props.showThreadId}
           index={index}
           activeSessionId={props.activeSessionId}
           onOpenSession={props.onOpenSession}
@@ -87,6 +89,7 @@ function SessionGroupToggle({ row, index, onToggle }: SessionGroupToggleProps) {
 
 interface SessionRecordButtonProps {
   row: SessionRow;
+  showThreadId?: boolean;
   index: number;
   activeSessionId?: string;
   onOpenSession(id: string): void;
@@ -112,12 +115,17 @@ function openSessionLabel(session: SessionListItem): string {
 
 function SessionRecordButton({
   row,
+  showThreadId,
   index,
   activeSessionId,
   onOpenSession,
 }: SessionRecordButtonProps) {
   const { session } = row;
   const active = activeSessionId === session.id;
+  const threadId = showThreadId
+    ? (session.threadId ?? session.sessionId)
+    : undefined;
+  const label = openSessionLabel(session);
   return (
     <button
       data-sidebar-key={row.key}
@@ -125,7 +133,8 @@ function SessionRecordButton({
       className={`session-item ${active ? "active" : ""}`}
       onClick={() => onOpenSession(session.id)}
       aria-current={active ? "page" : undefined}
-      aria-label={openSessionLabel(session)}
+      aria-label={threadId ? `${label}，${threadId}` : label}
+      title={showThreadId ? session.title : undefined}
     >
       <span
         className={`session-icon ${session.archived ? "archived" : ""}`}
@@ -135,7 +144,11 @@ function SessionRecordButton({
       >
         {session.archived ? "◷" : "◉"}
       </span>
-      <SessionCopy session={session} warning={row.node.warning} />
+      <SessionCopy
+        session={session}
+        warning={row.node.warning}
+        threadId={threadId}
+      />
     </button>
   );
 }
@@ -143,13 +156,20 @@ function SessionRecordButton({
 function SessionCopy({
   session,
   warning,
+  threadId,
 }: {
   session: SessionListItem;
   warning?: string;
+  threadId?: string;
 }) {
   return (
     <span className="session-copy">
       <strong>{sessionDisplayTitle(session)}</strong>
+      {threadId && (
+        <small className="project-session-id" title={threadId}>
+          {threadId}
+        </small>
+      )}
       {(session.agent || session.guardian) && (
         <span
           className={`session-agent-badge ${session.agent?.conflict ? "conflict" : ""}`}

@@ -75,6 +75,12 @@ export function summary(thread: Thread, archived: boolean | null) {
   };
 }
 export type Summary = ReturnType<typeof summary>;
+export function isRootSession({
+  agent,
+  guardian,
+}: Pick<Summary, "agent" | "guardian">) {
+  return !agent && !guardian;
+}
 export function nextPage(next: string | null, visited: Set<string>) {
   if (next == null) return null;
   if (typeof next !== "string" || !next || visited.has(next))
@@ -92,6 +98,7 @@ interface ListScope {
 export interface DiscoveryOptions {
   cwd?: string[];
   signal?: AbortSignal;
+  useStateDbOnly?: boolean;
 }
 interface ListedThread {
   thread: Thread;
@@ -133,7 +140,6 @@ async function walk(
     const params: ThreadListParams & ListScope = {
       cursor,
       limit: 100,
-      useStateDbOnly: scope.cwd ? true : undefined,
       modelProviders: [],
       sourceKinds: scope.ancestorThreadId ? undefined : sources,
       ...scope,
@@ -216,10 +222,9 @@ async function completeLineage(
   options: DiscoveryOptions,
 ) {
   // 普通活动列表会省略空预览线程，归档列表没有此限制。两类根都可能有活动后代。
-  const roots = [...threads.values()].filter(({ thread }) => {
-    const { agent, guardian } = identity(thread);
-    return !agent && !guardian;
-  });
+  const roots = [...threads.values()].filter(({ thread }) =>
+    isRootSession(identity(thread)),
+  );
   await queryEach(roots, async ({ thread }) => {
     // cwd 只限定根项目，子代理可在独立工作目录中运行。
     const scope = {
@@ -264,7 +269,11 @@ export async function discoverSessions(
   }
   const threads: Threads = new Map();
   for (const archived of [false, true]) {
-    const scope = { archived, cwd: options.cwd };
+    const scope = {
+      archived,
+      cwd: options.cwd,
+      useStateDbOnly: options.cwd ? true : options.useStateDbOnly,
+    };
     await walk(source, { scope, signal: options.signal }, (thread) =>
       remember(threads, thread, scope),
     );
