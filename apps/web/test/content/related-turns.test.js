@@ -27,8 +27,7 @@ test("子代理按根轮次关联，消息、客户端 ID、时间和列表顺�
   ];
   const summaries = turnSummaries(
     turns.map((turn) => ({ items: [], ...turn })),
-    false,
-    destination.rootTurnId,
+    destination,
   );
   assert.deepEqual(
     summaries.map((s) => [s.turn.id, s.number]),

@@ -133,7 +133,7 @@ const checkGroups=(selector,filtered)=>{
 if(views().map(node=>node.textContent).join('/')!=='会话轨迹/会话树'||views()[0].ariaSelected!=='true')throw Error('视图异常');
 if(all(panel+'.history-tools select').length!==2||!overview().textContent.includes('5 个活动组'))throw Error('活动组总数或筛选控件异常');
 checkGroups('.history-card',false);
-if(!turns().options[1].textContent.includes('最新一轮')||!turns().options[1].textContent.includes('合成问题')||overview().textContent.includes('**合成问题**'))throw Error('轮次预览异常');
+if(!turns().options[1].textContent.startsWith('第 1 轮 · 合成问题')||overview().querySelector('h2').textContent!=='第 1 轮'||overview().textContent.includes('**合成问题**'))throw Error('首屏轮次正向编号或预览异常');
 inPanel('.history-card footer button').click();
 await wait(()=>inPanel('.history-card footer button[aria-expanded=true]')&&has('"userMessage"'),'协议 JSON');
 const search=inPanel('input[type=search]');
@@ -144,7 +144,7 @@ inPanel('.history-page button').click();
 await wait(()=>inPanel('.history-card')?.textContent.includes('较早的历史'),'向前搜索');
 change('');
 await wait(()=>inPanel('[data-kind=commandExecution]'),'清空筛选');
-if(turns().options.length!==3||!turns().options[1].textContent.includes('较早的历史'))throw Error('翻页后轮次列表异常');
+if(turns().options.length!==3||!turns().options[1].textContent.startsWith('第 1 轮 · 较早的历史')||!turns().options[2].textContent.startsWith('第 2 轮 · 合成问题'))throw Error('翻页后轮次正向编号异常');
 pick(turns(),'earlier');
 await wait(()=>onlyTurn('earlier')&&overview().textContent.includes('第 1 轮'),'选择较早轮次');
 inPanel('[aria-label="下一轮"]').click();
@@ -201,6 +201,7 @@ const linkFrom=async id=>{
 await linkFrom('earlier');
 const visibleTurns=()=>all(panel+'.history-turn').map(row=>row.dataset.turnId).join(',');
 if(visibleTurns()!=='child-a,child-b'||turns().options.length!==3||!has('匹配 2 轮')||kind().value||inPanel('input[type=search]').value)throw Error('多轮匹配或原有筛选重置异常');
+if(!turns().options[1].textContent.startsWith('第 1 轮 · ')||!turns().options[2].textContent.startsWith('第 3 轮 · '))throw Error('关联筛选改变了子会话轮次原序号');
 views()[0].click();
 await wait(()=>inPanel('.history-card')&&visibleTurns()==='child-a,child-b','两视图统一关联范围');
 pick(turns(),'child-a');

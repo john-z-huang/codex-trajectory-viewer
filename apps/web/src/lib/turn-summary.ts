@@ -1,5 +1,6 @@
 import { withoutSetupBlocks } from "@codex-trajectory/rollout-preview/source";
 import type { Activity, HistoryTurn } from "../types/api.ts";
+import type { RelatedTurnDestination } from "../types/session.ts";
 import { activityCounts, groupItems } from "./activity-groups.ts";
 import { label, text } from "./history.ts";
 import { property } from "./json-fields.ts";
@@ -83,23 +84,18 @@ function fallback(turn: HistoryTurn) {
   return excerpt([label(first), description].filter(Boolean).join(" · "), 120);
 }
 
-function position(index: number, length: number, hasEarlier: boolean) {
-  if (!hasEarlier) return `第 ${index + 1} 轮`;
-  return index === length - 1 ? "最新一轮" : `倒数第 ${length - index} 轮`;
-}
-
 // 序号只用于展示。翻页会前插记录，筛选和跨视图定位始终使用协议 ID。
 export function turnSummaries(
   turns: HistoryTurn[],
-  hasEarlier: boolean,
-  linkedRootId?: string,
+  linkedTurn?: RelatedTurnDestination,
 ) {
   return turns.flatMap((turn, index) => {
     // 沿用子会话原序号，只为匹配轮次计算活动组和摘要。
-    if (linkedRootId && rootTurnId(turn) !== linkedRootId) return [];
+    if (linkedTurn?.rootTurnId && rootTurnId(turn) !== linkedTurn.rootTurnId)
+      return [];
     const { prompt, reply, final } = messages(turn.items);
     const title = prompt || reply || fallback(turn);
-    const number = position(index, turns.length, hasEarlier);
+    const number = `第 ${index + 1} 轮`;
     const status = statuses.get(turn.status) ?? (turn.status || "状态未知");
     return {
       turn,

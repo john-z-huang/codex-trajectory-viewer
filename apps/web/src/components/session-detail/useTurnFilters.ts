@@ -15,10 +15,10 @@ export interface TurnFilterProps {
 }
 
 function useTurnScope({ detail, linkedTurn }: TurnFilterProps) {
-  const { turns, nextCursor } = detail;
+  const { turns } = detail;
   const choices = useMemo(
-    () => turnSummaries(turns, !!nextCursor, linkedTurn?.rootTurnId),
-    [turns, nextCursor, linkedTurn?.rootTurnId],
+    () => turnSummaries(turns, linkedTurn),
+    [turns, linkedTurn],
   );
   const summaries = useMemo(
     () => new Map(choices.map((s) => [s.turn.id, s])),

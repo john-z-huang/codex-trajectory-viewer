@@ -70,16 +70,13 @@ test("筛选不跨消息合并工具，组号和整组数量保留，统计仅�
       item("e", "commandExecution"),
     ],
   };
-  const [summary, next] = turnSummaries(
-    [
-      turn,
-      {
-        id: "two",
-        items: [item("c", "commandExecution")],
-      },
-    ],
-    true,
-  );
+  const [summary, next] = turnSummaries([
+    turn,
+    {
+      id: "two",
+      items: [item("c", "commandExecution")],
+    },
+  ]);
   const [matching] = filtered([turn], "", "commandExecution");
   const groups = visibleGroups(summary.groups, matching);
   assert.deepEqual(ids(groups), [["c"], ["e"]]);

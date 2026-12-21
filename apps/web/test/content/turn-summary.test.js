@@ -27,15 +27,15 @@ test("预览只取本轮用户正文和助手答复，去掉环境说明并保�
     ]),
     turn("two", [assistant("旧版回复"), assistant("最后一条")]),
   ];
-  const [first, second] = turnSummaries(rows, true);
-  assert.equal(first.number, "倒数第 2 轮");
+  const [first, second] = turnSummaries(rows);
+  assert.equal(first.number, "第 1 轮");
   assert.equal(first.prompt, "[图片] 分析 这段内容 [音频]");
   assert.equal(first.reply, "已完成");
   assert.equal(first.final, true);
-  assert.equal(second.number, "最新一轮");
+  assert.equal(second.number, "第 2 轮");
   assert.equal(second.final, false);
   assert.equal(second.title, "最后一条");
-  assert.equal(turnSummaries(rows, false)[1].number, "第 2 轮");
+  assert.match(second.option, /^第 2 轮 · 最后一条/);
 });
 
 test("整轮构成不随搜索裁剪，改动文件按成功记录去重，保留未知活动", () => {
@@ -51,7 +51,7 @@ test("整轮构成不随搜索裁剪，改动文件按成功记录去重，保�
     },
     { type: "futureActivity" },
   ]);
-  const [summary] = turnSummaries([row], false);
+  const [summary] = turnSummaries([row]);
   assert.deepEqual(summary.paths, ["a.ts", "b.ts"]);
   assert.equal(summary.counts.get("文件改动"), 3);
   assert.equal(summary.counts.get("futureActivity"), 1);
@@ -69,7 +69,7 @@ test("空轮次和错误仍可按 ID 精确找到，短关键词不会误匹配�
   };
   const empty = { ...turn("empty", []), status: "interrupted" };
   const rows = [failed, empty, turn("last-id", [assistant("回答")])];
-  const summaries = turnSummaries(rows, false);
+  const summaries = turnSummaries(rows);
   assert.match(summaries[0].option, /合成错误.*失败/);
   assert.match(summaries[1].option, /未记录活动.*已中断/);
   assert.deepEqual(filtered(rows, "FAILED-ID", ""), [failed]);

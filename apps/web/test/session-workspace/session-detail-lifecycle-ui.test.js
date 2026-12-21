@@ -119,6 +119,54 @@ async function setup() {
   };
 }
 
+test("前插更早的轮次后正向序号更新，下拉框和详情仍选中原轮次", async (t) => {
+  const ui = await setup();
+  t.after(ui.cleanup);
+  const { SessionPanel } = await ui.vite.ssrLoadModule(
+    "/src/components/workspace/SessionPanel.tsx",
+  );
+  const latest = syntheticWindow("当前回答");
+  const earlier = syntheticWindow("较早回答");
+  earlier.turns[0].id = "older";
+  earlier.nextCursor = null;
+  globalThis.fetch = async (url) => ({
+    ok: true,
+    json: async () => (String(url).includes("cursor=") ? earlier : latest),
+  });
+  await act(async () =>
+    ui.root.render(
+      React.createElement(SessionPanel, {
+        active: true,
+        sessionId: "synthetic-session",
+        refreshVersion: 0,
+        onOpenSession() {},
+      }),
+    ),
+  );
+  const picker = ui.container.querySelector('[aria-label="会话轮次"]');
+  assert.match(picker.options[1].textContent, /^第 1 轮 · 当前回答/);
+  await act(async () => {
+    picker.value = "turn";
+    const { Event } = picker.ownerDocument.defaultView;
+    picker.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await act(async () =>
+    ui.container.querySelector(".history-page-actions button").click(),
+  );
+  assert.equal(picker.value, "turn");
+  assert.match(picker.options[1].textContent, /^第 1 轮 · 较早回答/);
+  assert.match(picker.options[2].textContent, /^第 2 轮 · 当前回答/);
+  assert.equal(ui.container.querySelectorAll(".history-turn").length, 1);
+  assert.equal(
+    ui.container.querySelector(".history-turn").dataset.turnId,
+    "turn",
+  );
+  assert.equal(
+    ui.container.querySelector(".turn-overview h2").textContent,
+    "第 2 轮",
+  );
+});
+
 test("关联轮次可以取消和继续，晚到的旧页不会污染新筛选，清除后刷新仍显示全部", async (t) => {
   const ui = await setup();
   t.after(ui.cleanup);
