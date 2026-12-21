@@ -84,24 +84,32 @@ export function createRequestHandler({
   };
 }
 
+function searchQuery(url: URL) {
+  const query = url.searchParams.get("q")?.trim();
+  if (!query || url.searchParams.size !== 1 || query.includes("\0"))
+    throw new HistoryError("无效的项目或会话搜索", 400);
+  return query;
+}
+
 async function route(
   { api, pins }: { api: CodexAppServerProtocolImplWarp; pins: PinnedProjects },
   url: URL,
   signal: AbortSignal,
 ) {
-  const match = /^\/api\/sessions\/([\w-]+)$/.exec(url.pathname);
-
-  if (url.pathname === "/api/pinned-projects" && !url.search)
-    return pins.read();
+  if (!url.search) {
+    if (url.pathname === "/api/projects") return api.projects(signal);
+    const project = /^\/api\/projects\/([\w-]+)\/sessions$/.exec(url.pathname);
+    if (project) return api.projectSessions(project[1]);
+    if (url.pathname === "/api/pinned-projects") return pins.read();
+  }
   if (url.pathname === "/api/sessions") {
     const { pinnedProjects } = await pins.read();
     if (!url.search) return api.list({ cwd: pinnedProjects, signal });
-    const query = url.searchParams.get("q")?.trim();
-    if (!query || url.searchParams.size !== 1 || query.includes("\0"))
-      throw new HistoryError("无效的项目或会话搜索", 400);
-    return api.search(query, pinnedProjects, signal);
-  } else if (match) return api.detail(match[1], url, signal);
-  else throw new HistoryError("未知的历史查询", 404);
+    return api.search(searchQuery(url), pinnedProjects, signal);
+  }
+  const match = /^\/api\/sessions\/([\w-]+)$/.exec(url.pathname);
+  if (match) return api.detail(match[1], url, signal);
+  throw new HistoryError("未知的历史查询", 404);
 }
 
 function prepareResponse(response: ServerResponse) {

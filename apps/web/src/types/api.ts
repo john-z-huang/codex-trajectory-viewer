@@ -4,6 +4,14 @@ import type {
   SessionIdentity,
 } from "./session.ts";
 
+export interface ProjectDto {
+  id: string;
+  name: string;
+  cwd: string;
+  sessionCount: number;
+  rootSessionCount: number;
+}
+
 /** Public JSON fields, independent of the server's discovery/filesystem model. */
 export interface AgentMetadataDto extends AgentIdentity {
   nickname: string | null;
@@ -14,6 +22,7 @@ export interface SessionSummaryDto extends SessionIdentity {
   id: string;
   sessionId: string;
   threadId?: string;
+  treeId?: string;
   archived: boolean | null;
   preview: string;
   cwd: string;

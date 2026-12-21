@@ -4,7 +4,14 @@ import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import { createInterface } from "node:readline";
-import { mkdtemp, writeFile, mkdir, rm, access } from "node:fs/promises";
+import {
+  mkdtemp,
+  readFile,
+  writeFile,
+  mkdir,
+  rm,
+  access,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -98,10 +105,8 @@ async function fixture(home) {
       completed_at: 1767312001,
     }),
   ];
-  await writeFile(
-    join(dir, `rollout-2026-01-02T00-00-00-${threadId}.jsonl`),
-    lines.join("\n") + "\n",
-  );
+  const files = [join(dir, `rollout-2026-01-02T00-00-00-${threadId}.jsonl`)];
+  await writeFile(files[0], lines.join("\n") + "\n");
   // 子代理没有用户消息，普通列表不会返回它。Guardian 则需单独查询父线程。
   const worktree = join(home, "worktree");
   await mkdir(worktree);
@@ -140,11 +145,11 @@ async function fixture(home) {
       parent_thread_id: threadId,
       thread_source: id === guardianId ? "guardian_review" : "subagent",
     });
-    await writeFile(
-      join(dir, `rollout-2026-01-02T00-00-00-${id}.jsonl`),
-      metadata + "\n",
-    );
+    const file = join(dir, `rollout-2026-01-02T00-00-00-${id}.jsonl`);
+    await writeFile(file, metadata + "\n");
+    files.push(file);
   }
+  return files;
 }
 test(
   "官方服务只读取合成历史，不启动智能体",
@@ -162,7 +167,9 @@ test(
       mock.close();
       await rm(home, { recursive: true, force: true });
     });
-    await fixture(home);
+    const files = await fixture(home);
+    const sources = () => Promise.all(files.map((file) => readFile(file)));
+    const original = await sources();
     const base = "http://127.0.0.1:" + mock.address().port;
     await writeFile(
       join(home, "config.toml"),
@@ -285,6 +292,19 @@ test(
     await once(app, "listening");
     try {
       const api = "http://127.0.0.1:" + app.address().port + "/api/sessions";
+      const directory = new URL("/api/projects", api);
+      const projects = await (await fetch(directory)).json();
+      assert.equal(projects.length, 1);
+      assert.equal(projects[0].sessionCount, 4);
+      assert.equal(projects[0].rootSessionCount, 1);
+      const projectUrl = directory.href + "/" + projects[0].id + "/sessions";
+      const rows = await (await fetch(projectUrl)).json();
+      assert.deepEqual(
+        rows.map((row) => row.threadId).sort(),
+        [threadId, workerId, guardianId, worktreeWorkerId].sort(),
+      );
+      assert.ok(rows.every((row) => row.projectCwd === projects[0].cwd));
+      assert.ok(rows.every((row) => row.title && row.id));
       const list = await (await fetch(api)).json();
       const byId = new Map(list.map((s) => [s.threadId, s]));
       assert.deepEqual(
@@ -321,6 +341,7 @@ test(
       await new Promise((resolve) => app.close(resolve));
     }
     assert.ok(!requests.some((url) => /responses|completions/.test(url)));
+    assert.deepEqual(await sources(), original);
     await assert.rejects(access(join(home, "executed")), { code: "ENOENT" });
   },
 );

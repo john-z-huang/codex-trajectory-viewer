@@ -36,20 +36,26 @@ export async function verifyWireContracts({
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   try {
-    const base = "http://127.0.0.1:" + server.address().port + "/api/sessions";
+    const base = "http://127.0.0.1:" + server.address().port + "/api";
     async function read(suffix) {
       const res = await fetch(base + suffix);
       assert.equal(res.status, 200);
       return res.json();
     }
-    const sessions = await read("");
-    const pages = await Promise.all(sessions.map((row) => read("/" + row.id)));
+    const projects = await read("/projects");
+    const projectRows = await read("/projects/" + projects[0].id + "/sessions");
+    assert.equal(projects[0].sessionCount, projectRows.length);
+    assert.equal(projects[0].rootSessionCount, 2);
+    const sessions = await read("/sessions");
+    const pages = await Promise.all(
+      sessions.map((row) => read("/sessions/" + row.id)),
+    );
     const [agent] = pages.find(
       (page) => page.thread.id === parent.id,
     ).relatedSessions;
     assert.equal(agent.threadId, "child");
     assert.equal(agent.archived, null);
-    pages.push(await read("/" + agent.id));
+    pages.push(await read("/sessions/" + agent.id));
     assert.deepEqual(
       new Set(pages.map((p) => p.thread.historyMode)),
       new Set(["paginated", "legacy"]),
@@ -59,7 +65,15 @@ export async function verifyWireContracts({
     await writeFile(
       file,
       [
-        "import type {SessionSummaryDto,HistoryPage} from " + types + ";",
+        "import type {ProjectDto,SessionSummaryDto,HistoryPage} from " +
+          types +
+          ";",
+        "const projects=" +
+          JSON.stringify(projects) +
+          "; const catalog:ProjectDto[]=projects;",
+        "const projectList=" +
+          JSON.stringify(projectRows) +
+          "; const projectRows:SessionSummaryDto[]=projectList;",
         "const list=" +
           JSON.stringify(sessions) +
           "; const rows:SessionSummaryDto[]=list;",
