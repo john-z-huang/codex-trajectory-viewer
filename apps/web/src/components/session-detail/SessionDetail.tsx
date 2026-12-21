@@ -1,10 +1,12 @@
 import { useId, useState, useRef, useMemo } from "react";
 import { SessionHeader, Relations } from "./SessionHeader.tsx";
 import { SessionTree } from "../session-tree/index.ts";
+import { ActivityGroups } from "../ActivityGroups.tsx";
 import { ActivityCard } from "./ActivityCard.tsx";
 import { TurnOverview } from "./TurnOverview.tsx";
 import { TurnPicker } from "./TurnPicker.tsx";
 import { turnSummaries } from "../../lib/turn-summary.ts";
+import { visibleGroups } from "../../lib/activity-groups.ts";
 import { filtered, label, pretty, withTimes } from "../../lib/history.ts";
 import type {
   HistoryPage,
@@ -87,8 +89,11 @@ function useView(props: Props) {
       const target = Array.from(
         root.current?.querySelectorAll<HTMLElement>("[data-key]") ?? [],
       ).find((e) => e.dataset.key === key);
-      const section = target?.closest("details");
-      if (section) section.open = true;
+      let section = target?.closest("details");
+      while (section) {
+        section.open = true;
+        section = section.parentElement?.closest("details");
+      }
       target?.focus({ preventScroll: true });
       target?.scrollIntoView({ block: "center" });
     });
@@ -222,6 +227,10 @@ function TurnSection({ view, props, turn }: ViewProps & { turn: HistoryTurn }) {
     onOpenSession,
   } = props;
   const summary = view.summaries.get(turn.id)!;
+  const groups = useMemo(
+    () => visibleGroups(summary.groups, turn),
+    [summary.groups, turn],
+  );
   const anchor = (item: Activity) => JSON.stringify([turn.id, item.id]);
   return (
     <section className="history-turn" data-turn-id={turn.id}>
@@ -232,6 +241,7 @@ function TurnSection({ view, props, turn }: ViewProps & { turn: HistoryTurn }) {
           <summary>活动树 · {turn.items.length} 项活动</summary>
           <SessionTree
             turn={turn}
+            groups={groups}
             sessions={sessions}
             threadId={thread.id}
             open={onOpenSession}
@@ -239,20 +249,22 @@ function TurnSection({ view, props, turn }: ViewProps & { turn: HistoryTurn }) {
           />
         </details>
       ) : (
-        turn.items.map((i) => (
-          <div
-            key={i.id}
-            tabIndex={-1}
-            data-key={anchor(i)}
-            data-selected={selected === anchor(i)}
-          >
-            <ActivityCard
-              timed={withTimes(turn, i)}
-              item={i}
-              jump={() => jump(turn.id, i)}
-            />
-          </div>
-        ))
+        <ActivityGroups groups={groups}>
+          {(i) => (
+            <div
+              key={i.id}
+              tabIndex={-1}
+              data-key={anchor(i)}
+              data-selected={selected === anchor(i)}
+            >
+              <ActivityCard
+                timed={withTimes(turn, i)}
+                item={i}
+                jump={() => jump(turn.id, i)}
+              />
+            </div>
+          )}
+        </ActivityGroups>
       )}
     </section>
   );

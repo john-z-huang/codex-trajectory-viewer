@@ -6,6 +6,7 @@ export function checksFor() {
     "protocol activity and JSON",
     "filter and pagination",
     "turn selector, summary and cross-view filters",
+    "ordered activity groups, spans and folding in both views",
     "tree and source navigation",
     "parallel time",
     "child thread",
@@ -40,7 +41,32 @@ const kind=()=>inPanel('select[aria-label="活动类型"]');
 const pick=(field,value)=>{field.value=value;field.dispatchEvent(new Event('change',{bubbles:true}))};
 const onlyTurn=id=>all(panel+'.history-turn').length===1&&inPanel('.history-turn').dataset.turnId===id;
 const overview=()=>inPanel('.turn-overview');
+// 校验同一轮在两个视图中沿用相同的组号，过滤时不泄露隐藏条目的统计。
+const groups=()=>all(panel+'[data-turn-id=latest] .activity-group');
+const toolGroup=()=>groups().find(g=>g.querySelector('summary').textContent.includes('工具活动'));
+const checkGroups=(selector,filtered)=>{
+ const tools=toolGroup();
+ const heading=tools?.querySelector('summary').textContent;
+ if(!heading?.includes('第 2 组')||!heading.includes('命令执行 1')||!tools.open)throw Error('工具组标题或展开状态异常');
+ if(filtered){
+  if(groups().length!==1||!heading.includes('匹配 1 / 2 项')||heading.includes('MCP')||heading.includes('跨度'))throw Error('筛选改变了原始组或统计范围');
+  return;
+ }
+ if(groups().length!==4||!heading.includes('MCP 工具 1')||!heading.includes('跨度 150 ms'))throw Error('完整活动分组异常');
+ const rows=tools.querySelectorAll(selector);
+ if(rows.length!==2||!rows[0].textContent.includes('echo synthetic')||!rows[1].textContent.includes('lookup'))throw Error('组内条目顺序异常');
+ // 原生详情折叠后可能保留子元素的布局矩形，直接检查可见性及组高度。
+ const expandedHeight=tools.offsetHeight;
+ tools.querySelector('summary').click();
+ if(tools.open)throw Error('工具活动组未折叠');
+ if(!groups()[0].open)throw Error('折叠影响了相邻活动组');
+ if(rows[0].checkVisibility()||tools.offsetHeight>=expandedHeight)throw Error('折叠后工具条目仍占据可见区域');
+ tools.querySelector('summary').click();
+ if(!tools.open||!rows[0].checkVisibility()||tools.offsetHeight!==expandedHeight)throw Error('展开活动组失败');
+};
 if(views().map(node=>node.textContent).join('/')!=='会话轨迹/会话树'||views()[0].ariaSelected!=='true')throw Error('视图异常');
+if(all(panel+'.history-tools select').length!==2||!overview().textContent.includes('4 个活动组'))throw Error('活动组总数或筛选控件异常');
+checkGroups('.history-card',false);
 if(!turns().options[1].textContent.includes('最新一轮')||!turns().options[1].textContent.includes('合成问题')||overview().textContent.includes('**合成问题**'))throw Error('轮次预览异常');
 inPanel('.history-card footer button').click();
 await wait(()=>inPanel('.history-card footer button[aria-expanded=true]')&&has('"userMessage"'),'协议 JSON');
@@ -60,8 +86,10 @@ await wait(()=>onlyTurn('latest')&&overview().textContent.includes('合成回复
 pick(kind(),'commandExecution');
 change('synthetic');
 await wait(()=>all(panel+'.history-card').length===1&&overview().textContent.includes('整轮 5 项活动')&&overview().textContent.includes('匹配 1 项'),'整轮与可见活动计数');
+checkGroups('.history-card',true);
 views()[1].click();
 await wait(()=>onlyTurn('latest')&&turns().value==='latest'&&all(panel+'.history-node').length===1,'会话树共享筛选');
+checkGroups('.history-node',true);
 inPanel('.turn-details > summary').click();
 await wait(()=>inPanel('.turn-details[open] dd code')?.textContent==='latest','轮次元数据');
 inPanel('[aria-label="上一轮"]').click();
@@ -72,8 +100,11 @@ views()[0].click();
 await wait(()=>inPanel('[data-kind=commandExecution]'),'恢复完整轨迹');
 inPanel('[data-kind=commandExecution] header button').click();
 await wait(()=>views()[1].ariaSelected==='true'&&has('并行时长 50 ms'),'会话树统计');
+checkGroups('.history-node',false);
+await wait(()=>document.activeElement===toolGroup().querySelector('.history-node'),'在组内定位节点');
 (await wait(()=>all(panel+'.history-link').find(n=>n.textContent.includes('echo synthetic')),'命令节点')).click();
 await wait(()=>inPanel('[data-selected=true] [data-kind=commandExecution]'),'返回活动');
+await wait(()=>document.activeElement===toolGroup().querySelector('[data-key]'),'返回组内原始条目');
 const relation=word=>all(panel+'.history-relations button').find(n=>n.textContent.includes(word));
 (await wait(()=>relation('Guardian会话'),'审查入口')).click();
 await wait(()=>inPanel('h1')?.textContent==='Guardian review'&&has('合成回复'),'审查详情');

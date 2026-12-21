@@ -98,6 +98,9 @@ export function TurnOverview({
       <Messages summary={summary} />
       <div className="turn-metrics">
         <strong>整轮 {turn.items.length} 项活动</strong>
+        {summary.groups.length > 0 && (
+          <span>{summary.groups.length} 个活动组</span>
+        )}
         {shown !== turn.items.length && <strong>匹配 {shown} 项</strong>}
         {Array.from(counts, ([name, count]) => (
           <span key={name}>

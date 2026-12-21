@@ -12,6 +12,8 @@ import {
   withTimes,
 } from "../../lib/history.ts";
 import type { OpenSession } from "../../types/session.ts";
+import type { ActivityGroup } from "../../lib/activity-groups.ts";
+import { ActivityGroups } from "../ActivityGroups.tsx";
 
 function summary(i: Activity) {
   const body =
@@ -39,50 +41,68 @@ function related(i: Activity) {
 }
 interface Props {
   turn: HistoryTurn;
+  groups: ActivityGroup[];
   sessions: readonly SessionListItem[];
   threadId: string;
   open: OpenSession;
   jump: (item: Activity) => void;
 }
-export function SessionTree({ turn, sessions, threadId, open, jump }: Props) {
+
+function NodeLink({
+  turn,
+  item,
+  jump,
+}: Pick<Props, "turn" | "jump"> & { item: Activity }) {
+  const ms = duration(withTimes(turn, item));
+  return (
+    <button className="history-link" onClick={() => jump(item)}>
+      <b>{label(item)}</b>
+      <span>{summary(item)}</span>
+      <small>
+        {text(item.status) || text(item.kind)} {ms != null && `${ms} ms`} ↗
+      </small>
+    </button>
+  );
+}
+
+export function SessionTree({
+  turn,
+  groups,
+  sessions,
+  threadId,
+  open,
+  jump,
+}: Props) {
   return (
     <div className="history-tree">
       <Stats turn={turn} />
-      {turn.items.map((item) => (
-        <div
-          className="history-node"
-          tabIndex={-1}
-          data-key={JSON.stringify([turn.id, item.id])}
-          key={item.id}
-        >
-          <button className="history-link" onClick={() => jump(item)}>
-            <b>{label(item)}</b>
-            <span>{summary(item)}</span>
-            <small>
-              {text(item.status) || text(item.kind)}{" "}
-              {duration(withTimes(turn, item)) != null
-                ? duration(withTimes(turn, item)) + " ms"
-                : ""}{" "}
-              ↗
-            </small>
-          </button>
-          {related(item)
-            .filter((id) => id !== threadId)
-            .map((id) => {
-              const target = sessions.find((s) => s.threadId === id);
-              return target && !target.agent?.conflict ? (
-                <button key={id} onClick={() => open(target.id)}>
-                  查看关联会话 · {target.title}
-                </button>
-              ) : (
-                <small key={id}>无法定位 {id}</small>
-              );
-            })}
-          {item.type === "collabAgentToolCall" && (
-            <pre>{pretty(item.agentsStates)}</pre>
-          )}
-        </div>
-      ))}
+      <ActivityGroups groups={groups}>
+        {(item) => (
+          <div
+            className="history-node"
+            tabIndex={-1}
+            data-key={JSON.stringify([turn.id, item.id])}
+            key={item.id}
+          >
+            <NodeLink turn={turn} item={item} jump={jump} />
+            {related(item)
+              .filter((id) => id !== threadId)
+              .map((id) => {
+                const target = sessions.find((s) => s.threadId === id);
+                return target && !target.agent?.conflict ? (
+                  <button key={id} onClick={() => open(target.id)}>
+                    查看关联会话 · {target.title}
+                  </button>
+                ) : (
+                  <small key={id}>无法定位 {id}</small>
+                );
+              })}
+            {item.type === "collabAgentToolCall" && (
+              <pre>{pretty(item.agentsStates)}</pre>
+            )}
+          </div>
+        )}
+      </ActivityGroups>
     </div>
   );
 }
