@@ -5,6 +5,7 @@ import type {
   SessionListItem,
 } from "../types/api.ts";
 import { groupItems } from "./activity-groups.ts";
+import { withTimes } from "./history.ts";
 import type { RelatedTurnDestination } from "../types/session.ts";
 
 // 子代理有自己的轮次 ID。沿工作链传递首轮 ID，不能用消息内容或时间推断关系。
@@ -54,16 +55,54 @@ export function referencesThread(item: Activity, id: string) {
   );
 }
 
+function interactionTime(
+  { item, turn, parentThreadId }: TurnSource,
+  peer: string,
+) {
+  if (
+    parentThreadId === peer ||
+    item?.type !== "subAgentActivity" ||
+    item.kind !== "interacted" ||
+    item.agentThreadId !== peer
+  )
+    return;
+  return activityInterval(turn, item);
+}
+
+export function activityInterval(turn: HistoryTurn, item: Activity) {
+  const { startedAtMs: start, completedAtMs: end } = withTimes(turn, item);
+  if (
+    start != null &&
+    end != null &&
+    Number.isFinite(start) &&
+    Number.isFinite(end) &&
+    start <= end
+  )
+    return { start, end };
+}
+
 function origin(source: TurnSource, peer: string) {
   const { threadId, turn, item } = source;
-  let groupId = source.groupId;
-  if (!groupId) {
-    const groups = groupItems(turn.items).filter((group) =>
-      group.items.some((i) => referencesThread(i, peer)),
-    );
-    if (groups.length === 1) groupId = groups[0].id;
-  }
-  return { threadId, turnId: turn.id, groupId, itemId: item?.id };
+  const groups = groupItems(turn.items).filter((group) =>
+    source.groupId
+      ? group.id === source.groupId
+      : group.items.some((i) => referencesThread(i, peer)),
+  );
+  const group = groups.length === 1 ? groups[0] : undefined;
+  // 组首可能指向其他代理。保留原组用于返回，只用同一代理的条目跨线程匹配。
+  const from: NonNullable<RelatedTurnDestination["source"]> = {
+    threadId,
+    turnId: turn.id,
+    groupId: source.groupId ?? group?.id,
+    itemId: item?.id,
+  };
+  if (group && group.items.length > 1)
+    from.relatedItemIds = group.items
+      .filter((i) => referencesThread(i, peer))
+      .map((i) => i.id);
+  const interaction = interactionTime(source, peer);
+  if (interaction) from.interaction = interaction;
+  return from;
 }
 
 function isChildActivity(

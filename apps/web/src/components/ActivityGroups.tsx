@@ -3,12 +3,22 @@ import type { ActivityGroup } from "../lib/activity-groups.ts";
 import type { Activity } from "../types/api.ts";
 import type { LocatedGroup } from "../lib/group-location.ts";
 
+function LocationNotice({ location }: { location?: LocatedGroup }) {
+  if (location?.byTime) return <span role="status">按交互时间定位</span>;
+  if (!location?.fallback) return null;
+  return (
+    <span className="group-notice" role="status">
+      无法唯一关联活动组，已定位到本轮第一组
+    </span>
+  );
+}
+
 function GroupSummary({
   group,
-  fallback,
+  location,
 }: {
   group: ActivityGroup;
-  fallback?: boolean;
+  location?: LocatedGroup;
 }) {
   const { number, title, items, total, counts, spanMs, failed } = group;
   return (
@@ -31,11 +41,7 @@ function GroupSummary({
           </span>
         ))}
       {failed > 0 && <b className="group-failures">{failed} 项失败</b>}
-      {fallback && (
-        <span className="group-notice" role="status">
-          无法唯一关联活动组，已定位到本轮第一组
-        </span>
-      )}
+      <LocationNotice location={location} />
       {items.length > 1 && (
         <span className="group-span">
           跨度 {spanMs == null ? "未知" : spanMs + " ms"}
@@ -62,7 +68,7 @@ export function ActivityGroups({ groups, children, located }: Props) {
     >
       <GroupSummary
         group={group}
-        fallback={group.id === located?.groupId && located.fallback}
+        location={group.id === located?.groupId ? located : undefined}
       />
       {group.items.map((item) => children(item, group))}
     </details>

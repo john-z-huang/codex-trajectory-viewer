@@ -24,6 +24,133 @@ const link = relatedTurnDestination(child, {
 });
 const locate = (...turns) => locateRelatedGroup(turnSummaries(turns), link);
 
+const replyToParent = (id) => ({
+  type: "collabAgentToolCall",
+  id,
+  tool: "sendMessage",
+  senderThreadId: "child",
+  receiverThreadIds: ["parent"],
+});
+
+function fromLifecycle(event, ...others) {
+  const item = { ...activity("event", "child"), kind: "interacted", ...event };
+  const first = {
+    id: "root",
+    items: [
+      ...Array.from({ length: 23 }, (_, n) => message("progress-" + n)),
+      ...others,
+      item,
+    ],
+  };
+  const group = groupItems(first.items)[23];
+  return relatedTurnDestination(child, {
+    ...parent,
+    turn: first,
+    item,
+    groupId: group.id,
+  });
+}
+
+test("第 24 组点击子代理事件，多次回发时按同组同一代理的共享调用定位到目标组首", () => {
+  const send = {
+    type: "collabAgentToolCall",
+    id: "shared",
+    tool: "sendInput",
+    senderThreadId: "parent",
+    receiverThreadIds: ["child"],
+  };
+  const sibling = {
+    ...send,
+    id: "sibling-call",
+    receiverThreadIds: ["sibling"],
+  };
+  const destination = fromLifecycle({}, sibling, send);
+  const work = turn(
+    "work",
+    { ...message("intro"), phase: "commentary" },
+    sibling,
+    replyToParent("reply-1"),
+    message("gap"),
+    replyToParent("reply-2"),
+    send,
+  );
+  assert.deepEqual(locateRelatedGroup(turnSummaries([work]), destination), {
+    turnId: "work",
+    groupId: "reply-2",
+  });
+  const back = relatedTurnDestination(parent, {
+    ...child,
+    turn: work,
+    item: work.items[4],
+    groupId: "reply-2",
+    previous: destination,
+  });
+  assert.deepEqual(back.returnTo, { turnId: "root", groupId: "sibling-call" });
+});
+
+test("根首轮第 24 组交互，多次回发时定位唯一覆盖交互时段的条目所在组", () => {
+  const source = fromLifecycle({ startedAtMs: 400, completedAtMs: 401 });
+  const work = turn(
+    "work",
+    { ...message("intro"), phase: "commentary" },
+    { ...activity("one", "parent"), kind: "interacted" },
+    message("progress"),
+    { ...activity("two", "parent"), kind: "interacted" },
+    { ...message("during"), phase: "commentary" },
+    { ...activity("three", "parent"), kind: "interacted" },
+    message("later"),
+    { ...activity("four", "parent"), kind: "interacted" },
+  );
+  work.itemTimes = { during: { startedAtMs: 390, completedAtMs: 410 } };
+  const find = () => locateRelatedGroup(turnSummaries([work]), source);
+  assert.deepEqual(find(), { turnId: "work", groupId: "during", byTime: true });
+  work.itemTimes.progress = { startedAtMs: 398, completedAtMs: 402 };
+  assert.deepEqual(find(), {
+    turnId: "work",
+    groupId: "intro",
+    fallback: true,
+  });
+});
+
+test("组内空档、缺失时间和无关轮次不能当成交互证据，同组多项同时覆盖定位到组首", () => {
+  const tool = (id, startedAtMs, completedAtMs) => ({
+    id,
+    type: "commandExecution",
+    startedAtMs,
+    completedAtMs,
+  });
+  const work = turn(
+    "work",
+    message("intro"),
+    tool("first", 1, 3),
+    tool("second", 7, 9),
+  );
+  const other = {
+    ...turn("other", tool("irrelevant", 1, 9)),
+    rootTurnId: "another",
+  };
+  const source = fromLifecycle({ startedAtMs: 4, completedAtMs: 5 });
+  const find = (destination = source) =>
+    locateRelatedGroup(turnSummaries([other, work]), destination);
+  const fallback = { turnId: "work", groupId: "intro", fallback: true };
+  assert.deepEqual(find(), fallback);
+  work.items.push(tool("third", 3, 8), tool("fourth", 4, 6));
+  assert.deepEqual(find(), { turnId: "work", groupId: "first", byTime: true });
+  assert.deepEqual(find(fromLifecycle({ startedAtMs: 4 })), fallback);
+  assert.deepEqual(
+    find(fromLifecycle({ startedAtMs: 5, completedAtMs: 4 })),
+    fallback,
+  );
+  assert.deepEqual(
+    find(
+      fromLifecycle({ kind: "completed", startedAtMs: 4, completedAtMs: 5 }),
+    ),
+    fallback,
+  );
+  work.items.push(message("event"));
+  assert.deepEqual(find(), { turnId: "work", groupId: "event" });
+});
+
 test("首轮多组提及同一子代理，经独立消息返回时还原实际点击的父组", () => {
   const spawn = {
     type: "collabAgentToolCall",
