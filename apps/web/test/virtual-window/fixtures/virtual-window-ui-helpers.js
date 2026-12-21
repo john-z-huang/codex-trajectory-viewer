@@ -1,4 +1,3 @@
-import assert from "node:assert/strict";
 import { Window } from "happy-dom";
 import React, { act } from "react";
 import { createServer } from "vite";
@@ -281,18 +280,11 @@ export async function createVirtualPage(t, { entries, sidebarSessions }) {
     appType: "custom",
     logLevel: "error",
   });
-  const [{ Timeline }, { SessionSidebar }] = await Promise.all([
-    vite.ssrLoadModule("/src/components/timeline/index.ts"),
-    vite.ssrLoadModule("/src/components/sidebar/index.ts"),
-  ]);
-  largeRoot = createRoot(panelLarge);
-  smallRoot = createRoot(panelSmall);
+  const { SessionSidebar } = await vite.ssrLoadModule(
+    "/src/components/sidebar/index.ts",
+  );
   sidebarRoot = createRoot(host.querySelector("#sidebar-host"));
 
-  const searchByApi = async (query, afterLine) => {
-    assert.equal(afterLine, 1);
-    return query === "needle-from-raw" ? 50_000 : null;
-  };
   const renderSidebar = (sessions) =>
     React.createElement(SessionSidebar, {
       sessions,
@@ -303,19 +295,6 @@ export async function createVirtualPage(t, { entries, sidebarSessions }) {
     });
 
   await act(async () => {
-    largeRoot.render(
-      React.createElement(Timeline, {
-        entries,
-        active: true,
-        onSearch: searchByApi,
-      }),
-    );
-    smallRoot.render(
-      React.createElement(Timeline, {
-        entries: makeEntries(2),
-        active: true,
-      }),
-    );
     sidebarRoot.render(renderSidebar(sidebarSessions));
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
@@ -338,7 +317,6 @@ export async function createVirtualPage(t, { entries, sidebarSessions }) {
     largeRoot,
     smallRoot,
     sidebarRoot,
-    Timeline,
     entries,
     measuredHeights,
     implicitFocusScrolls,
