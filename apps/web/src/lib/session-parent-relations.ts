@@ -1,4 +1,5 @@
-import type { SessionListItem } from "../types/api.ts";
+import type { HistoryPage, SessionListItem } from "../types/api.ts";
+import { sessionKindLabel } from "./session-identity.ts";
 
 export type SessionParent =
   | { kind: "root" }
@@ -43,6 +44,71 @@ export function resolveSessionParents(
   return new Map(
     sessions.map((session) => [session.id, resolveParent(session, threads)]),
   );
+}
+
+function detailParent(
+  current: SessionListItem,
+  { thread, summary }: HistoryPage,
+  threads: ReadonlyMap<string, SessionListItem[]>,
+): SessionParent {
+  const listedParent = current.parentThreadId ?? current.agent?.parentThreadId;
+  if (
+    summary.agent?.conflict ||
+    (listedParent &&
+      thread.parentThreadId &&
+      listedParent !== thread.parentThreadId)
+  )
+    return { kind: "blocked", warning: "父会话关联冲突" };
+  return resolveParent(
+    {
+      ...current,
+      parentThreadId: thread.parentThreadId ?? listedParent,
+    },
+    threads,
+  );
+}
+
+function childLinks(
+  sessions: readonly SessionListItem[],
+  threads: ReadonlyMap<string, SessionListItem[]>,
+  id: string,
+) {
+  const targets = new Map<SessionListItem, string>();
+  for (const session of sessions) {
+    const owner = resolveParent(session, threads);
+    if (owner.kind === "linked" && owner.session.id === id)
+      targets.set(session, sessionKindLabel(session));
+  }
+  return targets;
+}
+
+function forkOrigin(
+  threads: ReadonlyMap<string, SessionListItem[]>,
+  id: string | null | undefined,
+) {
+  const matches = id ? threads.get(id) : undefined;
+  return matches?.length === 1 ? matches[0] : undefined;
+}
+
+export function sessionLinks(
+  sessions: readonly SessionListItem[],
+  detail: HistoryPage,
+) {
+  const { thread, summary } = detail;
+  const threads = indexThreads(sessions);
+  const current = sessions.find((s) => s.id === summary.id) ?? summary;
+  const parent = detailParent(current, detail, threads);
+  const links: { session: SessionListItem; label: string }[] = [];
+  if (parent.kind === "blocked") return { links, warning: parent.warning };
+  const targets = childLinks(sessions, threads, summary.id);
+  if (parent.kind === "linked") targets.set(parent.session, "父会话");
+  const origin = forkOrigin(threads, thread.forkedFromId);
+  if (origin) targets.set(origin, "分支来源");
+  for (const [session, label] of targets) {
+    if (session.id !== summary.id && !session.agent?.conflict)
+      links.push({ session, label });
+  }
+  return { links };
 }
 
 function terminalProject(

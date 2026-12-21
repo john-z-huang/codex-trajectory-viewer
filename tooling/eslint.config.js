@@ -43,7 +43,7 @@ export default defineConfig([
     },
   },
   {
-    // 生产源码统一执行规模与复杂度约束；下方仅保留已确认的公开签名例外。
+    // 生产源码统一执行规模与复杂度约束。
     files: [
       "apps/server/server/**/*.ts",
       "apps/web/src/**/*.{ts,tsx}",
@@ -66,31 +66,5 @@ export default defineConfig([
       "no-nested-ternary": "error",
       "no-self-compare": "error",
     },
-  },
-  {
-    // 保留详情完成回调的既有四参数公开契约，内部操作使用请求对象。
-    files: [
-      "apps/web/src/hooks/session-detail/model.ts",
-      "apps/web/src/components/session-refresh/callbacks.ts",
-    ],
-    rules: { "max-params": ["error", 4] },
-  },
-  {
-    // 四个旧公共方法保留位置参数契约；内部模块仍使用三参数上限。
-    files: ["apps/server/server/rollout-reader.ts"],
-    rules: { "max-params": ["error", 5] },
-  },
-  {
-    // 四个 SQLite 兼容入口保留原有位置参数；内部读取使用请求对象。
-    files: ["apps/server/server/sqlite-reader.ts"],
-    rules: { "max-params": ["error", 6] },
-  },
-  {
-    // 保留 TimelineEventCard 的 onToggleCollapse 四参数公开回调契约。
-    files: [
-      "apps/web/src/components/timeline/model.ts",
-      "apps/web/src/components/timeline/useTimelineReading.ts",
-    ],
-    rules: { "max-params": ["error", 4] },
   },
 ]);

@@ -1,7 +1,8 @@
+import { useEffect, useState } from "react";
 import { useSessionDetail } from "../../hooks/useSessionDetail.ts";
 import type { UseSessionDetailOptions } from "../../hooks/useSessionDetail.ts";
 import type { OpenSession, SessionDestination } from "../../types/session.ts";
-import type { SessionListItem } from "../../types/api.ts";
+import type { HistoryPage, SessionListItem } from "../../types/api.ts";
 import { SessionDetail } from "../session-detail/index.ts";
 
 export interface SessionPanelProps {
@@ -11,6 +12,7 @@ export interface SessionPanelProps {
   active?: boolean;
   onRequestStart?: UseSessionDetailOptions["onRequestStart"];
   onRequestSettled?: UseSessionDetailOptions["onRequestSettled"];
+  onRelatedSessions?(detail: HistoryPage): void;
   onOpenSession: OpenSession;
   destination?: SessionDestination;
   sessions?: readonly SessionListItem[];
@@ -56,6 +58,16 @@ function InitialPanelState({
 }
 export function SessionPanel(props: SessionPanelProps) {
   const { state, active } = usePanelState(props);
+  const [cleared, setCleared] = useState<SessionDestination>();
+  const { destination, onRelatedSessions } = props;
+  const { detail } = state;
+  useEffect(() => {
+    if (detail?.relatedSessions?.length) onRelatedSessions?.(detail);
+  }, [detail, onRelatedSessions]);
+  const linkedTurn =
+    destination && destination !== cleared && "rootTurnId" in destination
+      ? destination
+      : undefined;
   if (!state.detail) return <InitialPanelState state={state} />;
   return (
     <>
@@ -69,22 +81,14 @@ export function SessionPanel(props: SessionPanelProps) {
       )}
       <SessionDetail
         detail={state.detail}
-        sessions={props.sessions}
-        destination={props.destination}
-        timeline={state.entries}
-        rollout={state.rollout}
-        currentLine={state.currentLine}
-        pageLoading={state.pageLoading}
-        searchLoading={state.searchLoading}
+        linkedTurn={linkedTurn}
+        clearLink={() => setCleared(destination)}
+        sessions={props.sessions ?? []}
         active={active}
-        historyLoading={state.historyLoading}
-        historySearchLoading={state.historySearchLoading}
-        onNavigateLine={state.loadLine}
-        onSearch={state.searchNext}
-        onRevisionStale={state.recoverStaleRevision}
-        onLoadHistoryPage={state.loadHistoryPage}
-        onSearchHistory={state.searchHistory}
         onOpenSession={props.onOpenSession}
+        loadMore={state.loadMore}
+        loading={state.loading}
+        cancel={state.cancel}
       />
     </>
   );

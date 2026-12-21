@@ -7,12 +7,7 @@ import {
   findPageId,
 } from "../cli-output.js";
 import { INVALID_COMMAND, isolatedChildEnv, runCliStep } from "../cli.js";
-import { SESSION_GROUP_SCRIPT, checksFor } from "../page-checks.js";
-import { JSONL_BODY, TARGET_SESSION_TITLE } from "../harness.js";
-import { SUBAGENT_PAGE_SCRIPT } from "../subagent-checks.js";
-import { AGGREGATE_PAGE_SCRIPT } from "../aggregate-checks.js";
-import { TREE_PAGE_SCRIPT } from "../tree-checks.js";
-
+import { PAGE_SCRIPT, checksFor } from "../page-checks.js";
 export async function runDevtoolsSmoke(harness, options) {
   const session = prepareSession(harness, options);
   let result;
@@ -225,112 +220,4 @@ function combineFailures(primary, cleanup) {
   );
 }
 
-const DEVTOOLS_PAGE_SCRIPT = `async () => {
-  const targetTitle = ${JSON.stringify(TARGET_SESSION_TITLE)};
-  const jsonlBody = ${JSON.stringify(JSONL_BODY)};
-
-  const waitFor = async (predicate, label) => {
-    const deadline = Date.now() + 25000;
-    while (Date.now() < deadline) {
-      if (predicate()) return;
-      await new Promise(resolve => setTimeout(resolve, 100));
-    }
-    throw new Error('Timed out waiting for ' + label);
-  };
-
-  await waitFor(
-    () => document.querySelectorAll('.session-item, .session-group-toggle').length >= 2,
-    'synthetic session list',
-  );
-  const listTitles = [...document.querySelectorAll('.session-item strong, .session-group-toggle strong')]
-    .map(node => node.textContent.trim());
-  if (!listTitles.includes(targetTitle)) {
-    throw new Error('Synthetic detail target missing from session list: ' + JSON.stringify(listTitles));
-  }
-
-  await (${SESSION_GROUP_SCRIPT})();
-
-  const targetGroup = [...document.querySelectorAll('.session-group-toggle')]
-    .find(node => node.querySelector('strong')?.textContent === targetTitle);
-  if (targetGroup?.getAttribute('aria-expanded') === 'false') targetGroup.click();
-  await waitFor(() => [...document.querySelectorAll('.session-item strong')]
-    .some(node => node.textContent === targetTitle), 'expanded detail target');
-  const row = [...document.querySelectorAll('.session-item')]
-    .find(node => node.innerText.includes(targetTitle));
-  if (!row) throw new Error('Synthetic detail target button was not found');
-  row.click();
-  await waitFor(
-    () => document.querySelector(
-      '.session-tab-panel:not([hidden]) .session-header h1',
-    )?.textContent.includes(targetTitle),
-    'active session detail',
-  );
-  await waitFor(
-    () => document.querySelector(
-      '.session-tab-panel:not([hidden]) .session-source-panel:not([hidden])',
-    )?.textContent.includes(jsonlBody),
-    'visible JSONL body',
-  );
-
-  const jsonlPanel = document.querySelector(
-    '.session-tab-panel:not([hidden]) .session-source-panel:not([hidden])',
-  );
-  const jsonl = {
-    visible: Boolean(jsonlPanel && !jsonlPanel.hidden),
-    hasBody: Boolean(jsonlPanel?.textContent.includes(jsonlBody)),
-      hasBaseInstructions: Boolean(jsonlPanel?.textContent.includes("合成基础指令正文") && jsonlPanel?.textContent.includes("合成基础指令末尾")),
-    panelId: jsonlPanel?.id,
-  };
-  if (!jsonl.visible || !jsonl.hasBody || !jsonl.hasBaseInstructions) {
-    throw new Error('JSONL body was not rendered in the visible JSONL panel');
-  }
-
-  const response = await fetch('/api/sessions', { cache: 'no-store' });
-  const apiBody = await response.json();
-  const api = {
-    status: response.status,
-    ok: response.ok,
-    sessionCount: Array.isArray(apiBody) ? apiBody.length : apiBody.sessions?.length,
-  };
-  if (!api.ok || api.status !== 200 || api.sessionCount < 2) {
-    throw new Error('Synthetic API check failed: ' + JSON.stringify(api));
-  }
-
-  const activePanel = document.querySelector('.session-tab-panel:not([hidden])');
-  const sqliteTab = activePanel?.querySelector('.session-source-tab[aria-controls$="-panel-sqlite"]');
-  if (!sqliteTab) throw new Error('SQLite source tab was not found');
-  sqliteTab.click();
-  await waitFor(() => {
-    const panel = document.querySelector('.session-tab-panel:not([hidden])');
-    const tab = panel?.querySelector('.session-source-tab[aria-controls$="-panel-sqlite"]');
-    return tab?.getAttribute('aria-selected') === 'true' &&
-      panel?.querySelector('.session-source-panel:not([hidden]) .sqlite-section');
-  }, 'visible SQLite source panel');
-
-  const panel = document.querySelector('.session-tab-panel:not([hidden])');
-  const visibleSqlite = panel.querySelector('.session-source-panel:not([hidden])');
-  const threadFields = [...(visibleSqlite?.querySelector('.sqlite-source .sqlite-session-info-row')?.querySelectorAll('dt') ?? [])].map(node => node.textContent);
-    const selectedThreadFields = JSON.stringify(threadFields) === JSON.stringify(['id', 'source', 'cwd', 'title', 'tokens_used', 'model']);
-    const finalMessage = visibleSqlite?.querySelector('.sqlite-turn-final-message');
-    const boundedFinalMessage = Boolean(finalMessage && finalMessage.clientHeight > 0 && finalMessage.clientHeight <= 320 && finalMessage.scrollHeight > finalMessage.clientHeight && getComputedStyle(finalMessage).overflowY === 'auto' && finalMessage.textContent.includes('最终消息末尾'));
-    if (finalMessage) finalMessage.scrollTop = 100;
-    const scrollsFinalMessage = Boolean(finalMessage && finalMessage.scrollTop > 0);
-    const sqlite = {
-    boundedFinalMessage, scrollsFinalMessage, selectedThreadFields,
-    visible: Boolean(visibleSqlite && !visibleSqlite.hidden),
-    jsonlHidden: panel.querySelector('.session-source-tab[aria-controls$="-panel-jsonl"]')?.getAttribute('aria-selected') === 'false',
-    hasSection: Boolean(visibleSqlite.querySelector('.sqlite-section')),
-    hasSource: visibleSqlite.textContent.includes('state_5.sqlite'),
-    hasHeading: visibleSqlite?.textContent.includes('会话说明与轮次记录') ?? false,
-      hasTurnMessages: visibleSqlite?.querySelector('.sqlite-turn-messages')?.textContent.includes('首条消息正文') && visibleSqlite?.querySelector('.sqlite-turn-messages')?.textContent.includes('最终消息正文'),
-      hidesRawTurn: !visibleSqlite?.querySelector('.sqlite-turn-messages')?.textContent.includes('Synthetic browser smoke turn'),
-  };
-  if (!sqlite.visible || !sqlite.jsonlHidden || !sqlite.hasSection || !sqlite.hasSource || !sqlite.hasHeading || !sqlite.hasTurnMessages || !sqlite.hidesRawTurn || !sqlite.boundedFinalMessage || !sqlite.scrollsFinalMessage || !sqlite.selectedThreadFields) {
-    throw new Error('SQLite source tab did not render as the visible panel: ' + JSON.stringify(sqlite));
-  }
-
-  const subagents = await (${SUBAGENT_PAGE_SCRIPT})();
-  const tree = await (${TREE_PAGE_SCRIPT})();
-  const aggregate = await (${AGGREGATE_PAGE_SCRIPT})();
-  return { smokePassed: true, listTitles, detailTitle: targetTitle, jsonl, sqlite, subagents, tree, aggregate, api };
-}`;
+const DEVTOOLS_PAGE_SCRIPT = PAGE_SCRIPT;

@@ -27,7 +27,7 @@ async function main() {
     await verifyWireContracts(typeContext);
     await verifyClientTypeAssertions(typeContext);
     console.log(
-      "Type pipeline passed: clean shared JS/declarations, shared watch and Node restart, synthetic HTTP/SQLite/DTO contracts and source hashes, readonly cache views, client type errors return non-zero",
+      "Type pipeline passed: clean shared JS/declarations, shared watch and Node restart, synthetic App Server HTTP contracts, typed history cursors, client type errors return non-zero",
     );
   } catch (error) {
     failure = error;

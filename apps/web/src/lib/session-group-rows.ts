@@ -34,11 +34,13 @@ export type SidebarRow =
 interface SidebarProjection {
   search: string;
   expanded: ReadonlySet<string>;
+  collapsed?: ReadonlySet<string>;
 }
 
 interface GroupProjection {
   query: string;
   expanded: ReadonlySet<string>;
+  collapsed: boolean;
 }
 
 function includeAncestors(node: SessionNode, included: Set<SessionNode>) {
@@ -104,6 +106,7 @@ function projectGroupRows(
   const rows: SidebarRow[] = [
     { kind: "project", key: `project:${group.key}`, group },
   ];
+  if (options.collapsed) return rows;
   const pending = [...group.roots]
     .reverse()
     .map((node) => ({ node, depth: 0 }));
@@ -126,7 +129,11 @@ export function projectSidebarRows(
 ): SidebarRow[] {
   const query = options.search.trim().toLocaleLowerCase();
   return groups.flatMap((group) => {
-    const rows = projectGroupRows(group, { query, expanded: options.expanded });
+    const rows = projectGroupRows(group, {
+      expanded: options.expanded,
+      query,
+      collapsed: !!options.collapsed?.has(group.key),
+    });
     const last = rows.at(-1);
     if (last && last.kind !== "project") last.last = true;
     return rows;

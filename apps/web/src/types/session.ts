@@ -15,7 +15,7 @@ export interface AgentIdentity {
 export interface SessionIdentity {
   id?: string;
   sessionId?: string;
-  parentThreadId?: string;
+  parentThreadId?: string | null;
   title?: string;
   preview?: string;
   cwd?: string;
@@ -25,7 +25,7 @@ export interface SessionIdentity {
   filename?: string;
   model?: unknown;
   source?: unknown;
-  archived?: boolean;
+  archived?: boolean | null;
   guardian?: boolean;
   agent?: AgentIdentity | null;
   thread_source?: unknown;
@@ -50,16 +50,24 @@ export interface ProjectGroup<T extends SessionIdentity = SessionIdentity> {
   latest: number;
 }
 
+export interface GroupLocation {
+  turnId: string;
+  groupId: string;
+}
+export interface RelatedTurnDestination {
+  rootTurnId: string;
+  source?: {
+    threadId: string;
+    turnId: string;
+    groupId?: string;
+    itemId?: string;
+    relatedItemIds?: string[];
+    interaction?: { start: number; end: number };
+  };
+  returnTo?: GroupLocation;
+}
 export type SessionDestination =
-  | { source: "aggregate" }
-  | {
-      source: "jsonl" | "sqlite";
-      position: number;
-      filterType?: string;
-      table?: string;
-      page?: number;
-      revision?: string | number;
-    };
+  { turnId: string; itemId?: string } | RelatedTurnDestination;
 export type OpenSession = (
   sessionId: string,
   destination?: SessionDestination,
@@ -83,10 +91,3 @@ export type SessionTabsAction =
     }
   | { type: "activate"; id: string }
   | { type: "close"; id: string };
-
-export interface ConversationTypeOption {
-  value: string;
-  label: string;
-  children?: readonly ConversationTypeOption[];
-  fallback?: string;
-}

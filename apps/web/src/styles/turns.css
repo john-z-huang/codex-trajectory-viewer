@@ -1,0 +1,251 @@
+.history-tools {
+  gap: 8px;
+}
+.history-tools input {
+  flex: 1 1 150px;
+}
+.history-tools > select {
+  max-width: min(100%, 155px);
+  text-overflow: ellipsis;
+}
+.history-pickers,
+.turn-picker,
+.history-page-actions {
+  display: flex;
+  min-width: 0;
+  gap: 5px;
+}
+.history-pickers {
+  flex: 1.3 1 340px;
+  gap: 8px;
+}
+.turn-picker {
+  flex: 1;
+}
+.turn-picker select {
+  width: 100%;
+  flex: 1;
+  text-overflow: ellipsis;
+}
+.turn-picker button {
+  padding: 0;
+  width: 30px;
+  line-height: 1;
+  font-size: 18px;
+}
+.turn-picker button:disabled {
+  cursor: default;
+  color: #adb5c6;
+  background: #f5f6f8;
+}
+.history-page-actions {
+  flex-wrap: wrap;
+}
+.linked-turns {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-top: 12px;
+  padding: 9px 12px;
+  background: #e9effa;
+  color: #37517f;
+  border-radius: 7px;
+  font-size: 12px;
+}
+.linked-turns code {
+  overflow-wrap: anywhere;
+}
+.turn-overview {
+  position: relative;
+  border-top: 1px solid #d5ddeb;
+  padding: 15px 0 6px;
+  margin-top: 14px;
+  container-type: inline-size;
+}
+.history-page + .history-turn .turn-overview {
+  margin-top: 0;
+}
+.turn-heading,
+.turn-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  color: #616c81;
+  font-size: 12px;
+}
+.turn-heading {
+  gap: 6px 12px;
+}
+.turn-heading h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 650;
+  color: #213858;
+}
+.turn-status {
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: #e3ebfb;
+  color: #254b96;
+}
+.turn-status[data-status="completed"] {
+  color: #196247;
+  background: #dff2ea;
+}
+.turn-status[data-status="interrupted"] {
+  background: #fbedd2;
+  color: #885311;
+}
+.turn-status[data-status="failed"] {
+  color: #a42836;
+  background: #fbe5e8;
+}
+.turn-messages {
+  margin: 10px 0;
+  display: grid;
+  gap: 4px;
+}
+.turn-messages p {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 0;
+  line-height: 1.6;
+  color: #39445b;
+}
+.turn-messages b {
+  font-size: 12px;
+  color: #526481;
+  font-weight: 550;
+  flex: 0 0 4em;
+}
+.turn-metrics {
+  gap: 4px 14px;
+}
+.history .group-picker {
+  flex: 0 0 114px;
+  max-width: 45%;
+  color: #2c5594;
+  text-overflow: ellipsis;
+}
+.turn-metrics strong {
+  color: #2c5594;
+  font-weight: 550;
+}
+.turn-metrics .turn-failures {
+  color: #a42836;
+}
+.turn-details > summary {
+  color: #345c9b;
+  width: fit-content;
+}
+@container (min-width: 540px) {
+  .turn-heading {
+    padding-right: 90px;
+  }
+  .turn-details > summary {
+    position: absolute;
+    top: 10px;
+    right: 0;
+  }
+}
+.turn-details dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 6px 18px;
+  font-size: 12px;
+  margin: 12px 0 0;
+  padding: 14px;
+  background: #eaf0f8;
+  border-radius: 8px;
+}
+.turn-details dt {
+  color: #53637c;
+}
+.turn-details dd {
+  margin: 0;
+}
+.turn-details code {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.activity-group {
+  margin: 8px 0;
+}
+.activity-group > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  color: #57647b;
+  font-variant-numeric: tabular-nums;
+}
+.activity-group > summary::-webkit-details-marker {
+  display: none;
+}
+.activity-group > summary::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border: solid #55729f;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(-45deg);
+}
+.activity-group[open] > summary::before {
+  transform: translateY(-2px) rotate(45deg);
+}
+.activity-group > summary:hover,
+.activity-group:not([open]) > summary {
+  background: #e7edf7;
+}
+.group-category {
+  max-width: 100%;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: #e1ebfa;
+  color: #31588c;
+  font-size: 12px;
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+.activity-group[data-located="true"] > summary {
+  background: #e3edff;
+  box-shadow: inset 3px 0 #4267c1;
+  color: #244984;
+}
+.group-notice {
+  color: #805113;
+  background: #fff4df;
+  border-radius: 5px;
+  padding: 1px 6px;
+}
+.group-number {
+  color: #49618a;
+}
+.group-span {
+  margin-left: auto;
+}
+.group-failures {
+  color: #a42836;
+}
+.history-tree .activity-group {
+  position: relative;
+  padding-left: 18px;
+  border-left: 2px solid #d8e1f0;
+}
+.history-tree .activity-group::before {
+  content: "";
+  position: absolute;
+  left: -22px;
+  top: 17px;
+  width: 20px;
+  border-top: 2px solid #c4d2eb;
+}
+.history-tree .history-node::before {
+  left: -20px;
+  width: 20px;
+  border-color: #d8e1f0;
+}

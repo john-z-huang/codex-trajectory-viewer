@@ -10,12 +10,7 @@ export function useOnPanelRequestStart(state: RefreshState) {
           current.pending.get(panelId) === requestToken
         )
           return current;
-        if (
-          current.listSettled &&
-          current.pending.size === 0 &&
-          !current.pending.has(panelId)
-        )
-          return current;
+        if (current.listSettled && current.pending.size === 0) return current;
         const pending = new Map(current.pending);
         pending.set(panelId, requestToken);
         return { ...current, pending };

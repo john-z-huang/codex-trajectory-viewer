@@ -1,179 +1,167 @@
-import { useCallback, useEffect, useId, useRef, useState } from "react";
-import type { SessionMetadataDto } from "../../types/api.ts";
-import type { TimelineProps } from "../timeline/index.ts";
-import { EvidenceEvent } from "../session-evidence/index.ts";
-import { ActivityBody, ActivityDetails } from "../timeline/index.ts";
-import { SourceBadges } from "./TreeNodes.tsx";
-import { TreeSession } from "./TreeSession.tsx";
-import type { TreeSelection } from "./types.ts";
-import { ChildWindowsProvider } from "./useChildWindow.ts";
-import { useTreePosition } from "./useTreePosition.ts";
+import type {
+  HistoryTurn,
+  SessionListItem,
+  Activity,
+} from "../../types/api.ts";
+import {
+  label,
+  duration,
+  timing,
+  text,
+  pretty,
+  withTimes,
+} from "../../lib/history.ts";
 import type { OpenSession } from "../../types/session.ts";
-import { NativeEvidence } from "./ExecutionDetails.tsx";
+import type { LocatedGroup } from "../../lib/group-location.ts";
+import type { ActivityGroup } from "../../lib/activity-groups.ts";
+import { ActivityGroups } from "../ActivityGroups.tsx";
+import { AgentActivity } from "../AgentActivity.tsx";
+import {
+  relatedTurnDestination,
+  type TurnSource,
+} from "../../lib/related-turns.ts";
 
-interface SessionTreeProps {
-  onOpenSession?: OpenSession;
-  detail: SessionMetadataDto;
-  rollout: TimelineProps["rollout"];
-  active: boolean;
+function summary(i: Activity) {
+  const body =
+    text(i.text) ||
+    text(i.command) ||
+    text(i.tool) ||
+    text(i.prompt) ||
+    text(i.agentPath) ||
+    text(i.query) ||
+    (Array.isArray(i.changes)
+      ? i.changes.map((c) => text(c?.path)).join(", ")
+      : "");
+  if (body) return body;
+  if (Array.isArray(i.content))
+    return i.content.map((p) => text(p?.text) || text(p)).join(" ");
+  return i.id;
+}
+function related(i: Activity) {
+  const ids = [
+    i.senderThreadId,
+    i.agentThreadId,
+    ...(Array.isArray(i.receiverThreadIds) ? i.receiverThreadIds : []),
+  ];
+  return [...new Set(ids.map(text).filter(Boolean))];
+}
+interface Props {
+  turn: HistoryTurn;
+  groups: ActivityGroup[];
+  sessions: readonly SessionListItem[];
+  source: TurnSource;
+  located?: LocatedGroup;
+  open: OpenSession;
+  jump: (item: Activity) => void;
 }
 
-function InspectorBar({ onClose }: { onClose(): void }) {
-  const close = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    close.current?.focus({ preventScroll: true });
-  }, []);
+function NodeLink({
+  turn,
+  item,
+  jump,
+}: Pick<Props, "turn" | "jump"> & { item: Activity }) {
+  const ms = duration(withTimes(turn, item));
+  const agent = item.type === "subAgentActivity";
   return (
-    <div className="tree-inspector-bar">
-      <strong>来源证据</strong>
-      <button
-        ref={close}
-        type="button"
-        onClick={onClose}
-        aria-label="关闭证据面板"
-        title="关闭（Esc）"
-      >
-        ×
-      </button>
+    <button className="history-link" onClick={() => jump(item)}>
+      <b>{label(item)}</b>
+      {agent ? (
+        <AgentActivity item={item} />
+      ) : (
+        <span className="history-summary">{summary(item)}</span>
+      )}
+      <small>
+        {!agent && (text(item.status) || text(item.kind))}{" "}
+        {ms != null && `${ms} ms`} ↗
+      </small>
+    </button>
+  );
+}
+
+function RelatedSessions({
+  item,
+  groupId,
+  tree,
+}: {
+  item: Activity;
+  groupId: string;
+  tree: Props;
+}) {
+  const { source, sessions, open } = tree;
+  return related(item)
+    .filter((id) => id !== source.threadId)
+    .map((id) => {
+      const target = sessions.find((s) => (s.threadId ?? s.sessionId) === id);
+      if (!target || target.agent?.conflict)
+        return <small key={id}>无法定位 {id}</small>;
+      return (
+        <button
+          key={id}
+          onClick={() =>
+            open(
+              target.id,
+              relatedTurnDestination(target, { ...source, groupId, item }),
+            )
+          }
+        >
+          查看关联会话 · {target.title}
+        </button>
+      );
+    });
+}
+
+export function SessionTree(props: Props) {
+  const { turn, groups, jump } = props;
+  return (
+    <div className="history-tree">
+      <Stats turn={turn} />
+      <ActivityGroups groups={groups} located={props.located}>
+        {(item, group) => (
+          <div
+            className="history-node"
+            tabIndex={-1}
+            data-key={JSON.stringify([turn.id, item.id])}
+            key={item.id}
+          >
+            <NodeLink turn={turn} item={item} jump={jump} />
+            <RelatedSessions item={item} groupId={group.id} tree={props} />
+            {item.type === "collabAgentToolCall" && (
+              <pre>{pretty(item.agentsStates)}</pre>
+            )}
+          </div>
+        )}
+      </ActivityGroups>
     </div>
   );
 }
-function EvidencePanel({
-  selection,
-  scope,
-  active,
-  onClose,
-}: {
-  onClose(): void;
-  selection: TreeSelection;
-  scope: string;
-  active: boolean;
-}) {
-  const [limit, setLimit] = useState(12);
-  const events = selection.node.events.slice(0, limit);
-  const ids = new Set(events.map((event) => event.id));
-  return (
-    <aside className="task-tree-inspector" aria-label="节点证据">
-      <InspectorBar onClose={onClose} />
-      <EvidenceHeading selection={selection} />
-      {selection.node.activity &&
-        (events.length > 1 ? (
-          <ActivityBody activity={selection.node.activity} />
-        ) : (
-          <ActivityDetails activity={selection.node.activity} />
-        ))}
-      {events.map((event) => (
-        <EvidenceEvent
-          key={`${event.id}-${events.length > 1}`}
-          folded={events.length > 1 && !!selection.node.activity}
-          event={{
-            ...event,
-            relations: event.relations.filter((relation) =>
-              ids.has(relation.targetId),
-            ),
-          }}
-          scope={scope}
-          sessionId={selection.sessionId}
-          revision={selection.revision}
-          active={active}
-        />
-      ))}
-      {limit < selection.node.events.length && (
-        <button type="button" onClick={() => setLimit((value) => value + 12)}>
-          显示更多证据
-        </button>
-      )}
-    </aside>
-  );
-}
 
-function EvidenceHeading({ selection }: { selection: TreeSelection }) {
+function Stats({ turn }: { turn: HistoryTurn }) {
+  const metrics = timing(turn.items.map((item) => withTimes(turn, item)));
   return (
-    <header>
-      <nav className="task-tree-selection-path" aria-label="当前任务路径">
-        <ol>
-          {selection.path.map((label, index) => (
-            <li key={index}>{label}</li>
+    <div className="history-stats">
+      <span>工具 {metrics.count} 次</span>
+      <span>
+        工具累计 {metrics.total === null ? "未知" : metrics.total + " ms"}
+        {metrics.known < metrics.count ? "（部分记录）" : ""}
+      </span>
+      <span>
+        并行时长 {metrics.parallel === null ? "未知" : metrics.parallel + " ms"}
+      </span>
+
+      {metrics.busy !== null && <span>工具占用 {metrics.busy} ms</span>}
+      {metrics.peak !== null && <span>并发峰值 {metrics.peak}</span>}
+      {metrics.ranges.length > 0 && (
+        <details>
+          <summary>已知并行区间</summary>
+          {metrics.ranges.map((r) => (
+            <p key={r.start}>
+              {new Date(r.start).toISOString()} —{" "}
+              {new Date(r.end).toISOString()} · {r.end - r.start} ms
+            </p>
           ))}
-        </ol>
-      </nav>
-      <span>{selection.sessionTitle}</span>
-      <h3>{selection.node.title}</h3>
-      <SourceBadges node={selection.node} />
-      <NativeEvidence node={selection.node} />
-      <p>{selection.node.events.length} 条来源记录</p>
-    </header>
+        </details>
+      )}
+      {turn.rootTurnId && <span>根轮次 {turn.rootTurnId}</span>}
+    </div>
   );
-}
-
-function useEvidenceSelection(
-  setSelection: (next: TreeSelection | null) => void,
-) {
-  const origin = useRef<HTMLButtonElement | null>(null);
-  const onSelect = useCallback(
-    (next: TreeSelection | null, trigger?: HTMLButtonElement) => {
-      if (trigger) origin.current = trigger;
-      setSelection(next);
-    },
-    [setSelection],
-  );
-  function closeEvidence() {
-    setSelection(null);
-    origin.current?.focus({ preventScroll: true });
-  }
-  return { onSelect, closeEvidence };
-}
-function SessionTreePage(props: SessionTreeProps) {
-  const tree = useTreePosition(props.active, props.detail);
-  const [selection, setSelection] = useState<TreeSelection | null>(null);
-  const [expandAll, setExpandAll] = useState(false);
-  const scope = `task-evidence-${useId()}`;
-  const { onSelect, closeEvidence } = useEvidenceSelection(setSelection);
-  return (
-    <ChildWindowsProvider active={props.active} snapshot={props.detail}>
-      <section
-        ref={tree}
-        className="session-tree"
-        aria-label="会话树"
-        onKeyDown={(e) => {
-          if (e.key === "Escape" && selection) closeEvidence();
-        }}
-      >
-        <div className="session-tree-layout">
-          <nav aria-label="会话对话和执行过程">
-            <TreeSession
-              {...props}
-              ancestors={[props.detail.sessionId]}
-              instanceId={props.detail.id}
-              path={[
-                props.detail.title || props.detail.preview || "未命名会话",
-              ]}
-              onToggleReading={() => setExpandAll((value) => !value)}
-              selection={selection}
-              onSelect={onSelect}
-              expandAll={expandAll}
-            />
-          </nav>
-          {selection && (
-            <EvidencePanel
-              onClose={closeEvidence}
-              key={`${selection.instanceId}:${selection.node.id}`}
-              selection={selection}
-              scope={scope}
-              active={props.active}
-            />
-          )}
-        </div>
-      </section>
-    </ChildWindowsProvider>
-  );
-}
-
-export function SessionTree(props: SessionTreeProps) {
-  const [entered, setEntered] = useState(props.active);
-  useEffect(() => {
-    if (props.active) setEntered(true);
-  }, [props.active]);
-  if (!entered && !props.active) return null;
-  return <SessionTreePage key={props.detail.id} {...props} />;
 }

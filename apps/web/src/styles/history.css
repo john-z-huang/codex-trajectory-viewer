@@ -1,0 +1,236 @@
+.history {
+  max-width: 1100px;
+  margin: 0 auto;
+  color: #252a35;
+  font-size: 14px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.history .session-header {
+  padding: 24px 0 18px;
+  gap: 18px;
+}
+.history .session-header h1 {
+  max-height: 4.5em;
+  overflow: auto;
+}
+.history .event-count {
+  display: grid;
+  min-width: 70px;
+  color: #656b7b;
+  font-size: 12px;
+  text-align: center;
+}
+.history .event-count strong {
+  font-size: 24px;
+  color: #24293a;
+}
+.history summary {
+  cursor: pointer;
+  font-size: 12px;
+  color: #62697b;
+  padding: 7px 0;
+}
+.history button,
+.history select,
+.history input {
+  font: inherit;
+  font-size: 13px;
+  padding: 6px 10px;
+  border: 1px solid #dfe2ea;
+  border-radius: 7px;
+  background: white;
+  color: #484f66;
+  min-width: 0;
+}
+.history button,
+.history select {
+  cursor: pointer;
+}
+.history button:hover,
+.history select:hover {
+  background: #edf2ff;
+  color: #274ea3;
+}
+.history-relations,
+.history-page,
+.history-tools,
+.history-stats,
+.history-card header,
+.history-card footer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.history-relations {
+  margin: 14px 0;
+  max-height: 12rem;
+  overflow-y: auto;
+}
+.history-relations button {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.history-tools {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 14px 0;
+  background: #f5f6f8;
+  border-bottom: 1px solid #e2e5ee;
+}
+.history-tools [role="tablist"] {
+  display: flex;
+  gap: 4px;
+  margin-right: auto;
+}
+.history-tools [role="tab"] {
+  background: transparent;
+  border-color: transparent;
+  font-size: 14px;
+  font-weight: 600;
+}
+.history-tools [aria-selected="true"] {
+  background: #e0eaff;
+  color: #214ca6;
+}
+.history-page {
+  justify-content: space-between;
+  color: #636b7b;
+  font-size: 12px;
+  margin: 12px 0;
+}
+.history-turn {
+  padding: 8px 0;
+}
+.history [data-key] {
+  scroll-margin: 90px;
+  border-radius: 10px;
+}
+.history [data-key]:focus,
+.history [data-selected="true"] {
+  outline: 2px solid #8ca8e5;
+}
+.history-card {
+  background: #fff;
+  border: 1px solid #e1e5ed;
+  border-radius: 10px;
+  padding: 16px 20px;
+  margin: 10px 0;
+}
+.history-card[data-kind="userMessage"] {
+  background: #f0f5ff;
+  border-color: #ceddf9;
+}
+.history-card header,
+.history-card footer,
+.history small,
+.history-stats {
+  color: #687186;
+  font-size: 12px;
+}
+.history-card header {
+  margin-bottom: 10px;
+}
+.history-card header strong {
+  color: #304b80;
+  font-size: 13px;
+}
+.history-card header button {
+  margin-left: auto;
+}
+.history-card header button,
+.history-card footer button {
+  padding: 3px 6px;
+  font-size: 12px;
+  border: 0;
+  background: transparent;
+}
+.history-card footer {
+  padding-top: 8px;
+}
+.history-card footer code {
+  margin-left: auto;
+}
+.history pre {
+  white-space: pre-wrap;
+  word-break: break-word;
+  padding: 12px;
+  border-radius: 7px;
+  background: #f2f4f8;
+  max-height: 420px;
+  overflow: auto;
+  line-height: 1.6;
+  font-size: 12px;
+}
+.history pre.history-command {
+  color: #ebf2ff;
+  background: #222b40;
+}
+.history-tree {
+  margin: 14px 0 14px 8px;
+  border-left: 2px solid #c4d2eb;
+  padding: 4px 0 4px 20px;
+}
+.history-node {
+  position: relative;
+  margin: 10px 0;
+}
+.history-node:before {
+  content: "";
+  position: absolute;
+  left: -22px;
+  top: 21px;
+  width: 22px;
+  border-top: 2px solid #c4d2eb;
+}
+.history-node .history-link {
+  width: 100%;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  text-align: left;
+  padding: 12px 14px;
+}
+.history-link b {
+  color: #315692;
+}
+.history-link .history-summary {
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.agent-activity {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: baseline;
+  min-width: 0;
+  gap: 6px 18px;
+  color: #59667e;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.agent-activity code {
+  color: #252f44;
+}
+.agent-kind {
+  padding: 2px 8px;
+  border-radius: 5px;
+  color: #30538b;
+  background: #eaf0fa;
+}
+.agent-kind code {
+  margin-left: 6px;
+  color: inherit;
+  font-weight: 400;
+}
+.history-stats span {
+  padding: 5px 9px;
+  border-radius: 5px;
+  background: #e9edf5;
+}

@@ -40,47 +40,17 @@ test("sidebar selection opens a new mounted tab and restores each tab's reading 
   const detailRequests = new Map();
   globalThis.fetch = async (input) => {
     const url = new URL(String(input), "http://localhost/");
+    if (url.pathname === "/api/pinned-projects")
+      return jsonResponse({
+        pinnedProjects: [...new Set(sessions.map((s) => s.cwd))],
+      });
     if (url.pathname === "/api/sessions") return jsonResponse(sessions);
     const sessionId = decodeURIComponent(url.pathname.split("/").at(-1));
     const session = sessions.find((item) => item.id === sessionId);
-    if (session && url.searchParams.get("view") === "history") {
-      return jsonResponse({
-        supplement: [
-          {
-            database: "thread_history_1.sqlite",
-            available: true,
-            tables: [
-              {
-                table: "thread_items",
-                rows: [],
-                pagination: {
-                  page: Number(url.searchParams.get("historyPage")),
-                  totalRows: 100,
-                  hasMore: true,
-                },
-              },
-            ],
-          },
-        ],
-      });
-    }
-    if (session && url.searchParams.get("view") === "window") {
+
+    if (session) {
       detailRequests.set(sessionId, (detailRequests.get(sessionId) || 0) + 1);
-      return jsonResponse(
-        windowResponse(session, longTimeline, [
-          {
-            database: "thread_history_1.sqlite",
-            available: true,
-            tables: [
-              {
-                table: "thread_items",
-                rows: [],
-                pagination: { page: 1, totalRows: 100, hasMore: true },
-              },
-            ],
-          },
-        ]),
-      );
+      return jsonResponse(windowResponse(session, longTimeline));
     }
     return { ok: false, status: 404 };
   };
@@ -122,273 +92,56 @@ test("sidebar selection opens a new mounted tab and restores each tab's reading 
     const firstPanel = rootElement.querySelector(
       '.session-tab-panels > [role="tabpanel"]',
     );
-    assert.ok(firstPanel);
-    assert.equal(
-      rootElement.querySelectorAll('.session-tabs [role="tab"]').length,
-      1,
-    );
-    assert.ok(
-      rootElement.querySelectorAll(".session-list .session-item").length <= 100,
-    );
-    assert.ok(
-      rootElement.querySelectorAll(".session-list .session-item").length > 0,
-    );
-    assert.ok(
-      firstPanel
-        .querySelector(".session-source-panel")
-        .querySelectorAll(".event-card").length <= 100,
-    );
-    assert.ok(
-      firstPanel
-        .querySelector(".session-source-panel")
-        .querySelectorAll(".event-card").length > 0,
-    );
-    const firstEvent = firstPanel.querySelector(".event-card");
-    const timelineObserver = TestIntersectionObserver.instances.at(-1);
-    assert.ok(timelineObserver);
-    await act(async () =>
-      timelineObserver.callback([
-        { target: firstEvent, isIntersecting: true, intersectionRatio: 1 },
-      ]),
-    );
-    const collapseFirstEvent = firstEvent.querySelector(
-      '[aria-label="收起第 1 行 JSONL 对象"]',
-    );
-    assert.ok(collapseFirstEvent);
-    await act(async () =>
-      collapseFirstEvent.dispatchEvent(
-        new window.MouseEvent("click", { bubbles: true }),
-      ),
-    );
-    assert.ok(
-      firstEvent.querySelector(".event-body").classList.contains("collapsed"),
-    );
-    assert.equal(firstPanel.querySelector(".event-card"), firstEvent);
-    assert.equal(TestIntersectionObserver.instances.at(-1), timelineObserver);
-    assert.equal(
-      timelineObserver.disconnectCount,
-      0,
-      "collapsing keeps the timeline observer connected",
-    );
-    // 收起触发的平滑滚动完成后再模拟用户的新滚动，避免旧动画覆盖测试位置。
-    await act(
-      async () =>
-        new Promise((resolve) =>
-          window.requestAnimationFrame(() =>
-            window.requestAnimationFrame(resolve),
-          ),
-        ),
-    );
+
+    assert.equal(firstPanel.querySelectorAll(".history-card").length, 120);
+    const tabs = () => [
+      ...rootElement.querySelectorAll('.session-tabs [role="tab"]'),
+    ];
+    const open = async (name) =>
+      act(async () =>
+        rootElement
+          .querySelector('[aria-label="打开会话：Session ' + name + '"]')
+          .click(),
+      );
+    const raw = firstPanel.querySelector(".history-card footer button");
+    await act(async () => raw.click());
     firstPanel.scrollTop = 420;
     const sidebar = rootElement.querySelector(".session-list");
     sidebar.scrollTop = 180;
-
-    const secondSessionButton = rootElement.querySelector(
-      '[aria-label="打开会话：Session B"]',
+    await open("B");
+    const second = rootElement.querySelector(
+      ".session-tab-panel:not([hidden])",
     );
-    assert.ok(secondSessionButton);
-    await act(async () => {
-      secondSessionButton.dispatchEvent(
-        new window.MouseEvent("click", { bubbles: true }),
-      );
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
-
-    const panels = [
-      ...rootElement.querySelectorAll(
-        '.session-tab-panels > [role="tabpanel"]',
-      ),
-    ];
-    assert.equal(panels.length, 2);
-    assert.equal(panels[0].hidden, true);
-    assert.equal(panels[0].scrollTop, 420);
-    assert.ok(
-      panels[1]
-        .querySelector(".session-source-panel")
-        .querySelectorAll(".event-card").length <= 100,
-    );
-    assert.ok(
-      panels[1]
-        .querySelector(".session-source-panel")
-        .querySelectorAll(".event-card").length > 0,
-    );
-    assert.equal(panels[1].hidden, false);
+    assert.notEqual(second, firstPanel);
     assert.equal(sidebar.scrollTop, 180);
-
-    const panelIdentities = [...panels];
-    const requestsAfterOpen = new Map(detailRequests);
-    await act(async () => {
-      secondSessionButton.dispatchEvent(
-        new window.MouseEvent("click", { bubbles: true }),
-      );
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
-    assert.equal(
-      rootElement.querySelectorAll(
-        '.session-tab-panels > [role="tabpanel"]',
-      )[1],
-      panelIdentities[1],
-    );
-    assert.deepEqual(
-      detailRequests,
-      requestsAfterOpen,
-      "repeatedly opening the active session starts no detail request",
-    );
-
-    const firstSessionButton = rootElement.querySelector(
-      '[aria-label="打开会话：Session A"]',
-    );
-    const requestsBeforeBackgroundReuse = new Map(detailRequests);
-    await act(async () => {
-      firstSessionButton.dispatchEvent(
-        new window.MouseEvent("click", { bubbles: true }),
-      );
-      firstSessionButton.dispatchEvent(
-        new window.MouseEvent("click", { bubbles: true }),
-      );
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
-    assert.equal(
-      rootElement.querySelectorAll('.session-tab-panels > [role="tabpanel"]')
-        .length,
-      2,
-    );
-    assert.equal(
-      [...rootElement.querySelectorAll('.session-tabs [role="tab"]')].filter(
-        (tab) => tab.getAttribute("aria-selected") === "true",
-      ).length,
-      1,
-    );
-    assert.equal(
-      [...rootElement.querySelectorAll('.session-tabs [role="tab"]')].find(
-        (tab) => tab.getAttribute("aria-selected") === "true",
-      )?.textContent,
-      "Session A",
-    );
-    assert.equal(
-      rootElement.querySelector('.session-tab-panels > [role="tabpanel"]'),
-      panelIdentities[0],
-    );
-    assert.equal(panels[0].hidden, false);
-    assert.equal(panels[0].scrollTop, 420);
-    assert.ok(
-      panels[0].querySelector(".event-body").classList.contains("collapsed"),
-    );
-    assert.equal(panels[1].hidden, true);
-    assert.deepEqual(
-      detailRequests,
-      requestsBeforeBackgroundReuse,
-      "repeatedly opening a background session starts no detail request",
-    );
-
-    const firstTab = [
-      ...rootElement.querySelectorAll('.session-tabs [role="tab"]'),
-    ].find((tab) => tab.textContent.includes("Session A"));
-    const secondTab = [
-      ...rootElement.querySelectorAll('.session-tabs [role="tab"]'),
-    ].find((tab) => tab.textContent.includes("Session B"));
-    assert.ok(firstTab && secondTab);
-    await act(async () => {
-      secondTab.dispatchEvent(
-        new window.MouseEvent("click", { bubbles: true }),
-      );
-    });
-    assert.equal(panels[1].hidden, false);
+    assert.equal(tabs().length, 2);
+    assert.equal(firstPanel.hidden, true);
+    await open("A");
+    assert.equal(firstPanel.hidden, false);
+    assert.equal(firstPanel.scrollTop, 420);
+    assert.equal(raw.getAttribute("aria-expanded"), "true");
+    assert.equal(second.hidden, true);
+    assert.equal(detailRequests.get("session-a"), 1);
+    await act(async () => tabs()[1].click());
+    assert.equal(second.hidden, false);
     await act(async () =>
-      firstTab.dispatchEvent(new window.MouseEvent("click", { bubbles: true })),
+      rootElement.querySelectorAll(".session-tab-close")[1].click(),
     );
-    assert.equal(panels[0].hidden, false);
-    assert.equal(panels[1].hidden, true);
-
-    const closeSecondTab = rootElement.querySelector(
-      '[aria-label="关闭会话标签：Session B"]',
-    );
-    const secondTimelineObserver = [...TestIntersectionObserver.instances]
-      .reverse()
-      .find((observer) => observer.options.root === panels[1]);
-    assert.ok(secondTimelineObserver);
-    await act(async () => {
-      closeSecondTab.dispatchEvent(
-        new window.MouseEvent("click", { bubbles: true }),
-      );
-    });
-    assert.equal(
-      rootElement.querySelectorAll('.session-tab-panels > [role="tabpanel"]')
-        .length,
-      1,
-    );
-    assert.equal(
-      rootElement
-        .querySelector('.session-tabs [role="tab"]')
-        .getAttribute("aria-selected"),
-      "true",
-    );
-    assert.equal(
-      rootElement.querySelector('.session-tab-panels > [role="tabpanel"]')
-        .scrollTop,
-      420,
-    );
-    assert.equal(
-      secondTimelineObserver.disconnectCount,
-      1,
-      "backgrounding a tab disconnects its timeline observer before close",
-    );
-
-    const requestsBeforeReopen = detailRequests.get("session-b");
-    await act(async () => {
-      secondSessionButton.dispatchEvent(
-        new window.MouseEvent("click", { bubbles: true }),
-      );
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
-    const reopenedPanel = rootElement.querySelector(
-      '.session-tab-panels > [role="tabpanel"]:not([hidden])',
-    );
+    assert.equal(tabs().length, 1);
+    assert.equal(firstPanel.hidden, false);
+    await open("B");
+    assert.equal(detailRequests.get("session-b"), 2);
     assert.notEqual(
-      reopenedPanel,
-      panelIdentities[1],
-      "reopening after close creates a fresh panel instance",
+      rootElement.querySelector(".session-tab-panel:not([hidden])"),
+      second,
     );
-    assert.ok(
-      detailRequests.get("session-b") > requestsBeforeReopen,
-      "reopening after close fetches fresh detail",
+    await act(async () =>
+      rootElement.querySelectorAll(".session-tab-close")[1].click(),
     );
-    const activeTabClose = rootElement.querySelector(
-      '[aria-label="关闭会话标签：Session B"]',
+    await act(async () =>
+      rootElement.querySelector(".session-tab-close").click(),
     );
-    await act(async () => {
-      activeTabClose.dispatchEvent(
-        new window.MouseEvent("click", { bubbles: true }),
-      );
-    });
-    assert.equal(
-      rootElement.querySelectorAll('.session-tab-panels > [role="tabpanel"]')
-        .length,
-      1,
-    );
-    assert.equal(
-      rootElement.querySelector('.session-tabs [role="tab"]').textContent,
-      "Session A",
-    );
-    assert.equal(
-      rootElement.querySelector('.session-tab-panels > [role="tabpanel"]')
-        .scrollTop,
-      420,
-    );
-
-    const closeLastTab = rootElement.querySelector(
-      '[aria-label="关闭会话标签：Session A"]',
-    );
-    await act(async () => {
-      closeLastTab.dispatchEvent(
-        new window.MouseEvent("click", { bubbles: true }),
-      );
-    });
-    assert.equal(
-      rootElement.querySelectorAll('.session-tab-panels > [role="tabpanel"]')
-        .length,
-      0,
-    );
+    assert.equal(tabs().length, 0);
     assert.match(
       rootElement.querySelector(".welcome h1").textContent,
       /选择一个会话/,

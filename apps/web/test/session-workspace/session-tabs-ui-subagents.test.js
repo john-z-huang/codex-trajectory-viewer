@@ -58,59 +58,42 @@ test("父会话中的子代理入口打开独立标签并呈现子代理身份�
         },
       }),
     },
+    {
+      id: "guardian-file",
+      sessionId: "guardian-id",
+      threadId: "guardian-id",
+      parentThreadId: "parent-id",
+      guardian: true,
+      agent: null,
+      title: "Guardian review",
+      cwd: "/other",
+      timestamp: "2026-10-15T00:02:00Z",
+    },
   ];
   let childDetailRequests = 0;
   globalThis.fetch = async (input) => {
     const url = new URL(String(input), "http://localhost/");
+    if (url.pathname === "/api/pinned-projects")
+      return jsonResponse({ pinnedProjects: ["/project", "/other"] });
     if (url.pathname === "/api/sessions") return jsonResponse(sessions);
     const id = decodeURIComponent(url.pathname.split("/").at(-1));
-    if (id === "parent-file")
-      return jsonResponse(
-        windowResponse(
-          sessions[0],
-          "",
-          [],
-          [
-            {
-              ...sessions[1],
-              agent: {
-                parentThreadId: "parent-id",
-                parentSessionId: "parent-file",
-                parentTitle: "Parent session",
-                agentPath: "/root/research/worker",
-                role: "explorer",
-              },
-              threadId: "child-id",
-              activityStatus: "completed",
-              available: true,
-              reason: null,
-            },
-          ],
-        ),
-      );
+
+    if (id === "parent-file") return jsonResponse(windowResponse(sessions[0]));
+    if (id === "guardian-file")
+      return jsonResponse(windowResponse(sessions[2], "guardian only record"));
     if (id === "child-file") {
-      childDetailRequests += 1;
+      childDetailRequests++;
       return jsonResponse(
         windowResponse(
           {
             ...sessions[1],
             agent: {
               parentThreadId: "parent-id",
-              parentSessionId: "parent-file",
-              parentTitle: "Parent session",
               agentPath: "/root/research/worker",
               role: "explorer",
             },
           },
-          JSON.stringify({
-            timestamp: "2026-10-15T00:01:00Z",
-            type: "response_item",
-            payload: {
-              type: "message",
-              role: "assistant",
-              content: [{ type: "input_text", text: "child only record" }],
-            },
-          }),
+          "child only record",
         ),
       );
     }
@@ -141,6 +124,11 @@ test("父会话中的子代理入口打开独立标签并呈现子代理身份�
       "激活父会话时聚合项仍默认收起",
     );
     await act(async () => rootElement.querySelector(".session-toggle").click());
+    assert.equal(
+      rootElement.querySelectorAll(".session-group-toggle").length,
+      1,
+    );
+    assert.equal(rootElement.querySelectorAll(".session-item").length, 3);
     await act(async () => {
       rootElement
         .querySelector('[aria-label="打开会话：Parent session"]')
@@ -153,12 +141,26 @@ test("父会话中的子代理入口打开独立标签并呈现子代理身份�
     assert.match(childSessionRow.textContent, /子代理会话/);
     assert.match(childSessionRow.textContent, /父会话：Parent session/);
     assert.match(
-      rootElement.querySelector(".subagent-section").textContent,
+      rootElement.querySelector(".history-relations").textContent,
       /research\/worker/,
     );
-    const openChild = rootElement.querySelector(
-      '[aria-label="打开子代理轨迹：research/worker"]',
+    const guardian = rootElement.querySelectorAll(
+      ".history-relations button",
+    )[1];
+    assert.match(guardian.textContent, /Guardian会话.*Guardian review/);
+    await act(async () => guardian.click());
+    const active = () =>
+      rootElement.querySelector(".session-tab-panel:not([hidden])");
+    assert.match(active().textContent, /guardian only record/);
+    const back = active().querySelector(".history-relations button");
+    assert.match(back.textContent, /父会话.*Parent session/);
+    await act(async () => back.click());
+    assert.match(active().querySelector("h1").textContent, /Parent session/);
+    assert.equal(
+      rootElement.querySelectorAll('.session-tabs [role="tab"]').length,
+      2,
     );
+    const openChild = rootElement.querySelector(".history-relations button");
     assert.ok(openChild);
     await act(async () => {
       openChild.dispatchEvent(
@@ -168,7 +170,7 @@ test("父会话中的子代理入口打开独立标签并呈现子代理身份�
     });
     assert.equal(
       rootElement.querySelectorAll('.session-tabs [role="tab"]').length,
-      2,
+      3,
     );
     assert.match(
       rootElement.querySelector(
@@ -191,7 +193,7 @@ test("父会话中的子代理入口打开独立标签并呈现子代理身份�
     });
     assert.equal(
       rootElement.querySelectorAll('.session-tabs [role="tab"]').length,
-      2,
+      3,
     );
     assert.equal(childDetailRequests, childRequestsBeforeSidebarOpen);
     assert.match(

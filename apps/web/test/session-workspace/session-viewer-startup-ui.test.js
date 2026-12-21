@@ -4,29 +4,7 @@ import { Window } from "happy-dom";
 import React, { act } from "react";
 import { createServer } from "vite";
 
-function detailPayload(session) {
-  const raw = JSON.stringify({
-    type: "event_msg",
-    payload: { type: "user_message", message: "Synthetic startup detail" },
-  });
-  return {
-    ...session,
-    filename: "synthetic.jsonl",
-    supplement: [],
-    subagents: [],
-    rollout: {
-      revision: "startup-revision",
-      totalLines: 1,
-      totalBytes: raw.length,
-      startLine: 1,
-      endLine: 1,
-      pageSize: 32,
-      warnings: [],
-    },
-    lines: [{ lineNumber: 1, byteLength: raw.length, raw }],
-  };
-}
-
+import { windowResponse } from "./fixtures/session-tabs-ui-helpers.js";
 function installBrowserGlobals(window) {
   const previous = new Map();
   const globals = {
@@ -79,13 +57,21 @@ function createSessionApi() {
   const api = { listCalls: 0, details: [] };
   async function fetch(input) {
     const url = new URL(String(input), "http://localhost/");
+    if (url.pathname === "/api/pinned-projects")
+      return {
+        ok: true,
+        json: async () => ({ pinnedProjects: ["/synthetic/startup"] }),
+      };
     if (url.pathname === "/api/sessions") {
       api.listCalls += 1;
       return { ok: true, json: async () => sessions };
     }
     api.details.push(url.pathname + url.search);
-    assert.equal(url.searchParams.get("view"), "window");
-    return { ok: true, json: async () => detailPayload(sessions[0]) };
+    assert.equal(url.search, "");
+    return {
+      ok: true,
+      json: async () => windowResponse(sessions[0], "Synthetic startup detail"),
+    };
   }
   return { api, fetch };
 }
@@ -165,7 +151,7 @@ test("展开聚合项不读取轨迹，点击组内会话才请求并显示内�
   );
   await settleReact();
   assert.equal(api.details.length, 1);
-  assert.match(api.details[0], /^\/api\/sessions\/session-a\?/);
+  assert.match(api.details[0], /^\/api\/sessions\/session-a$/);
   assert.equal(host.querySelectorAll('.session-tabs [role="tab"]').length, 1);
   assert.match(
     host.querySelector(".session-tab-panel").textContent,

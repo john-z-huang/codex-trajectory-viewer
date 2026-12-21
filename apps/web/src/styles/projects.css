@@ -105,16 +105,3 @@
   outline: 2px solid #5269b9;
   outline-offset: -2px;
 }
-
-.session-missing-parent {
-  min-width: 0;
-  padding: 9px 6px;
-  font-size: 11px;
-  overflow-wrap: anywhere;
-}
-
-.session-missing-parent small {
-  display: block;
-  margin-top: 4px;
-  color: #696c75;
-}

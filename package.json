@@ -13,17 +13,17 @@
     "dev:server": "node scripts/dev.js --server-only",
     "dev:web": "pnpm --filter @codex-trajectory/web run dev",
     "dev:client": "pnpm run dev:web",
-    "build:shared": "pnpm --filter @codex-trajectory/rollout-preview run build",
+    "build:shared": "pnpm --filter @codex-trajectory/session-preview run build",
     "build:server": "pnpm --filter @codex-trajectory/server run build",
     "build:web": "pnpm --filter @codex-trajectory/web run build",
     "build": "pnpm run build:server && pnpm run build:web",
     "build:all": "pnpm run build",
     "start": "pnpm --filter @codex-trajectory/server run start",
-    "typecheck:shared": "pnpm --filter @codex-trajectory/rollout-preview run typecheck",
+    "typecheck:shared": "pnpm --filter @codex-trajectory/session-preview run typecheck",
     "typecheck:server": "pnpm --filter @codex-trajectory/server run typecheck",
     "typecheck:client": "pnpm --filter @codex-trajectory/web run typecheck",
     "typecheck": "pnpm -r run typecheck",
-    "test:shared": "pnpm --filter @codex-trajectory/rollout-preview run test",
+    "test:shared": "pnpm --filter @codex-trajectory/session-preview run test",
     "test:server": "pnpm --filter @codex-trajectory/server run test",
     "test:web": "pnpm --filter @codex-trajectory/web run test",
     "test:integration": "pnpm run build:server && pnpm --filter @codex-trajectory/integration-tests run test",
@@ -41,7 +41,10 @@
     "format:check": "node scripts/quality.js format:check",
     "format:all": "node scripts/quality.js format:all",
     "format:check:all": "node scripts/quality.js format:check:all",
-    "check": "pnpm run lint && pnpm run format:check"
+    "check": "pnpm run lint && pnpm run format:check",
+    "protocol:update": "node scripts/update-codex-protocol.js",
+    "protocol:check": "node scripts/update-codex-protocol.js --check",
+    "test:app-server": "pnpm run build:server && VIEWER_TEST_CODEX=codex node --test integration-tests/test/app-server-readonly.test.js"
   },
   "packageManager": "pnpm@10.18.3"
 }

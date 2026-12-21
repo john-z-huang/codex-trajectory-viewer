@@ -10,7 +10,7 @@ export default defineConfig({
     host: "127.0.0.1",
     // 工作区根包含归档和服务端源码，开发页面仅需 Web、预览包与 pnpm 依赖。
     fs: {
-      allow: [".", "../../packages/rollout-preview", "../../node_modules"].map(
+      allow: [".", "../../packages/session-preview", "../../node_modules"].map(
         (directory) => fileURLToPath(new URL(directory, import.meta.url)),
       ),
     },

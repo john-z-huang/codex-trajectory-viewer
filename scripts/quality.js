@@ -70,6 +70,12 @@ async function gitCandidatePaths(root, all) {
 }
 
 function isAllowedSourcePath(relative) {
+  if (
+    relative.startsWith("packages/codex-app-server-protocol/src/") ||
+    relative ===
+      "apps/server/server/codex-app-server-protocol-impl/responses.ts"
+  )
+    return false;
   if (path.isAbsolute(relative) || sourceDataExtension.test(relative))
     return false;
   return !relative

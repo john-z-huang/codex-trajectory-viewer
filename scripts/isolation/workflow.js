@@ -1,5 +1,13 @@
 import assert from "node:assert/strict";
-import { cp, mkdir, mkdtemp, readFile, realpath, rm } from "node:fs/promises";
+import {
+  cp,
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { verifyIndependentBuildTargets } from "./builds.js";
@@ -41,7 +49,13 @@ async function createContext(projectRoot) {
     path.join(await realpath(os.tmpdir()), "ctv-workspace-isolation-"),
   );
   const userHome = path.join(tempRoot, "synthetic-user-home");
-  await mkdir(userHome);
+  // 两种独立部署都通过置顶配置发现模拟 App Server 的线程。
+  const config = path.join(userHome, ".config", "codex-trajectory-viewer");
+  await mkdir(config, { recursive: true });
+  await writeFile(
+    path.join(config, "pinned-projects.json"),
+    JSON.stringify({ pinnedProjects: ["/synthetic/project"] }),
+  );
 
   const environment = createSyntheticEnvironment(
     projectRoot,
@@ -78,6 +92,10 @@ function createSyntheticEnvironment(projectRoot, tempRoot, userHome) {
     NODE_PATH: "",
     NODE_OPTIONS: "",
     PATH: pathWithoutCheckoutTools,
+    CODEX_BIN: path.join(
+      tempRoot,
+      "checkout/apps/server/test/support/fake-codex.js",
+    ),
     CODEX_HOME: path.join(tempRoot, "synthetic-codex"),
     CODEX_SQLITE_HOME: path.join(tempRoot, "synthetic-sqlite"),
   };
@@ -107,7 +125,7 @@ async function assertSharedPackageDependencies(checkout) {
       await readFile(path.join(checkout, packageName, "package.json"), "utf8"),
     );
     assert.equal(
-      manifest.dependencies?.["@codex-trajectory/rollout-preview"],
+      manifest.dependencies?.["@codex-trajectory/session-preview"],
       "workspace:*",
       packageName + " must declare its shared package dependency",
     );

@@ -1,76 +1,114 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { handleSessionApi } from "../session-api.js";
 import {
-  RolloutReaderError,
-  type RolloutReaderStore,
-} from "../rollout-reader.js";
+  HistoryError,
+  type CodexAppServerProtocolImplWarp,
+} from "../codex-app-server-protocol-impl-warp/index.js";
 import { serveStaticFile } from "../static-files.js";
-export interface AppHandlerOptions {
-  home: string;
-  sqliteHome: string;
-  root: string;
-  reader: RolloutReaderStore;
+import { pinLimit, type PinnedProjects } from "../pinned-projects.js";
+
+async function savePins(request: IncomingMessage, pins: PinnedProjects) {
+  const { host, origin } = request.headers;
+  if (
+    !host ||
+    !/^(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?$/i.test(host) ||
+    (origin && origin !== "http://" + host)
+  )
+    throw new HistoryError("仅允许本机同源修改配置", 403);
+  if (
+    request.headers["content-type"]?.split(";")[0].trim() !== "application/json"
+  )
+    throw new HistoryError("请使用 JSON 提交置顶项目", 415);
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of request.iterator({ destroyOnReturn: false })) {
+    size += chunk.length;
+    if (size > pinLimit) throw new HistoryError("置顶项目配置过大", 413);
+    chunks.push(chunk);
+  }
+  return pins.save(Buffer.concat(chunks).toString("utf8"));
 }
 
-interface HttpRequest {
-  request: IncomingMessage;
-  response: ServerResponse;
-  url: URL;
+function isPinUpdate(request: IncomingMessage, url: URL) {
+  return (
+    request.method === "PUT" &&
+    url.pathname === "/api/pinned-projects" &&
+    !url.search
+  );
 }
 
-async function dispatchRequest(
-  context: HttpRequest,
-  options: AppHandlerOptions,
-) {
-  const { request, response, url } = context;
-  if (request.method !== "GET") {
-    response.writeHead(405).end();
-    return;
-  }
-  const handled = await handleSessionApi({
-    ...context,
-    home: options.home,
-    sqliteHome: options.sqliteHome,
-    reader: options.reader,
-  });
-  if (handled) return;
-  if (url.pathname.startsWith("/api/")) {
-    response.writeHead(404).end();
-    return;
-  }
-  await serveStaticFile(url, response, options.root);
-}
-
-function sendRequestError(response: ServerResponse, error: unknown) {
-  if (response.destroyed || response.writableEnded) return;
-  if (response.headersSent) {
-    response.destroy();
-    return;
-  }
-  if (error instanceof RolloutReaderError) {
-    response
-      .writeHead(error.status, {
-        "Content-Type": "application/json; charset=utf-8",
-      })
-      .end(JSON.stringify({ error: error.message, code: error.code }));
-    return;
-  }
-  if (error instanceof Error && error.name === "AbortError") return;
+function sendFailure(response: ServerResponse, error: unknown) {
+  if (response.destroyed) return;
+  const failure =
+    error instanceof HistoryError
+      ? error
+      : new HistoryError("历史读取失败，请刷新。", 500);
   response
-    .writeHead(500, { "Content-Type": "application/json; charset=utf-8" })
-    .end(JSON.stringify({ error: "Internal server error" }));
+    .writeHead(failure.status, {
+      "Content-Type": "application/json; charset=utf-8",
+    })
+    .end(JSON.stringify({ error: failure.message }));
 }
 
-export function createRequestHandler(options: AppHandlerOptions) {
+export function createRequestHandler({
+  api,
+  root,
+  pins,
+}: {
+  api: CodexAppServerProtocolImplWarp;
+  root: string;
+  pins: PinnedProjects;
+}) {
   return async (request: IncomingMessage, response: ServerResponse) => {
+    const signal = prepareResponse(response);
     try {
       const url = new URL(request.url ?? "/", "http://127.0.0.1");
-      const context = { request, response, url };
-      response.setHeader("X-Content-Type-Options", "nosniff");
-      response.setHeader("Cache-Control", "no-store");
-      await dispatchRequest(context, options);
+      const write = isPinUpdate(request, url);
+      if (request.method !== "GET" && !write) {
+        response.writeHead(405).end();
+        return;
+      }
+      if (!url.pathname.startsWith("/api/"))
+        return await serveStaticFile(url, response, root);
+      if (request.headers["sec-fetch-site"] === "cross-site")
+        throw new HistoryError("仅允许本机查看器访问", 403);
+      const result = write
+        ? await savePins(request, pins)
+        : await route({ api, pins }, url, signal);
+      if (!response.destroyed)
+        response
+          .writeHead(200, { "Content-Type": "application/json; charset=utf-8" })
+          .end(JSON.stringify(result));
     } catch (error) {
-      sendRequestError(response, error);
+      sendFailure(response, error);
     }
   };
+}
+
+async function route(
+  { api, pins }: { api: CodexAppServerProtocolImplWarp; pins: PinnedProjects },
+  url: URL,
+  signal: AbortSignal,
+) {
+  const match = /^\/api\/sessions\/([\w-]+)$/.exec(url.pathname);
+
+  if (url.pathname === "/api/pinned-projects" && !url.search)
+    return pins.read();
+  if (url.pathname === "/api/sessions") {
+    const { pinnedProjects } = await pins.read();
+    if (!url.search) return api.list({ cwd: pinnedProjects, signal });
+    const query = url.searchParams.get("q")?.trim();
+    if (!query || url.searchParams.size !== 1 || query.includes("\0"))
+      throw new HistoryError("无效的项目或会话搜索", 400);
+    return api.search(query, pinnedProjects, signal);
+  } else if (match) return api.detail(match[1], url, signal);
+  else throw new HistoryError("未知的历史查询", 404);
+}
+
+function prepareResponse(response: ServerResponse) {
+  const abort = new AbortController();
+  response.once("close", () => abort.abort());
+  response.setHeader("Cache-Control", "no-store");
+  response.setHeader("X-Content-Type-Options", "nosniff");
+  response.setHeader("Cross-Origin-Resource-Policy", "same-origin");
+  return abort.signal;
 }

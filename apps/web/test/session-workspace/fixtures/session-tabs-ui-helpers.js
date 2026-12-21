@@ -22,53 +22,35 @@ export const sessions = [
   })),
 ];
 
-export const longTimeline = Array.from({ length: 120 }, (_, index) =>
-  JSON.stringify({
-    timestamp: `2026-10-15T00:${String(Math.floor(index / 60)).padStart(2, "0")}:${String(index % 60).padStart(2, "0")}Z`,
-    type: "response_item",
-    payload: {
-      type: "message",
-      role: "user",
-      content: [{ type: "input_text", text: `Synthetic message ${index}` }],
-    },
-  }),
-).join("\n");
-
+export const longTimeline = Array.from(
+  { length: 120 },
+  (_, index) => "Synthetic message " + index,
+);
 export function jsonResponse(value) {
   return { ok: true, json: async () => value };
 }
-
-export function windowResponse(
-  session,
-  contents = "",
-  supplement = [],
-  subagents = [],
-) {
-  const rows = contents ? contents.split("\n") : [];
-  const startLine = rows.length ? 1 : 0;
-  const pageRows = rows.slice(0, 32).map((raw, index) => ({
-    lineNumber: index + 1,
-    byteLength: new TextEncoder().encode(raw).byteLength,
-    raw,
-  }));
+export function windowResponse(session, content = []) {
+  const threadId = session.threadId || session.sessionId || session.id;
   return {
-    ...session,
-    filename: `${session.id}.jsonl`,
-    supplement,
-    subagents,
-    rollout: {
-      revision: `${session.id}-revision`,
-      totalLines: rows.length,
-      totalBytes: new TextEncoder().encode(contents).byteLength,
-      pageSize: 32,
-      startLine,
-      endLine: pageRows.at(-1)?.lineNumber ?? 0,
-      warnings: [],
+    summary: { ...session, threadId },
+    thread: {
+      id: threadId,
+      historyMode: "legacy",
+      parentThreadId: session.agent?.parentThreadId,
     },
-    lines: pageRows,
+    turns: [
+      {
+        id: "turn",
+        status: "completed",
+        items: [content]
+          .flat()
+          .map((text, n) => ({ id: String(n), type: "agentMessage", text })),
+      },
+    ],
+    itemsRevision: null,
+    nextCursor: null,
   };
 }
-
 export class TestIntersectionObserver {
   static instances = [];
 

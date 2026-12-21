@@ -29,8 +29,8 @@ export async function startTargetServices(context) {
   );
   throwIfAborted(signal);
   lifecycle.apiServer = createAppServer({
-    home: fixtures.home,
-    sqliteHome: fixtures.sqliteHome,
+    client: fixtures.client,
+    configDir: fixtures.configDir,
     root: WEB_ROOT,
   });
   const apiPort = await listen(lifecycle.apiServer);

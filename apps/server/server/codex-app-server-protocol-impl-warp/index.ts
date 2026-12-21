@@ -1,0 +1,172 @@
+import * as Effect from "effect/Effect";
+import path from "node:path";
+import type {
+  ThreadItem,
+  ThreadTurnsListTurn,
+} from "@codex-trajectory/codex-app-server-protocol/v2";
+import { HistoryError, type Queries } from "./client.js";
+import {
+  discoverSessions,
+  matchingProjects,
+  nextPage,
+  type Summary,
+  type DiscoveryOptions,
+} from "./discovery.js";
+import { projectKey } from "./project-scope.js";
+import { relatedSessions } from "./related-sessions.js";
+
+export { discoverSessions };
+export { CodexClient, HistoryError, type Queries } from "./client.js";
+export class CodexAppServerProtocolImplWarp {
+  private index = new Map<string, Summary>();
+  constructor(private client: Queries) {}
+  async list(options: DiscoveryOptions = {}) {
+    const rows = await discoverSessions(this.client, options);
+    options.signal?.throwIfAborted();
+    // 其他搜索结果中的已打开标签仍需按原 ID 读取详情。
+    for (const row of rows) this.index.set(row.id, row);
+    return rows;
+  }
+  async search(query: string, pinned: string[], signal: AbortSignal) {
+    const projects = path.isAbsolute(query)
+      ? [path.resolve(query)]
+      : await matchingProjects(this.client, query, signal);
+    const excluded = new Set(pinned.map(projectKey));
+    return this.list({
+      cwd: projects.filter((cwd) => !excluded.has(projectKey(cwd))),
+      signal,
+    });
+  }
+  private async readThread(threadId: string) {
+    const { thread } = await this.client.request("thread/read", {
+      threadId,
+      includeTurns: false,
+    });
+    if (
+      thread?.id !== threadId ||
+      !["legacy", "paginated"].includes(thread.historyMode)
+    )
+      throw new HistoryError("线程或历史版本不匹配。");
+    return thread;
+  }
+  async detail(id: string, url: URL, signal: AbortSignal) {
+    const cursor = parseCursor(url);
+    const summary = this.index.get(id);
+    if (!summary) throw new HistoryError("会话不存在，请刷新列表。", 404);
+    const threadId = summary.threadId;
+    signal.throwIfAborted();
+    const thread = await this.readThread(threadId);
+    signal.throwIfAborted();
+    const paginated = thread.historyMode === "paginated";
+    const page = await this.client.request("thread/turns/list", {
+      threadId,
+      cursor,
+      limit: 20,
+      sortDirection: "desc",
+      itemsView: paginated ? "notLoaded" : "full",
+    });
+    const turns = await this.hydrate(page.data, {
+      threadId,
+      paginated,
+      signal,
+    });
+    signal.throwIfAborted();
+    const goal = cursor
+      ? undefined
+      : await this.client.request("thread/goal/get", { threadId }).then(
+          (r) => r.goal,
+          () => undefined,
+        );
+    const nextCursor = nextPage(
+      page.nextCursor,
+      new Set(cursor ? [cursor] : []),
+    );
+    const related = await relatedSessions(this.client, this.index, {
+      parent: summary,
+      turns,
+      signal,
+    });
+    return {
+      summary,
+      relatedSessions: related,
+      thread,
+      goal,
+      turns: turns.reverse(),
+      nextCursor,
+      itemsRevision: page.itemsRevision ?? null,
+    };
+  }
+  private hydrate(
+    data: ThreadTurnsListTurn[],
+    {
+      threadId,
+      paginated,
+      signal,
+    }: { threadId: string; paginated: boolean; signal: AbortSignal },
+  ) {
+    return Effect.runPromise(
+      Effect.forEach(
+        data,
+        (turn) =>
+          Effect.tryPromise({
+            try: async (interrupted): Promise<ThreadTurnsListTurn> => {
+              const active = AbortSignal.any([signal, interrupted]);
+              active.throwIfAborted();
+              if (!turn?.id || !Array.isArray(turn.items))
+                throw new HistoryError("轮次格式无效");
+              if (turn.itemsView === "full") return turn;
+              if (!paginated) throw new HistoryError("旧版历史未返回完整条目");
+              return {
+                ...turn,
+                ...(await this.items(threadId, turn.id, active)),
+                itemsView: "full",
+              };
+            },
+            catch: (error) => error,
+          }),
+        { concurrency: 2 },
+      ),
+      { signal },
+    );
+  }
+  private async items(threadId: string, turnId: string, signal: AbortSignal) {
+    const items: ThreadItem[] = [];
+    const itemTimes: Record<
+      string,
+      { startedAtMs: number | null; completedAtMs: number | null }
+    > = Object.create(null);
+    const seen = new Set<string>();
+    let cursor: string | null = null;
+    do {
+      signal.throwIfAborted();
+      const page = await this.client.request("thread/items/list", {
+        threadId,
+        turnId,
+        cursor,
+        sortDirection: "asc",
+        limit: 100,
+      });
+      for (const row of page.data) {
+        if (row.turnId !== turnId || !row.item?.id)
+          throw new HistoryError("活动与请求的轮次不匹配。");
+        items.push(row.item);
+        itemTimes[row.item.id] = {
+          startedAtMs: row.startedAtMs ?? null,
+          completedAtMs: row.completedAtMs ?? null,
+        };
+      }
+      cursor = nextPage(page.nextCursor, seen);
+    } while (cursor);
+    return { items, itemTimes };
+  }
+}
+
+function parseCursor(url: URL) {
+  const params = url.searchParams;
+  if (
+    [...params.keys()].some((k) => k !== "cursor") ||
+    params.getAll("cursor").length > 1
+  )
+    throw new HistoryError("不支持的会话参数", 400);
+  return params.get("cursor");
+}

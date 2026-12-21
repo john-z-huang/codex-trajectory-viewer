@@ -1,112 +1,382 @@
+import { TARGET_SESSION_TITLE } from "./harness/fixtures.js";
 export function checksFor() {
   return [
-    "list",
-    "empty initial workspace",
+    "empty workspace",
+    "pinned projects, temporary search, collapse and configuration",
+    "empty pins, search by session title and retained tab",
+    "unique activity during a parent interaction with multiple replies",
     "manual session opening",
-    "detail",
-    "visible JSONL",
-    "visible SQLite",
-    "SQLite subagent activity protocol fields",
-    "session task tree and nested subagents",
-    "tree nodes with JSONL and SQLite evidence",
-    "aggregated turns, filters, evidence and single-session navigation",
-    "parallel lanes, shared selection, range, zoom, pan and metric groups",
+    "protocol activity and JSON",
+    "agent activity filter, kind, metadata and raw JSON across views",
+    "filter and pagination",
+    "turn selector, summary and cross-view filters",
+    "ordered activity groups, spans and folding in both views",
+    "sticky turn and group pickers, filtered options and repeated group IDs",
+    "tree and source navigation",
+    "parallel time",
+    "child thread",
+    "related child turns, pagination and reused tabs",
+    "group start navigation, round trip and ambiguous links",
+    "return from child messages with independent IDs to the originating parent group",
+    "guardian review",
     "API HTTP 200",
     "console",
-    "network",
-    "non-zero CLI failure",
+    "local network",
   ];
 }
-
-// 两条 CLI 路线复用相同的真实 DOM 聚合验收。
-export const SESSION_GROUP_SCRIPT = `async () => {
-  const waitFor = async (predicate, label) => {
-    const deadline = Date.now() + 10000;
-    while (Date.now() < deadline) {
-      if (predicate()) return;
-      await new Promise(resolve => setTimeout(resolve, 50));
-    }
-    throw new Error('Timed out waiting for session grouping: ' + label);
-  };
-  const list = document.querySelector('.session-list');
-  const toggle = () => list.querySelector('.session-toggle');
-  const child = () => [...list.querySelectorAll('.session-item strong')]
-    .find(node => node.textContent === 'cli-worker');
-  const guardian = () => [...list.querySelectorAll('.session-item strong')]
-    .find(node => node.textContent === 'CLI smoke Guardian review');
-  const parent = () => [...list.querySelectorAll('.session-item strong')]
-    .find(node => node.textContent === 'CLI smoke primary row');
-  if (document.querySelector('.session-tab-panel') || document.querySelector('.session-tabs [role="tab"]') ||
-      document.querySelector('.welcome h1')?.textContent !== '选择一个会话') {
-    throw new Error('Homepage automatically opened a session instead of showing the welcome state');
+export const PAGE_SCRIPT = `async()=>{
+// 两个命令行浏览器共享同一组真实页面断言。
+const title=${JSON.stringify(TARGET_SESSION_TITLE)};
+const wait=async(fn,name)=>{
+ for(let i=0;i<120;i++){const value=fn();if(value)return value;await new Promise(resolve=>setTimeout(resolve,50))}
+ throw Error('未找到 '+name+' '+document.body.innerText.slice(0,320))
+};
+const one=selector=>document.querySelector(selector);
+const all=selector=>[...document.querySelectorAll(selector)];
+const panel='.session-tab-panel:not([hidden]) ';
+const inPanel=selector=>one(panel+selector);
+const has=word=>inPanel('.history')?.textContent.includes(word);
+const relation=word=>all(panel+'.history-relations button').find(n=>n.textContent.includes(word));
+// 分别检查置顶项目、临时搜索、整组折叠和本地配置保存，结束后恢复合成配置。
+const pins=()=>one('.session-list[aria-label="置顶项目列表"]');
+const temporary=()=>one('.session-list[aria-label="临时搜索结果"]');
+const projectInput=()=>one('.search-box input');
+const inputText=(field,value)=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(field,value);field.dispatchEvent(new Event('input',{bubbles:true}))};
+const editPins=async()=>{one('.project-section-heading button').click();return wait(()=>one('.pin-dialog[open]'),'配置弹窗')};
+const project=await wait(()=>pins()?.querySelector('.project-heading'),'置顶项目');
+await wait(()=>pins().textContent.includes(title),'置顶会话');
+if(pins().textContent.includes('Temporary conversation')||temporary())throw Error('启动时展示了未置顶会话');
+project.click();
+await wait(()=>project.getAttribute('aria-expanded')==='false'&&!pins().textContent.includes(title),'完整收起项目');
+project.click();
+await wait(()=>pins().textContent.includes(title),'重新展开项目');
+inputText(projectInput(),'other');
+await wait(()=>temporary()?.textContent.includes('Temporary conversation'),'搜索其他项目');
+if(pins().textContent.includes('Temporary conversation'))throw Error('搜索结果混入置顶列表');
+const dialog=await editPins();
+const suggestion=dialog.querySelector('select');
+suggestion.value='/synthetic/other';
+suggestion.dispatchEvent(new Event('change',{bubbles:true}));
+await wait(()=>dialog.querySelector('[aria-label="移除 /synthetic/other"]'),'从结果新增置顶');
+dialog.querySelector('.pin-save').click();
+await wait(()=>!one('.pin-dialog')&&pins().textContent.includes('Temporary conversation')&&!temporary()?.textContent.includes('Temporary conversation'),'保存后按置顶范围刷新');
+inputText(projectInput(),'');
+await wait(()=>!temporary()&&pins().textContent.includes(title),'清空临时列表');
+const cancel=await editPins();
+cancel.querySelector('[aria-label="移除 /synthetic/other"]').click();
+await wait(()=>!cancel.querySelector('[aria-label="移除 /synthetic/other"]'),'取消前确认已从草稿移除');
+cancel.querySelector('footer button').click();
+await wait(()=>!one('.pin-dialog')&&pins().textContent.includes('Temporary conversation'),'取消配置修改');
+const remove=await editPins();
+remove.querySelector('[aria-label="移除 /synthetic/other"]').click();
+await wait(()=>!remove.querySelector('[aria-label="移除 /synthetic/other"]'),'保存前确认已从草稿移除');
+remove.querySelector('.pin-save').click();
+await wait(()=>!one('.pin-dialog')&&!pins().textContent.includes('Temporary conversation'),'删除置顶项目');
+// 模拟首次使用时的空配置，验证搜索结果的标签独立于侧栏的临时列表。
+const clear=await editPins();
+for(const path of ['/synthetic/project','/synthetic/review']){
+ const selector='[aria-label="移除 '+path+'"]';
+ clear.querySelector(selector).click();
+ await wait(()=>!clear.querySelector(selector),'移除已配置路径');
+}
+clear.querySelector('.pin-save').click();
+await wait(()=>!one('.pin-dialog')&&pins().textContent.includes('还没有置顶项目')&&!one('.project-heading'),'空配置提示');
+inputText(projectInput(),'Temporary conversation');
+(await wait(()=>temporary()?.querySelector('.session-group-toggle'),'按会话标题搜索')).click();
+(await wait(()=>temporary()?.querySelector('.session-item'),'展开临时会话')).click();
+await wait(()=>has('合成回复'),'打开临时会话');
+await wait(()=>temporary().textContent.includes('Temporary worker new')&&relation('Temporary worker new'),'从首屏补齐侧栏和详情中的代理');
+if(relation('Temporary worker older')||pins().textContent.includes('Temporary worker'))throw Error('未读轮次或临时代理越界');
+const kind=()=>inPanel('select[aria-label="活动类型"]');
+const pick=(field,value)=>{field.value=value;field.dispatchEvent(new Event('change',{bubbles:true}))};
+const checkAgentActivity=async()=>{
+ const option=[...kind().options].find(o=>o.value==='subAgentActivity');
+ if(option?.textContent!=='代理活动')throw Error('代理活动选项名称异常');
+ pick(kind(),option.value);
+ const card=await wait(()=>all(panel+'.history-card').length===1&&inPanel('[data-kind=subAgentActivity]'),'只显示代理活动');
+ if(card.querySelector('pre')||card.querySelector('header strong').textContent!=='代理活动')throw Error('代理活动未结构化展示');
+ const history=inPanel('.history'), previous=history.style.maxWidth;
+ history.style.maxWidth='360px';
+ const check=row=>{
+  const fields=row.querySelector('.agent-activity');
+  for(const value of ['启动','started','/root/synthetic-worker-with-a-long-unbroken-agent-path','temporary-new','synthetic-model','high']){
+   if(!fields?.innerText.includes(value))throw Error('缺少代理活动字段 '+value);
   }
-  const assertNoOpenSession = () => {
-    if (document.querySelector('.session-tabs [role="tab"]')) {
-      throw new Error('Aggregation click opened or switched the session');
-    }
-  };
-  await waitFor(() => toggle(), 'aggregate row');
-  if (!toggle() || toggle().getAttribute('aria-expanded') !== 'false' || child()) {
-    throw new Error('Child session was not initially collapsed under its parent');
-  }
-  toggle().click();
-  await waitFor(() => child(), 'expanded child');
-  await waitFor(() => parent(), 'parent session inside aggregate');
-  assertNoOpenSession();
-  if (toggle().querySelector('strong')?.textContent !== parent().textContent) {
-    throw new Error('Aggregation title differs from parent session title');
-  }
-  if (toggle().classList.contains('session-item')) throw new Error('Aggregate is an open-session button');
-  await waitFor(() => guardian(), 'Guardian grouped under parent');
-  const guardianRow = guardian().closest('.project-group-row');
-  if (guardianRow.style.paddingInlineStart !== '14px' || !guardianRow.textContent.includes('Guardian会话')) {
-    throw new Error('Guardian identity or parent grouping missing');
-  }
-  const row = child().closest('.project-group-row');
-  if (row.style.paddingInlineStart !== '14px') throw new Error('Child indentation missing');
-  if (!row.textContent.includes('父会话：CLI smoke primary row')) throw new Error('Parent identity missing');
-  toggle().click();
-  await waitFor(() => !child(), 'collapsed child');
-  if (parent()) throw new Error('Parent session did not collapse into aggregate');
-  assertNoOpenSession();
-  if (guardian()) throw new Error('Guardian did not collapse with parent');
-  const input = document.querySelector('.search-box input');
-  const setQuery = value => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value);
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-  };
-  setQuery('cli-worker');
-  await waitFor(() => input.value === 'cli-worker' && toggle(), 'filtered aggregate');
-  if (child() || parent() || toggle().getAttribute('aria-expanded') !== 'false') {
-    throw new Error('Search automatically expanded aggregate');
-  }
-  toggle().click();
-  await waitFor(() => child() && parent(), 'manual search result expansion');
-  assertNoOpenSession();
-  if (![...list.querySelectorAll('.session-item strong')].some(node => node.textContent === 'CLI smoke primary row')) {
-    throw new Error('Search result lost parent context');
-  }
-  toggle().click();
-  await waitFor(() => !child() && !parent(), 'manual search result collapse');
-  setQuery('');
-  await waitFor(() => !child() && toggle()?.getAttribute('aria-expanded') === 'false', 'restored collapse state');
-  await waitFor(() => [...list.querySelectorAll('.session-group-toggle')]
-    .some(node => node.querySelector('strong')?.textContent === 'CLI smoke standalone row'), 'single Root aggregate');
-  const soloGroup = [...list.querySelectorAll('.session-group-toggle')]
-    .find(node => node.querySelector('strong')?.textContent === 'CLI smoke standalone row');
-  if (!soloGroup || soloGroup.getAttribute('aria-expanded') !== 'false' || !soloGroup.textContent.includes('1 个会话')) {
-    throw new Error('Single Root Agent session is not a collapsed aggregate');
-  }
-  soloGroup.click();
-  await waitFor(() => [...list.querySelectorAll('.session-item strong')]
-    .some(node => node.textContent === 'CLI smoke standalone row'), 'expanded single Root session');
-  assertNoOpenSession();
-  soloGroup.click();
-  await waitFor(() => ![...list.querySelectorAll('.session-item strong')]
-    .some(node => node.textContent === 'CLI smoke standalone row'), 'collapsed single Root session');
-  assertNoOpenSession();
-  if (performance.getEntriesByType('resource').some(entry => new URL(entry.name).pathname.startsWith('/api/sessions/'))) {
-    throw new Error('Homepage requested session content before a session was opened');
-  }
-  return { sessionGroupingPassed: true, singleRootGroupingPassed: true, emptyInitialWorkspace: true };
+  if(row.scrollWidth>row.clientWidth+1||fields.scrollWidth>fields.clientWidth+1)throw Error('代理活动字段溢出');
+ };
+ check(card);
+ card.querySelector('footer button').click();
+ const raw=JSON.parse((await wait(()=>card.querySelector('pre'),'代理活动协议 JSON')).textContent);
+ if(raw.kind!=='started'||raw.agentThreadId!=='temporary-new')throw Error('代理活动原值丢失');
+ card.querySelector('header button').click();
+ const node=await wait(()=>inPanel('.history-node .history-link'),'代理活动在树中查看');
+ check(node);
+ if(node.querySelector('b').textContent!=='代理活动'||kind().value!==option.value)throw Error('会话树代理活动类型或筛选异常');
+ node.click();
+ await wait(()=>inPanel('.history-card'),'返回代理活动卡片');
+ history.style.maxWidth=previous;
+ pick(kind(),'');
+ await wait(()=>has('合成回复')&&!kind().value,'恢复全部类型');
+};
+await checkAgentActivity();
+inPanel('.history-page button').click();
+await wait(()=>temporary().textContent.includes('Temporary worker older')&&relation('Temporary worker older')&&relation('Temporary worker new'),'翻页后两处保留所有子代理');
+inputText(projectInput(),'');
+await wait(()=>!temporary()&&has('合成回复')&&one('.session-tabs').textContent.includes('Temporary conversation'),'清空搜索保留已打开标签');
+(await wait(()=>relation('Temporary worker older'),'清空搜索保留已发现代理')).click();
+await wait(()=>inPanel('h1')?.textContent==='Temporary worker older'&&relation('父会话'),'补查代理可打开并关联回父线程');
+// 先切到子会话树，再从父侧点击交互条目，验证两种视图均聚焦同一目标。
+const switchView=index=>all(panel+'.history-tools [role=tab]')[index].click();
+switchView(1);
+await wait(()=>inPanel('.history-tree'),'子代理树');
+relation('父会话').click();
+await wait(()=>inPanel('h1')?.textContent==='Temporary conversation','切回临时父会话');
+switchView(1);
+const openPeer=async id=>(await wait(()=>all(panel+'[data-group-id='+id+'] .history-node button').find(b=>b.textContent.includes('查看关联会话')),'交互入口 '+id)).click();
+await openPeer('earlier-worker');
+const focusedGroup=id=>inPanel('[data-group-id='+id+'][data-located=true] > summary')===document.activeElement;
+await wait(()=>focusedGroup('progress-4')&&inPanel('.history-tree')&&has('按交互时间定位')&&!inPanel('.group-notice'),'多次回发时定位交互中的进度说明');
+switchView(0);
+await wait(()=>focusedGroup('progress-4')&&inPanel('.history-card'),'轨迹视图保留时间定位');
+switchView(1);
+await openPeer('reply-5');
+await wait(()=>focusedGroup('earlier-worker')&&!inPanel('.group-notice'),'返回原交互组');
+all('.session-tab-close').at(-1).click();
+await wait(()=>inPanel('h1')?.textContent==='Temporary conversation','关闭补查代理标签');
+one('.session-tab-close').click();
+await wait(()=>one('.welcome'),'关闭临时标签');
+const restore=await editPins();
+for(const path of ['/synthetic/project','/synthetic/review']){
+ inputText(restore.querySelector('input'),path);
+ await wait(()=>!restore.querySelector('form button').disabled,'路径输入生效');
+ restore.querySelector('form button').click();
+ await wait(()=>restore.querySelector('[aria-label="移除 '+path+'"]'),'添加路径');
+}
+restore.querySelector('.pin-save').click();
+await wait(()=>!one('.pin-dialog')&&pins().textContent.includes(title),'手动添加后恢复置顶列表');
+const persisted=await (await fetch('/api/pinned-projects')).json();
+if(persisted.pinnedProjects.join(',')!=='/synthetic/project,/synthetic/review')throw Error('置顶项目文件未恢复');
+const group=await wait(()=>all('.session-group-toggle').find(node=>node.textContent.includes(title)),'会话组');
+if(!one('.welcome')||one('.history'))throw Error('意外自动打开会话');
+if(!group.textContent.includes('3 个会话')||all('.session-group-toggle').some(n=>n.textContent.includes('Guardian review')))throw Error('子会话未归组');
+group.click();
+await wait(()=>all('.session-item').some(n=>n.textContent.includes('Guardian会话'))&&all('.session-item').some(n=>n.textContent.includes('子代理会话')),'侧栏代理类型');
+(await wait(()=>all('.session-item').find(node=>node.textContent.includes(title)),'打开目标会话')).click();
+await wait(()=>has('synthetic output')&&has('合成工具结果')&&has('futureActivity'),'完整活动');
+const views=()=>all(panel+'.history-tools [role=tab]');
+const checkAgentLinks=()=>{
+ if(!relation('子代理会话')?.checkVisibility()||!relation('Guardian会话')?.checkVisibility())throw Error('详情顶部缺少关联会话入口');
+};
+const turns=()=>inPanel('select[aria-label="会话轮次"]');
+const groupPicker=()=>inPanel('.history-tools select[aria-label="定位活动组"]');
+const onlyTurn=id=>all(panel+'.history-turn').length===1&&inPanel('.history-turn').dataset.turnId===id;
+const overview=()=>inPanel('.turn-overview');
+// 校验同一轮在两个视图中沿用相同的组号，过滤时不泄露隐藏条目的统计。
+const groups=()=>all(panel+'[data-turn-id=latest] .activity-group');
+const toolGroup=()=>groups().find(g=>g.querySelector('summary .group-category')?.textContent==='工具活动');
+const checkLocation=async (turnId,groupId,fallback=false)=>{
+ const target=await wait(()=>all(panel+'.activity-group[data-located=true]').find(g=>g.dataset.groupId===groupId&&g.closest('.history-turn').dataset.turnId===turnId),'定位活动组 '+turnId+' / '+groupId);
+ const heading=target.querySelector('summary');
+ await wait(()=>target.open&&heading.checkVisibility()&&document.activeElement===heading,'展开并聚焦活动组标题');
+ const top=heading.getBoundingClientRect().top;
+ const bar=inPanel('.history-tools').getBoundingClientRect().bottom;
+ if(top<bar-1||top>innerHeight-30)throw Error('活动组标题被遮挡 '+top+' / '+bar);
+ if(target.offsetHeight>innerHeight&&Math.abs(top-bar-8)>2)throw Error('长活动组未从组首开始 '+top+' / '+bar);
+ if(!!target.querySelector('.group-notice')!==fallback)throw Error('未唯一匹配的提示异常');
+};
+const locateTools=async ()=>{
+ const picker=groupPicker();
+ const options=[...picker.options].slice(1);
+ const tool=options.find(o=>o.textContent.includes('工具活动'));
+ if(options.length!==all(panel+'.activity-group').length||!tool?.textContent.includes('第 2 组'))throw Error('活动组定位选项异常');
+ const target=toolGroup();
+ target.open=false;
+ const tree=target.closest('.history-turn > details');
+ if(tree)tree.open=false;
+ pick(picker,tool.value);
+ await checkLocation('latest','cmd');
+};
+// 两个关联轮次都有同一个组 ID。滚到底部后从工具栏定位，验证轮次范围与组首焦点。
+const checkStickyPicker=async()=>{
+ const scroller=one(panel.trim());
+ const history=inPanel('.history');
+ const picker=groupPicker();
+ const previous=history.style.maxWidth;
+ for(const width of [previous,'360px']){
+  history.style.maxWidth=width;
+  scroller.scrollTop=scroller.scrollHeight;
+  await wait(()=>scroller.scrollTop>0&&inPanel('.turn-overview').getBoundingClientRect().bottom<scroller.getBoundingClientRect().top,'滚动离开第一轮摘要');
+  const bar=inPanel('.history-tools').getBoundingClientRect();
+  const turnBox=turns().getBoundingClientRect();
+  const groupBox=picker.getBoundingClientRect();
+  if(Math.abs(bar.top-scroller.getBoundingClientRect().top)>1||Math.abs(turnBox.top-groupBox.top)>1||turnBox.right>groupBox.left||groupBox.right>bar.right+1)throw Error('轮次与活动组未并排固定在面板顶部');
+  if(document.elementFromPoint(groupBox.left+groupBox.width/2,groupBox.top+groupBox.height/2)!==picker)throw Error('活动组定位框被遮挡');
+ }
+ history.style.maxWidth=previous;
+ const byTurn=number=>[...picker.options].find(o=>o.textContent.startsWith('第 '+number+' 轮 · 第 1 组'));
+ const first=byTurn(1),third=byTurn(3);
+ if(!first||!third||first.value===third.value||byTurn(2))throw Error('关联轮次的活动组范围或编号错误');
+ pick(picker,third.value);
+ await checkLocation('child-b','in');
+ pick(picker,first.value);
+ await checkLocation('child-a','in');
+ if(turns().value||all(panel+'.history-turn').length!==2)throw Error('定位活动组意外改变轮次筛选');
+ const agents=[...picker.options].find(o=>o.textContent.startsWith('第 1 轮 · ')&&o.textContent.includes('代理活动'));
+ pick(picker,agents.value);
+ await checkLocation('child-a','child-first');
+};
+const checkGroups=(selector,filtered)=>{
+ const tools=toolGroup();
+ const heading=tools?.querySelector('summary').textContent;
+ if(!heading?.includes('第 2 组')||!heading.includes('命令执行 1')||!tools.open)throw Error('工具组标题或展开状态异常');
+ if(filtered){
+  if(groupPicker().options.length!==2||!groupPicker().options[1].textContent.includes('第 2 组 · 工具活动 · 1 项'))throw Error('定位列表未同步可见活动');
+  if(groups().length!==1||!heading.includes('匹配 1 / 2 项')||heading.includes('MCP')||heading.includes('跨度'))throw Error('筛选改变了原始组或统计范围');
+  return;
+ }
+ if(groups().length!==5||!heading.includes('MCP 工具 1')||!heading.includes('跨度 150 ms'))throw Error('完整活动分组异常');
+ const rows=tools.querySelectorAll(selector);
+ if(rows.length!==2||!rows[0].textContent.includes('echo synthetic')||!rows[1].textContent.includes('lookup'))throw Error('组内条目顺序异常');
+ // 原生详情折叠后可能保留子元素的布局矩形，直接检查可见性及组高度。
+ const expandedHeight=tools.offsetHeight;
+ tools.querySelector('summary').click();
+ if(tools.open)throw Error('工具活动组未折叠');
+ if(!groups()[0].open)throw Error('折叠影响了相邻活动组');
+ if(rows[0].checkVisibility()||tools.offsetHeight>=expandedHeight)throw Error('折叠后工具条目仍占据可见区域');
+ tools.querySelector('summary').click();
+ if(!tools.open||!rows[0].checkVisibility()||tools.offsetHeight!==expandedHeight)throw Error('展开活动组失败');
+};
+if(views().map(node=>node.textContent).join('/')!=='会话轨迹/会话树'||views()[0].ariaSelected!=='true')throw Error('视图异常');
+checkAgentLinks();
+if(all(panel+'.history-tools select').length!==3||all(panel+'.group-picker').length!==1||!overview().textContent.includes('5 个活动组'))throw Error('活动组总数或筛选控件异常');
+checkGroups('.history-card',false);
+await locateTools();
+await locateTools();
+if(!turns().options[1].textContent.startsWith('第 1 轮 · 合成问题')||overview().querySelector('h2').textContent!=='第 1 轮'||overview().textContent.includes('**合成问题**'))throw Error('首屏轮次正向编号或预览异常');
+inPanel('.history-card footer button').click();
+await wait(()=>inPanel('.history-card footer button[aria-expanded=true]')&&has('"userMessage"'),'协议 JSON');
+const search=inPanel('input[type=search]');
+const change=value=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(search,value);search.dispatchEvent(new Event('input',{bubbles:true}))};
+change('较早的历史');
+await wait(()=>!inPanel('.history-card'),'过滤活动');
+inPanel('.history-page button').click();
+await wait(()=>inPanel('.history-card')?.textContent.includes('较早的历史'),'向前搜索');
+change('');
+await wait(()=>inPanel('[data-kind=commandExecution]'),'清空筛选');
+if(turns().options.length!==3||!turns().options[1].textContent.startsWith('第 1 轮 · 较早的历史')||!turns().options[2].textContent.startsWith('第 2 轮 · 合成问题'))throw Error('翻页后轮次正向编号异常');
+pick(turns(),'earlier');
+await wait(()=>onlyTurn('earlier')&&overview().textContent.includes('第 1 轮'),'选择较早轮次');
+inPanel('[aria-label="下一轮"]').click();
+await wait(()=>onlyTurn('latest')&&overview().textContent.includes('合成回复'),'下一轮摘要');
+pick(kind(),'commandExecution');
+change('synthetic');
+await wait(()=>all(panel+'.history-card').length===1&&overview().textContent.includes('整轮 6 项活动')&&overview().textContent.includes('匹配 1 项'),'整轮与可见活动计数');
+checkGroups('.history-card',true);
+views()[1].click();
+await wait(()=>onlyTurn('latest')&&turns().value==='latest'&&all(panel+'.history-node').length===1,'会话树共享筛选');
+checkGroups('.history-node',true);
+inPanel('.turn-details > summary').click();
+await wait(()=>inPanel('.turn-details[open] dd code')?.textContent==='latest','轮次元数据');
+inPanel('[aria-label="上一轮"]').click();
+await wait(()=>turns().value==='earlier'&&has('本轮没有匹配的活动'),'单轮空结果');
+if(!groupPicker()?.disabled||groupPicker().options.length!==1)throw Error('无可见组时应保留并禁用定位框');
+inPanel('.history-page-actions button').click();
+await wait(()=>!turns().value&&!kind().value&&!search.value&&all(panel+'.history-turn').length===2,'清除所有筛选');
+views()[0].click();
+await wait(()=>inPanel('[data-kind=commandExecution]'),'恢复完整轨迹');
+inPanel('[data-kind=commandExecution] header button').click();
+await wait(()=>views()[1].ariaSelected==='true'&&has('并行时长 50 ms'),'会话树统计');
+checkAgentLinks();
+checkGroups('.history-node',false);
+await wait(()=>document.activeElement===toolGroup().querySelector('.history-node'),'在组内定位节点');
+await locateTools();
+(await wait(()=>all(panel+'.history-link').find(n=>n.textContent.includes('echo synthetic')),'命令节点')).click();
+await wait(()=>inPanel('[data-selected=true] [data-kind=commandExecution]'),'返回活动');
+await wait(()=>document.activeElement===toolGroup().querySelector('[data-key]'),'返回组内原始条目');
+(await wait(()=>relation('Guardian会话'),'审查入口')).click();
+await wait(()=>inPanel('h1')?.textContent==='Guardian review'&&has('合成回复'),'审查详情');
+pick(turns(),'latest');
+await wait(()=>turns().value==='latest'&&onlyTurn('latest'),'单独选择审查轮次');
+inPanel('.history-page button').click();
+await wait(()=>turns().options.length===3&&turns().value==='latest'&&onlyTurn('latest')&&overview().textContent.includes('第 2 轮'),'前插历史保留当前轮次');
+(await wait(()=>relation('父会话'),'返回主会话')).click();
+await wait(()=>inPanel('h1')?.textContent===title&&all('.session-tabs [role=tab]').length===2,'复用主会话标签');
+if(turns().value)throw Error('标签之间的轮次选择互相影响');
+(await wait(()=>relation('子代理会话'),'子代理入口')).click();
+await wait(()=>all('.session-tabs [role=tab]').length===3&&has('paginated')&&has('合成回复'),'子代理跳转');
+if(inPanel('.linked-turns')||!onlyTurn('child-new'))throw Error('普通入口意外限定轮次或预读历史');
+views()[1].click();
+await wait(()=>inPanel('.history-tree')&&views()[1].ariaSelected==='true','子代理会话树');
+// 同一标签先留有其他筛选，再从两个不同的根轮次进入子代理。
+pick(kind(),'commandExecution');
+inputText(inPanel('input[type=search]'),'不存在的命令');
+await wait(()=>!inPanel('.history-turn'),'子会话原有筛选');
+const linkFrom=async id=>{
+ (await wait(()=>relation('父会话'),'返回根会话')).click();
+ await wait(()=>inPanel('h1')?.textContent===title,'根会话标签激活');
+ views()[1].click();
+ const group=id==='earlier'?'parent-first':'interact';
+ const link=await wait(()=>all(panel+'[data-turn-id='+id+'] [data-group-id='+group+'] .history-node button').filter(n=>n.textContent.includes('查看关联会话')).at(-1),'树内子代理入口');
+ link.click();
+ await wait(()=>inPanel('.linked-turns')&&has('已读完'),'子会话跨页匹配');
+};
+await linkFrom('earlier');
+await checkLocation('child-a','child-first');
+// 父会话首轮的创建、等待分属两组。每次通过同一条子代理消息返回各自的来源组。
+const openAgentItem=async (turnId,itemId)=>{
+ const row=await wait(()=>all(panel+'.history-node').find(n=>n.dataset.key===JSON.stringify([turnId,itemId])),'代理活动 '+itemId);
+ const link=[...row.querySelectorAll('button')].find(n=>n.textContent.includes('查看关联会话'));
+ if(!link)throw Error('代理活动缺少跳转入口 '+itemId);
+ link.click();
+};
+await openAgentItem('child-a','child-reply');
+await checkLocation('earlier','parent-first');
+await openAgentItem('earlier','wait-child');
+await checkLocation('child-a','child-first');
+await openAgentItem('child-a','child-reply');
+await checkLocation('earlier','wait-child');
+await openAgentItem('earlier','delegate');
+await checkLocation('child-a','child-first');
+const backLink=all(panel+'[data-group-id=child-first] .history-node button').filter(n=>n.textContent.includes('查看关联会话'))[1];
+backLink.click();
+await wait(()=>inPanel('h1')?.textContent===title,'从子代理组内返回父会话');
+await checkLocation('earlier','parent-first');
+all(panel+'[data-group-id=parent-first] .history-node button').filter(n=>n.textContent.includes('查看关联会话'))[1].click();
+await checkLocation('child-a','child-first');
+const visibleTurns=()=>all(panel+'.history-turn').map(row=>row.dataset.turnId).join(',');
+if(visibleTurns()!=='child-a,child-b'||turns().options.length!==3||!has('匹配 2 轮')||kind().value||inPanel('input[type=search]').value)throw Error('多轮匹配或原有筛选重置异常');
+if(!turns().options[1].textContent.startsWith('第 1 轮 · ')||!turns().options[2].textContent.startsWith('第 3 轮 · '))throw Error('关联筛选改变了子会话轮次原序号');
+await checkStickyPicker();
+views()[0].click();
+await wait(()=>inPanel('.history-card')&&visibleTurns()==='child-a,child-b','两视图统一关联范围');
+await checkLocation('child-a','child-first');
+await checkStickyPicker();
+pick(turns(),'child-a');
+await wait(()=>onlyTurn('child-a'),'进一步选择某一关联轮次');
+await linkFrom('latest');
+await checkLocation('child-new','in',true);
+if(turns().value!=='child-new'||!onlyTurn('child-new')||all('.session-tabs [role=tab]').length!==3)throw Error('复用子代理标签时未更新关联轮次');
+inPanel('.history-page-actions button').click();
+await wait(()=>!inPanel('.linked-turns')&&all(panel+'.history-turn').length===4,'解除关联轮次筛选');
+(await wait(()=>relation('父会话'),'从子代理回到会话树')).click();
+await wait(()=>inPanel('h1')?.textContent===title&&views()[1].ariaSelected==='true','根会话树');
+pick(turns(),'earlier');
+await wait(()=>onlyTurn('earlier'),'手动选中父轮次');
+(await wait(()=>relation('子代理会话'),'选定轮次的顶部子代理入口')).click();
+await wait(()=>inPanel('.linked-turns')&&visibleTurns()==='child-a,child-b','顶部入口沿用树中选定的轮次');
+inPanel('.history-page-actions button').click();
+await wait(()=>!inPanel('.linked-turns'),'清除顶部入口的关联');
+await linkFrom('earlier');
+if(visibleTurns()!=='child-a,child-b')throw Error('重复跳转同一轮未重新应用关联');
+(await wait(()=>relation('父会话'),'返回已选轮次的根会话')).click();
+await wait(()=>inPanel('h1')?.textContent===title&&onlyTurn('earlier'),'保留父会话原选择');
+pick(turns(),'');
+await wait(()=>all(panel+'.history-turn').length===2,'恢复全部父轮次');
+(await wait(()=>relation('子代理会话'),'返回子会话')).click();
+await wait(()=>inPanel('.linked-turns')&&visibleTurns()==='child-a,child-b','普通切换保留筛选');
+await linkFrom('latest');
+if(!onlyTurn('child-new'))throw Error('未切换到最新轮次');
+views()[1].click();
+await wait(()=>inPanel('.history-tree')&&onlyTurn('child-new'),'筛选后的子代理会话树');
+return {smokePassed:true,views:views().length}
 }`;

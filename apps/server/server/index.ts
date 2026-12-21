@@ -3,8 +3,13 @@ import { createServer } from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { RolloutReaderStore } from "./rollout-reader.js";
+import {
+  CodexClient,
+  CodexAppServerProtocolImplWarp,
+  type Queries,
+} from "./codex-app-server-protocol-impl-warp/index.js";
 import { createRequestHandler } from "./http/app-handler.js";
+import { PinnedProjects } from "./pinned-projects.js";
 
 const ROOT = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -13,32 +18,50 @@ const ROOT = path.resolve(
   "web",
 );
 
-export { discoverSessions } from "./session-discovery.js";
-export { withSQLiteSnapshot } from "./sqlite-snapshot.js";
+export { discoverSessions } from "./codex-app-server-protocol-impl-warp/index.js";
 
 interface AppServerOptions {
+  configDir?: string;
   home?: string;
   sqliteHome?: string;
   root?: string;
+  client?: Queries;
+  binary?: string;
 }
-
-/** 组合本机来源、读取缓存和 HTTP 请求处理器。 */
-export function createAppServer(options: AppServerOptions = {}) {
+function connect(options: AppServerOptions) {
   const home =
     options.home ?? process.env.CODEX_HOME ?? path.join(os.homedir(), ".codex");
   const sqliteHome =
-    options.sqliteHome ?? process.env.CODEX_SQLITE_HOME ?? home;
-  return createServer(
+    options.sqliteHome ??
+    (options.home ? home : (process.env.CODEX_SQLITE_HOME ?? home));
+  return options.client
+    ? undefined
+    : new CodexClient({
+        home,
+        sqliteHome,
+        binary: options.binary ?? process.env.CODEX_BIN,
+      });
+}
+export function createAppServer(options: AppServerOptions = {}) {
+  const owned = connect(options);
+  const client = options.client ?? owned;
+  if (!client) throw new Error("缺少服务客户端");
+  const server = createServer(
     createRequestHandler({
-      ...options,
-      home,
-      sqliteHome,
       root: options.root ?? ROOT,
-      reader: new RolloutReaderStore(home),
+      pins: new PinnedProjects(options.configDir),
+      api: new CodexAppServerProtocolImplWarp(client),
     }),
   );
+  const close = server.close.bind(server);
+  server.close = (callback) => {
+    const stopped = owned?.close();
+    return close((error) => {
+      void Promise.resolve(stopped).then(() => callback?.(error));
+    });
+  };
+  return server;
 }
-
 if (
   process.argv[1] &&
   path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)

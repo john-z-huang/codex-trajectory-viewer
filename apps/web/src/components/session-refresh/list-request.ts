@@ -1,9 +1,10 @@
-import { normalizeSessionAgents } from "../../lib/session-identity.ts";
+import { pinnedProjects, projectSessions } from "../../lib/project-requests.ts";
 import { property } from "../../lib/json-fields.ts";
-import type { SessionSummaryDto, SessionListItem } from "../../types/api.ts";
+import type { SessionListItem } from "../../types/api.ts";
 interface Receiver {
   isCurrent(): boolean;
   setSessions(items: SessionListItem[]): void;
+  setPinnedProjects(paths: string[]): void;
   setError(message: string): void;
 }
 export async function readSessionList(
@@ -11,15 +12,11 @@ export async function readSessionList(
   receiver: Receiver,
 ): Promise<void> {
   try {
-    const response = await fetch("/api/sessions", {
-      cache: "no-store",
-      signal,
-    });
+    const paths = await pinnedProjects({ signal });
     if (!receiver.isCurrent()) return;
-    if (!response.ok) throw new Error(`会话列表读取失败（${response.status}）`);
-    const payload: unknown = await response.json();
-    if (receiver.isCurrent())
-      receiver.setSessions(normalizeSessionAgents<SessionSummaryDto>(payload));
+    receiver.setPinnedProjects(paths);
+    const rows = paths.length ? await projectSessions(signal) : [];
+    if (receiver.isCurrent()) receiver.setSessions(rows);
   } catch (reason) {
     if (!receiver.isCurrent() || property(reason, "name") === "AbortError")
       return;

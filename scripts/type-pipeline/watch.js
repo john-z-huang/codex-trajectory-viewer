@@ -52,7 +52,7 @@ async function verifyInitialWatchState(workspace, watchers) {
   });
   assert.match(
     watchers.node.output(),
-    /synthetic-shared-import:.*\/packages\/rollout-preview\/dist\/rollout-preview\.js/,
+    /synthetic-shared-import:.*\/packages\/session-preview\/dist\/session-preview\.js/,
   );
 }
 
@@ -63,7 +63,7 @@ async function verifySharedUpdateRestart(workspace, watchers) {
 }
 
 async function prepareWatchWorkspace(root, tempRoot) {
-  const sharedRoot = path.join(tempRoot, "packages/rollout-preview");
+  const sharedRoot = path.join(tempRoot, "packages/session-preview");
   await mkdir(sharedRoot, { recursive: true });
   await cp(
     path.join(root, "tsconfig.base.json"),
@@ -76,19 +76,19 @@ async function prepareWatchWorkspace(root, tempRoot) {
     root,
     tempRoot,
     sharedRoot,
-    sharedSource: path.join(sharedRoot, "rollout-preview.ts"),
+    sharedSource: path.join(sharedRoot, "session-preview.ts"),
     sharedCompiler: path.join(
       root,
-      "packages/rollout-preview/node_modules/typescript/bin/tsc",
+      "packages/session-preview/node_modules/typescript/bin/tsc",
     ),
     sharedConfig: path.join(sharedRoot, "tsconfig.json"),
   };
 }
 
 async function copySharedSources(root, sharedRoot) {
-  for (const file of ["rollout-preview.ts", "tsconfig.json", "package.json"]) {
+  for (const file of ["session-preview.ts", "tsconfig.json", "package.json"]) {
     await cp(
-      path.join(root, "packages/rollout-preview", file),
+      path.join(root, "packages/session-preview", file),
       path.join(sharedRoot, file),
     );
   }
@@ -102,15 +102,18 @@ async function verifyInitialSharedBuild(workspace) {
   assert.equal(result.code, 0, result.output);
 
   const javascript = await readFile(
-    path.join(workspace.sharedRoot, "dist/rollout-preview.js"),
+    path.join(workspace.sharedRoot, "dist/session-preview.js"),
     "utf8",
   );
   const declaration = await readFile(
-    path.join(workspace.sharedRoot, "dist/rollout-preview.d.ts"),
+    path.join(workspace.sharedRoot, "dist/session-preview.d.ts"),
     "utf8",
   );
-  assert.match(javascript, /export function previewFromRecord/);
-  assert.match(declaration, /unknown/);
+  assert.match(javascript, /export function withoutSetupBlocks/);
+  assert.match(
+    declaration,
+    /export declare function withoutSetupBlocks\(text: string\): string/,
+  );
 }
 
 function startSharedCompiler(workspace) {
@@ -143,7 +146,12 @@ async function prepareNodeWatchTarget(workspace) {
   );
   await symlink(
     workspace.sharedRoot,
-    path.join(serverRoot, "node_modules/@codex-trajectory/rollout-preview"),
+    path.join(serverRoot, "node_modules/@codex-trajectory/session-preview"),
+    "junction",
+  );
+  await symlink(
+    path.join(workspace.root, "apps/server/node_modules/effect"),
+    path.join(serverRoot, "node_modules/effect"),
     "junction",
   );
   await assertServerUsesSharedPackage(serverRoot);
@@ -152,7 +160,7 @@ async function prepareNodeWatchTarget(workspace) {
 
 async function assertServerUsesSharedPackage(serverRoot) {
   const distribution = path.join(serverRoot, "server-dist");
-  const pending = [path.join(distribution, "session-discovery.js")];
+  const pending = [path.join(distribution, "index.js")];
   const visited = new Set();
   // 沿编译后的静态依赖检查包入口，允许发现逻辑在内部模块间调整。
   while (pending.length) {
@@ -160,7 +168,7 @@ async function assertServerUsesSharedPackage(serverRoot) {
     if (visited.has(file)) continue;
     visited.add(file);
     const source = await readFile(file, "utf8");
-    if (/from ["']@codex-trajectory\/rollout-preview["']/.test(source)) return;
+    if (/from ["']@codex-trajectory\/session-preview["']/.test(source)) return;
     for (const match of source.matchAll(
       /\b(?:from\s*|import\s*)["'](\.[^"']+\.js)["']/g,
     )) {
@@ -179,9 +187,9 @@ async function createWatchEntry(workspace, serverRoot) {
   await mkdir(path.join(home, "sessions"), { recursive: true });
   const entry = path.join(serverRoot, "watch-entry.mjs");
   const source = `import { createAppServer } from './server-dist/index.js';
-console.log('synthetic-shared-import:' + import.meta.resolve('@codex-trajectory/rollout-preview'));
+console.log('synthetic-shared-import:' + import.meta.resolve('@codex-trajectory/session-preview'));
 const home = ${JSON.stringify(home)};
-const server = createAppServer({home, sqliteHome: home, root: ${JSON.stringify(workspace.tempRoot)}});
+const server = createAppServer({client:{async request(){return {data:[],nextCursor:null}}},home, sqliteHome: home, root: ${JSON.stringify(workspace.tempRoot)}});
 server.listen(0, '127.0.0.1', () => console.log('synthetic-server-ready:' + server.address().port));
 `;
   await writeFile(entry, source);
@@ -234,7 +242,7 @@ async function waitForWatchText(watchers, { name, text, label }) {
 }
 
 async function waitForCompiledProbe(workspace, watchers) {
-  const outputPath = path.join(workspace.sharedRoot, "dist/rollout-preview.js");
+  const outputPath = path.join(workspace.sharedRoot, "dist/session-preview.js");
   await waitForCondition(
     watchers,
     async () => {

@@ -15,36 +15,14 @@ function deferred() {
   return { promise, resolve, reject };
 }
 
-function syntheticWindow(title, supplement = []) {
-  const raw = JSON.stringify({
-    type: "response_item",
-    payload: {
-      type: "message",
-      role: "assistant",
-      content: [{ type: "output_text", text: title }],
-    },
-  });
-  const byteLength = new TextEncoder().encode(raw).byteLength;
+import { windowResponse } from "./fixtures/session-tabs-ui-helpers.js";
+function syntheticWindow(title) {
   return {
-    id: "synthetic-session",
-    sessionId: "thread-synthetic",
-    title,
-    preview: title,
-    cwd: "/synthetic/project",
-    supplement,
-    subagents: [],
-    rollout: {
-      revision: "synthetic-revision",
-      totalLines: 1,
-      totalBytes: byteLength,
-      pageSize: 32,
-      startLine: 1,
-      endLine: 1,
-    },
-    lines: [{ lineNumber: 1, byteLength, raw }],
+    ...windowResponse({ id: "synthetic-session", title }, title),
+    itemsRevision: "v1",
+    nextCursor: "cursor a",
   };
 }
-
 async function setup() {
   const window = new Window({ url: "http://localhost/" });
   const original = new Map();
@@ -83,7 +61,10 @@ async function setup() {
   let unmounted = false;
   function Harness() {
     const [refreshVersion, setRefreshVersion] = useState(0);
-    const value = useSessionDetail("synthetic-session", refreshVersion);
+    const value = useSessionDetail("synthetic-session", refreshVersion, {
+      active: true,
+      panelId: "current",
+    });
     return React.createElement(
       "div",
       null,
@@ -94,7 +75,7 @@ async function setup() {
       ),
       React.createElement(
         "button",
-        { onClick: () => value.loadHistoryPage(2) },
+        { onClick: () => value.loadMore() },
         "history",
       ),
       React.createElement(
@@ -102,16 +83,17 @@ async function setup() {
         null,
         JSON.stringify({
           detail: value.detail,
-          entries: value.entries,
+          entries: value.detail?.turns,
           error: value.error,
           loading: value.loading,
-          historyLoading: value.historyLoading,
+          historyLoading: value.loading,
         }),
       ),
     );
   }
   return {
     container,
+    vite,
     root,
     Harness,
     useSessionDetail,
@@ -137,115 +119,151 @@ async function setup() {
   };
 }
 
-test("stale detail and history responses that ignore abort cannot parse or replace current detail", async () => {
+test("前插更早的轮次后正向序号更新，下拉框和详情仍选中原轮次", async (t) => {
   const ui = await setup();
-  const calls = [];
-  globalThis.fetch = (url, options) => {
+  t.after(ui.cleanup);
+  const { SessionPanel } = await ui.vite.ssrLoadModule(
+    "/src/components/workspace/SessionPanel.tsx",
+  );
+  const latest = syntheticWindow("当前回答");
+  const earlier = syntheticWindow("较早回答");
+  earlier.turns[0].id = "older";
+  earlier.nextCursor = null;
+  globalThis.fetch = async (url) => ({
+    ok: true,
+    json: async () => (String(url).includes("cursor=") ? earlier : latest),
+  });
+  await act(async () =>
+    ui.root.render(
+      React.createElement(SessionPanel, {
+        active: true,
+        sessionId: "synthetic-session",
+        refreshVersion: 0,
+        onOpenSession() {},
+      }),
+    ),
+  );
+  const picker = ui.container.querySelector('[aria-label="会话轮次"]');
+  assert.match(picker.options[1].textContent, /^第 1 轮 · 当前回答/);
+  await act(async () => {
+    picker.value = "turn";
+    const { Event } = picker.ownerDocument.defaultView;
+    picker.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await act(async () =>
+    ui.container.querySelector(".history-page-actions button").click(),
+  );
+  assert.equal(picker.value, "turn");
+  assert.match(picker.options[1].textContent, /^第 1 轮 · 较早回答/);
+  assert.match(picker.options[2].textContent, /^第 2 轮 · 当前回答/);
+  assert.equal(ui.container.querySelectorAll(".history-turn").length, 1);
+  assert.equal(
+    ui.container.querySelector(".history-turn").dataset.turnId,
+    "turn",
+  );
+  assert.equal(
+    ui.container.querySelector(".turn-overview h2").textContent,
+    "第 2 轮",
+  );
+  const groupPicker = ui.container.querySelector(
+    '.history-tools [aria-label="定位活动组"]',
+  );
+  assert.equal(groupPicker.options.length, 2);
+  assert.equal(
+    ui.container.querySelector(".turn-overview .group-picker"),
+    null,
+  );
+  await act(async () => {
+    picker.value = "";
+    picker.dispatchEvent(
+      new picker.ownerDocument.defaultView.Event("change", { bubbles: true }),
+    );
+  });
+  assert.equal(ui.container.querySelectorAll(".group-picker").length, 1);
+  assert.equal(groupPicker.options.length, 3);
+  assert.match(groupPicker.options[1].textContent, /^第 1 轮 · 第 1 组/);
+  assert.match(groupPicker.options[2].textContent, /^第 2 轮 · 第 1 组/);
+  assert.notEqual(groupPicker.options[1].value, groupPicker.options[2].value);
+  await act(async () => {
+    groupPicker.value = groupPicker.options[2].value;
+    groupPicker.dispatchEvent(
+      new picker.ownerDocument.defaultView.Event("change", { bubbles: true }),
+    );
+  });
+  assert.equal(picker.value, "");
+  assert.equal(ui.container.querySelectorAll(".history-turn").length, 2);
+  assert.equal(
+    ui.container
+      .querySelector('.activity-group[data-located="true"]')
+      .closest(".history-turn").dataset.turnId,
+    "turn",
+  );
+});
+
+test("关联轮次可以取消和继续，晚到的旧页不会污染新筛选，清除后刷新仍显示全部", async (t) => {
+  const ui = await setup();
+  t.after(ui.cleanup);
+  const { SessionPanel } = await ui.vite.ssrLoadModule(
+    "/src/components/workspace/SessionPanel.tsx",
+  );
+  const latest = syntheticWindow("最近一轮");
+  latest.turns[0].rootTurnId = "recent";
+  const earlier = syntheticWindow("较早一轮");
+  earlier.turns[0].id = "older";
+  earlier.turns[0].rootTurnId = "older-root";
+  earlier.nextCursor = null;
+  const pending = [];
+  globalThis.fetch = async (url, { signal }) => {
+    if (!String(url).includes("cursor="))
+      return { ok: true, json: async () => latest };
     const body = deferred();
-    const pendingFetch = deferred();
-    const call = {
-      url: String(url),
-      signal: options.signal,
-      body,
-      pendingFetch,
-      jsonCalls: 0,
-    };
-    calls.push(call);
-    return pendingFetch.promise;
+    pending.push({ signal, body });
+    return { ok: true, json: () => body.promise };
   };
-  try {
-    await act(async () => ui.root.render(React.createElement(ui.Harness)));
-    assert.equal(calls.length, 1);
-    const abandonedDetail = calls[0];
-    await act(async () => {
-      ui.container.querySelector("button").click();
-      await Promise.resolve();
-    });
-    assert.equal(abandonedDetail.signal.aborted, true);
-    assert.equal(calls.length, 2);
-    abandonedDetail.pendingFetch.resolve({
-      ok: true,
-      json: () => {
-        abandonedDetail.jsonCalls += 1;
-        return abandonedDetail.body.promise;
-      },
-    });
-    await act(async () => Promise.resolve());
-    assert.equal(
-      abandonedDetail.jsonCalls,
-      0,
-      "obsolete detail body is never parsed",
+  const open = (destination, refreshVersion = 0) =>
+    act(async () =>
+      ui.root.render(
+        React.createElement(SessionPanel, {
+          active: true,
+          sessionId: "synthetic-session",
+          destination,
+          refreshVersion,
+          onOpenSession() {},
+        }),
+      ),
     );
-
-    const freshDetail = calls[1];
-    freshDetail.pendingFetch.resolve({
-      ok: true,
-      json: () => {
-        freshDetail.jsonCalls += 1;
-        return freshDetail.body.promise;
-      },
-    });
-    await act(async () => Promise.resolve());
-    freshDetail.body.resolve(syntheticWindow("current detail", [{ page: 1 }]));
-    await act(async () => Promise.resolve());
-    await act(async () => ui.container.querySelectorAll("button")[1].click());
-    assert.equal(calls.length, 3);
-    const oldHistory = calls[2];
-    assert.equal(
-      oldHistory.url,
-      "/api/sessions/synthetic-session?view=history&historyPage=2",
+  const click = (text) =>
+    act(async () =>
+      [...ui.container.querySelectorAll(".history-page-actions button")]
+        .find((button) => button.textContent === text)
+        .click(),
     );
-    oldHistory.pendingFetch.resolve({
-      ok: true,
-      json: () => {
-        oldHistory.jsonCalls += 1;
-        return oldHistory.body.promise;
-      },
-    });
-    await act(async () => Promise.resolve());
-    await act(async () => {
-      ui.container.querySelector("button").click();
-      await Promise.resolve();
-    });
-    assert.equal(oldHistory.signal.aborted, true);
-    assert.equal(calls.length, 4);
-    oldHistory.body.resolve({ supplement: [{ page: "obsolete" }] });
-    await act(async () => Promise.resolve());
-    assert.equal(
-      oldHistory.jsonCalls,
-      1,
-      "the already-read history body is guarded after parsing",
+  const visible = () =>
+    [...ui.container.querySelectorAll(".history-turn")].map(
+      (row) => row.dataset.turnId,
     );
-    const beforeFreshDetail = JSON.parse(
-      ui.container.querySelector("output").textContent,
-    );
-    assert.deepEqual(beforeFreshDetail.detail.supplement, [{ page: 1 }]);
-    assert.equal(beforeFreshDetail.loading, true);
-    assert.equal(beforeFreshDetail.error, "");
-
-    calls[3].pendingFetch.resolve({
-      ok: true,
-      json: () => {
-        calls[3].jsonCalls += 1;
-        return calls[3].body.promise;
-      },
-    });
-    await act(async () => Promise.resolve());
-    calls[3].body.resolve(
-      syntheticWindow("refreshed detail", [{ page: "fresh" }]),
-    );
-    await act(async () => Promise.resolve());
-    assert.match(
-      ui.container.querySelector("output").textContent,
-      /refreshed detail/,
-    );
-    assert.doesNotMatch(
-      ui.container.querySelector("output").textContent,
-      /obsolete/,
-    );
-  } finally {
-    await ui.cleanup();
-  }
+  await open({ rootTurnId: "older-root" });
+  assert.deepEqual(visible(), []);
+  assert.match(ui.container.textContent, /正在查找更早的关联轮次/);
+  await click("取消读取");
+  assert.equal(pending[0].signal.aborted, true);
+  assert.match(ui.container.textContent, /尚未查完/);
+  assert.equal(pending.length, 1);
+  await click("继续查找关联轮次");
+  const missing = { rootTurnId: "unknown" };
+  await open(missing);
+  assert.equal(pending[1].signal.aborted, true);
+  await act(async () => pending[1].body.resolve(earlier));
+  assert.match(ui.container.textContent, /正在查找更早的关联轮次/);
+  await act(async () => pending[2].body.resolve(earlier));
+  assert.match(ui.container.textContent, /未找到对应轮次/);
+  assert.deepEqual(visible(), []);
+  await click("清除筛选");
+  assert.deepEqual(visible(), ["older", "turn"]);
+  await open(missing, 1);
+  assert.deepEqual(visible(), ["turn"]);
+  assert.equal(ui.container.querySelector(".linked-turns"), null);
+  assert.equal(pending.length, 3);
 });
 
 test("多面板详情请求最多并发两个并优先活动标签，关闭面板会取消其排队请求", async () => {
@@ -375,7 +393,7 @@ test("refresh prevents an already-parsing detail body from replacing newer detai
     });
     await act(async () => Promise.resolve());
     let view = JSON.parse(ui.container.querySelector("output").textContent);
-    assert.equal(view.detail.title, "fresh after refresh");
+    assert.equal(view.detail.summary.title, "fresh after refresh");
     assert.equal(view.loading, false);
     assert.equal(view.error, "");
 
@@ -384,8 +402,8 @@ test("refresh prevents an already-parsing detail body from replacing newer detai
     );
     await act(async () => Promise.resolve());
     view = JSON.parse(ui.container.querySelector("output").textContent);
-    assert.equal(view.detail.title, "fresh after refresh");
-    assert.deepEqual(view.detail.supplement, [{ page: "fresh" }]);
+    assert.equal(view.detail.summary.title, "fresh after refresh");
+    assert.equal(view.detail.turns[0].items[0].text, "fresh after refresh");
     assert.equal(view.loading, false);
     assert.equal(view.error, "");
   } finally {
@@ -421,190 +439,73 @@ test("unmount aborts the detail request and a late fetch resolution never parses
   }
 });
 
-test("current detail and history failures remain visible while stale abort failures stay silent", async () => {
+test("翻页去重，保留当前页并提示版本冲突，关闭标签时取消旧请求", async (t) => {
   const ui = await setup();
+  t.after(ui.cleanup);
   const calls = [];
-  globalThis.fetch = (_url, options) => {
-    const pendingFetch = deferred();
-    const call = { signal: options.signal, pendingFetch };
-    calls.push(call);
-    return pendingFetch.promise;
+  globalThis.fetch = async (url, { signal }) => {
+    const response = deferred();
+    calls.push({ url, signal, response });
+    return response.promise;
   };
-  try {
-    await act(async () => ui.root.render(React.createElement(ui.Harness)));
-    await act(async () => {
-      ui.container.querySelector("button").click();
-      await Promise.resolve();
-    });
-    calls[0].pendingFetch.reject(
-      new DOMException("Request was aborted", "AbortError"),
+  const resolve = async (call, data) =>
+    act(async () =>
+      call.response.resolve({ ok: true, json: async () => data }),
     );
-    calls[1].pendingFetch.resolve({ ok: false, status: 503 });
-    await act(async () => Promise.resolve());
-    let view = JSON.parse(ui.container.querySelector("output").textContent);
-    assert.equal(view.error, "会话读取失败（503）");
-    assert.equal(view.loading, false);
-
-    await act(async () => {
-      ui.container.querySelector("button").click();
-      await Promise.resolve();
-    });
-    const freshDetail = calls[2];
-    freshDetail.pendingFetch.resolve({
-      ok: true,
-      json: async () => syntheticWindow("current"),
-    });
-    await act(async () => Promise.resolve());
-    await act(async () => ui.container.querySelectorAll("button")[1].click());
-    calls[3].pendingFetch.resolve({ ok: false, status: 500 });
-    await act(async () => Promise.resolve());
-    view = JSON.parse(ui.container.querySelector("output").textContent);
-    assert.equal(view.error, "SQLite 历史读取失败（500）");
-    assert.equal(view.historyLoading, false);
-  } finally {
-    await ui.cleanup();
-  }
+  const more = () =>
+    act(async () => ui.container.querySelectorAll("button")[1].click());
+  const state = () =>
+    JSON.parse(ui.container.querySelector("output").textContent);
+  await act(async () => ui.root.render(React.createElement(ui.Harness)));
+  await resolve(calls[0], syntheticWindow("current"));
+  await more();
+  await more();
+  assert.equal(calls.length, 2);
+  assert.match(calls[1].url, /cursor=cursor[+]a/);
+  await resolve(calls[1], {
+    ...syntheticWindow("older"),
+    itemsRevision: "v2",
+    nextCursor: null,
+  });
+  assert.match(state().error, /历史已变化/);
+  assert.equal(state().detail.summary.title, "current");
+  await more();
+  const pending = calls[2];
+  await ui.unmount();
+  assert.equal(pending.signal.aborted, true);
+  pending.response.resolve({
+    ok: true,
+    json: () => assert.fail("已取消的分页不应再解析"),
+  });
 });
-
-test("the latest of two competing history requests wins even when the earlier body resolves last", async () => {
+test("详情错误可刷新，迟到的请求不应覆盖当前标题", async (t) => {
   const ui = await setup();
-  const calls = [];
-  globalThis.fetch = (_url, options) => {
-    const pendingFetch = deferred();
-    const call = { signal: options.signal, pendingFetch };
-    calls.push(call);
-    return pendingFetch.promise;
+  t.after(ui.cleanup);
+  const first = deferred();
+  let n = 0;
+  globalThis.fetch = async () => {
+    n++;
+    if (n === 1) return first.promise;
+    if (n === 2)
+      return { ok: false, json: async () => ({ error: "读取失败" }) };
+    return { ok: true, json: async () => syntheticWindow("最新") };
   };
-  try {
-    await act(async () => ui.root.render(React.createElement(ui.Harness)));
-    calls[0].pendingFetch.resolve({
+  await act(async () => ui.root.render(React.createElement(ui.Harness)));
+  const refresh = () =>
+    act(async () => ui.container.querySelector("button").click());
+  await refresh();
+  assert.match(ui.container.textContent, /读取失败/);
+  await refresh();
+  let parsed = false;
+  await act(async () =>
+    first.resolve({
       ok: true,
-      json: async () => syntheticWindow("initial", [{ page: 1 }]),
-    });
-    await act(async () => Promise.resolve());
-    await act(async () => ui.container.querySelectorAll("button")[1].click());
-    const firstHistory = calls[1];
-    const firstBody = deferred();
-    firstHistory.pendingFetch.resolve({
-      ok: true,
-      json: () => firstBody.promise,
-    });
-    await act(async () => Promise.resolve());
-
-    await act(async () => ui.container.querySelectorAll("button")[1].click());
-    const latestHistory = calls[2];
-    assert.equal(firstHistory.signal.aborted, true);
-    latestHistory.pendingFetch.resolve({
-      ok: true,
-      json: async () => ({ supplement: [{ page: "latest" }] }),
-    });
-    await act(async () => Promise.resolve());
-    let view = JSON.parse(ui.container.querySelector("output").textContent);
-    assert.deepEqual(view.detail.supplement, [{ page: "latest" }]);
-
-    firstBody.resolve({ supplement: [{ page: "earlier" }] });
-    await act(async () => Promise.resolve());
-    view = JSON.parse(ui.container.querySelector("output").textContent);
-    assert.deepEqual(view.detail.supplement, [{ page: "latest" }]);
-    assert.equal(view.historyLoading, false);
-  } finally {
-    await ui.cleanup();
-  }
-});
-
-test("unmount aborts a pending history request", async () => {
-  const ui = await setup();
-  const calls = [];
-  globalThis.fetch = (_url, options) => {
-    const pendingFetch = deferred();
-    calls.push({ signal: options.signal, pendingFetch });
-    return pendingFetch.promise;
-  };
-  try {
-    await act(async () => ui.root.render(React.createElement(ui.Harness)));
-    calls[0].pendingFetch.resolve({
-      ok: true,
-      json: async () => syntheticWindow("loaded"),
-    });
-    await act(async () => Promise.resolve());
-    await act(async () => ui.container.querySelectorAll("button")[1].click());
-    const historyRequest = calls[1];
-    await ui.unmount();
-    assert.equal(historyRequest.signal.aborted, true);
-  } finally {
-    await ui.cleanup();
-  }
-});
-
-test("版本冲突保留已加载页，分页、搜索和原文回调均不隐式刷新", async () => {
-  const ui = await setup();
-  const calls = [];
-  let value;
-  let version = 0;
-  const refreshBody = deferred();
-  globalThis.fetch = async (url) => {
-    calls.push(String(url));
-    if (String(url).includes("view=window")) {
-      if (version) return { ok: true, json: () => refreshBody.promise };
-      const initial = syntheticWindow("old visible content", [{ page: 1 }]);
-      initial.supplementRevision = "sqlite-old";
-      initial.rollout.totalLines = 64;
-      return { ok: true, json: async () => initial };
-    }
-    return {
-      ok: false,
-      status: 409,
-      json: async () => ({
-        code: "stale_revision",
-        error: "数据已变化，请点击「刷新」",
-      }),
-    };
-  };
-  function Harness() {
-    value = ui.useSessionDetail("synthetic-session", version);
-    return React.createElement("output", null, value.entries[0]?.text);
-  }
-  try {
-    await act(async () => ui.root.render(React.createElement(Harness)));
-    const oldEntries = value.entries;
-    const oldDetail = value.detail;
-    await act(async () => {
-      assert.equal(await value.loadLine(33), false);
-    });
-    assert.strictEqual(value.entries, oldEntries);
-    assert.strictEqual(value.detail, oldDetail);
-    assert.equal(value.currentLine, 1);
-    assert.match(value.error, /刷新/);
-    await act(async () => {
-      assert.equal(await value.searchNext("new text", 0), undefined);
-    });
-    await act(async () => {
-      await value.recoverStaleRevision(1, "old");
-    });
-    await act(async () => {
-      await value.loadHistoryPage(2);
-    });
-    assert.match(calls.at(-1), /supplementRevision=sqlite-old/);
-    assert.strictEqual(value.detail, oldDetail);
-    assert.strictEqual(value.entries, oldEntries);
-    assert.equal(calls.filter((url) => url.includes("view=window")).length, 1);
-    assert.equal(calls.filter((url) => url.includes("view=search")).length, 1);
-    version += 1;
-    await act(async () => ui.root.render(React.createElement(Harness)));
-    assert.strictEqual(
-      value.entries,
-      oldEntries,
-      "manual refresh keeps the visible page while pending",
-    );
-    refreshBody.resolve({
-      ...syntheticWindow("manually refreshed content"),
-      rollout: { ...syntheticWindow("").rollout, revision: "new-revision" },
-    });
-    await act(async () => Promise.resolve());
-    assert.match(ui.container.textContent, /manually refreshed content/);
-    assert.equal(value.error, "");
-    assert.equal(calls.filter((url) => url.includes("view=window")).length, 2);
-  } finally {
-    await ui.cleanup();
-  }
+      json: () => {
+        parsed = true;
+        return syntheticWindow("旧标题");
+      },
+    }),
+  );
+  assert.equal(parsed, false);
+  assert.match(ui.container.textContent, /最新/);
 });
