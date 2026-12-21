@@ -8,14 +8,19 @@
   max-width: min(100%, 155px);
   text-overflow: ellipsis;
 }
+.history-pickers,
 .turn-picker,
 .history-page-actions {
   display: flex;
   min-width: 0;
   gap: 5px;
 }
+.history-pickers {
+  flex: 1.3 1 340px;
+  gap: 8px;
+}
 .turn-picker {
-  flex: 1.3 1 218px;
+  flex: 1;
 }
 .turn-picker select {
   width: 100%;
@@ -119,11 +124,9 @@
   gap: 4px 14px;
 }
 .history .group-picker {
-  max-width: 100%;
-  padding: 4px 7px;
+  flex: 0 0 114px;
+  max-width: 45%;
   color: #2c5594;
-  font-size: 12px;
-  field-sizing: content;
   text-overflow: ellipsis;
 }
 .turn-metrics strong {

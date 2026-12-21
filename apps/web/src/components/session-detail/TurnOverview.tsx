@@ -1,7 +1,4 @@
 import { pretty } from "../../lib/history.ts";
-import type { ActivityGroup } from "../../lib/activity-groups.ts";
-import type { GroupLocation } from "../../types/session.ts";
-import { GroupPicker } from "./GroupPicker.tsx";
 import type { TurnSummary } from "../../lib/turn-summary.ts";
 
 function timestamp(seconds: number | null) {
@@ -80,15 +77,12 @@ function Messages({ summary }: { summary: TurnSummary }) {
 
 export function TurnOverview({
   summary,
-  groups,
-  locate,
+  shown,
 }: {
   summary: TurnSummary;
-  groups: ActivityGroup[];
-  locate: (location: GroupLocation) => void;
+  shown: number;
 }) {
   const { turn, number, status, counts, failed, paths } = summary;
-  const shown = groups.reduce((n, g) => n + g.items.length, 0);
   return (
     <header className="turn-overview">
       <div className="turn-heading">
@@ -103,10 +97,6 @@ export function TurnOverview({
       </div>
       <Messages summary={summary} />
       <div className="turn-metrics">
-        <GroupPicker
-          groups={groups}
-          onLocate={(groupId) => locate({ turnId: turn.id, groupId })}
-        />
         <strong>整轮 {turn.items.length} 项活动</strong>
         {summary.groups.length > 0 && (
           <span>{summary.groups.length} 个活动组</span>

@@ -10,6 +10,7 @@ export function checksFor() {
     "filter and pagination",
     "turn selector, summary and cross-view filters",
     "ordered activity groups, spans and folding in both views",
+    "sticky turn and group pickers, filtered options and repeated group IDs",
     "tree and source navigation",
     "parallel time",
     "child thread",
@@ -134,6 +135,7 @@ const checkAgentLinks=()=>{
  if(!relation('子代理会话')?.checkVisibility()||!relation('Guardian会话')?.checkVisibility())throw Error('详情顶部缺少关联会话入口');
 };
 const turns=()=>inPanel('select[aria-label="会话轮次"]');
+const groupPicker=()=>inPanel('.history-tools select[aria-label="定位活动组"]');
 const kind=()=>inPanel('select[aria-label="活动类型"]');
 const pick=(field,value)=>{field.value=value;field.dispatchEvent(new Event('change',{bubbles:true}))};
 const onlyTurn=id=>all(panel+'.history-turn').length===1&&inPanel('.history-turn').dataset.turnId===id;
@@ -152,20 +154,52 @@ const checkLocation=async (turnId,groupId,fallback=false)=>{
  if(!!target.querySelector('.group-notice')!==fallback)throw Error('未唯一匹配的提示异常');
 };
 const locateTools=async ()=>{
- const picker=inPanel('[data-turn-id=latest] .group-picker');
- if(picker.options.length!==6||!picker.options[2].textContent.includes('工具活动'))throw Error('活动组定位选项异常');
+ const picker=groupPicker();
+ const options=[...picker.options].slice(1);
+ const tool=options.find(o=>o.textContent.includes('工具活动'));
+ if(options.length!==all(panel+'.activity-group').length||!tool?.textContent.includes('第 2 组'))throw Error('活动组定位选项异常');
  const target=toolGroup();
  target.open=false;
  const tree=target.closest('.history-turn > details');
  if(tree)tree.open=false;
- pick(picker,'cmd');
+ pick(picker,tool.value);
  await checkLocation('latest','cmd');
+};
+// 两个关联轮次都有同一个组 ID。滚到底部后从工具栏定位，验证轮次范围与组首焦点。
+const checkStickyPicker=async()=>{
+ const scroller=one(panel.trim());
+ const history=inPanel('.history');
+ const picker=groupPicker();
+ const previous=history.style.maxWidth;
+ for(const width of [previous,'360px']){
+  history.style.maxWidth=width;
+  scroller.scrollTop=scroller.scrollHeight;
+  await wait(()=>scroller.scrollTop>0&&inPanel('.turn-overview').getBoundingClientRect().bottom<scroller.getBoundingClientRect().top,'滚动离开第一轮摘要');
+  const bar=inPanel('.history-tools').getBoundingClientRect();
+  const turnBox=turns().getBoundingClientRect();
+  const groupBox=picker.getBoundingClientRect();
+  if(Math.abs(bar.top-scroller.getBoundingClientRect().top)>1||Math.abs(turnBox.top-groupBox.top)>1||turnBox.right>groupBox.left||groupBox.right>bar.right+1)throw Error('轮次与活动组未并排固定在面板顶部');
+  if(document.elementFromPoint(groupBox.left+groupBox.width/2,groupBox.top+groupBox.height/2)!==picker)throw Error('活动组定位框被遮挡');
+ }
+ history.style.maxWidth=previous;
+ const byTurn=number=>[...picker.options].find(o=>o.textContent.startsWith('第 '+number+' 轮 · 第 1 组'));
+ const first=byTurn(1),third=byTurn(3);
+ if(!first||!third||first.value===third.value||byTurn(2))throw Error('关联轮次的活动组范围或编号错误');
+ pick(picker,third.value);
+ await checkLocation('child-b','in');
+ pick(picker,first.value);
+ await checkLocation('child-a','in');
+ if(turns().value||all(panel+'.history-turn').length!==2)throw Error('定位活动组意外改变轮次筛选');
+ const agents=[...picker.options].find(o=>o.textContent.startsWith('第 1 轮 · ')&&o.textContent.includes('代理活动'));
+ pick(picker,agents.value);
+ await checkLocation('child-a','child-first');
 };
 const checkGroups=(selector,filtered)=>{
  const tools=toolGroup();
  const heading=tools?.querySelector('summary').textContent;
  if(!heading?.includes('第 2 组')||!heading.includes('命令执行 1')||!tools.open)throw Error('工具组标题或展开状态异常');
  if(filtered){
+  if(groupPicker().options.length!==2||!groupPicker().options[1].textContent.includes('第 2 组 · 工具活动 · 1 项'))throw Error('定位列表未同步可见活动');
   if(groups().length!==1||!heading.includes('匹配 1 / 2 项')||heading.includes('MCP')||heading.includes('跨度'))throw Error('筛选改变了原始组或统计范围');
   return;
  }
@@ -183,7 +217,7 @@ const checkGroups=(selector,filtered)=>{
 };
 if(views().map(node=>node.textContent).join('/')!=='会话轨迹/会话树'||views()[0].ariaSelected!=='true')throw Error('视图异常');
 checkAgentLinks();
-if(all(panel+'.history-tools select').length!==2||!overview().textContent.includes('5 个活动组'))throw Error('活动组总数或筛选控件异常');
+if(all(panel+'.history-tools select').length!==3||all(panel+'.group-picker').length!==1||!overview().textContent.includes('5 个活动组'))throw Error('活动组总数或筛选控件异常');
 checkGroups('.history-card',false);
 await locateTools();
 await locateTools();
@@ -214,6 +248,7 @@ inPanel('.turn-details > summary').click();
 await wait(()=>inPanel('.turn-details[open] dd code')?.textContent==='latest','轮次元数据');
 inPanel('[aria-label="上一轮"]').click();
 await wait(()=>turns().value==='earlier'&&has('本轮没有匹配的活动'),'单轮空结果');
+if(!groupPicker()?.disabled||groupPicker().options.length!==1)throw Error('无可见组时应保留并禁用定位框');
 inPanel('.history-page-actions button').click();
 await wait(()=>!turns().value&&!kind().value&&!search.value&&all(panel+'.history-turn').length===2,'清除所有筛选');
 views()[0].click();
@@ -280,9 +315,11 @@ await checkLocation('child-a','child-first');
 const visibleTurns=()=>all(panel+'.history-turn').map(row=>row.dataset.turnId).join(',');
 if(visibleTurns()!=='child-a,child-b'||turns().options.length!==3||!has('匹配 2 轮')||kind().value||inPanel('input[type=search]').value)throw Error('多轮匹配或原有筛选重置异常');
 if(!turns().options[1].textContent.startsWith('第 1 轮 · ')||!turns().options[2].textContent.startsWith('第 3 轮 · '))throw Error('关联筛选改变了子会话轮次原序号');
+await checkStickyPicker();
 views()[0].click();
 await wait(()=>inPanel('.history-card')&&visibleTurns()==='child-a,child-b','两视图统一关联范围');
 await checkLocation('child-a','child-first');
+await checkStickyPicker();
 pick(turns(),'child-a');
 await wait(()=>onlyTurn('child-a'),'进一步选择某一关联轮次');
 await linkFrom('latest');

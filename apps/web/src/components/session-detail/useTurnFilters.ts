@@ -1,5 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { OlderPageOptions } from "../../hooks/useSessionDetail.ts";
+import { visibleGroups } from "../../lib/activity-groups.ts";
 import { filtered, label } from "../../lib/history.ts";
 import { turnSummaries } from "../../lib/turn-summary.ts";
 import { rootTurnId } from "../../lib/related-turns.ts";
@@ -79,17 +80,21 @@ function useFilterState(props: TurnFilterProps) {
 export function useTurnFilters(props: TurnFilterProps) {
   const { linkedTurn, active, cancel, loadMore } = props;
   const { scope, ...options } = useTurnScope(props);
-  const { restored, scopeLink } = options;
+  const { restored, scopeLink, summaries } = options;
   const { picked, setPicked, ...state } = useFilterState(props);
   const { query, kind, start, setQuery, setKind } = state;
   const turnId = scopeLink && scope.length === 1 ? scope[0].id : picked;
   const applied = useRef<RelatedTurnDestination | undefined>(undefined);
-  const visible = useMemo(() => {
+  const sections = useMemo(() => {
     const selected = turnId
       ? scope.filter((turn) => turn.id === turnId)
       : scope;
-    return filtered(selected, query, kind);
-  }, [scope, query, kind, turnId]);
+    // 工具栏与正文共用同一份可见分组，保留整轮的组号和锚点。
+    return filtered(selected, query, kind).map((turn) => {
+      const summary = summaries.get(turn.id)!;
+      return { turn, summary, groups: visibleGroups(summary.groups, turn) };
+    });
+  }, [scope, summaries, query, kind, turnId]);
   useLayoutEffect(() => {
     // 每次树节点点击都有独立目标。普通切换标签、分页和取消不应重新触发跳转。
     if (!active || !linkedTurn || applied.current === linkedTurn) return;
@@ -111,5 +116,7 @@ export function useTurnFilters(props: TurnFilterProps) {
     setQuery,
     setKind,
   ]);
-  return { ...state, ...options, turnId, visible };
+  return { ...state, ...options, turnId, sections };
 }
+
+export type VisibleTurn = ReturnType<typeof useTurnFilters>["sections"][number];

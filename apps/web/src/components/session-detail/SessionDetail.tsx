@@ -1,20 +1,19 @@
-import { useId, useState, useMemo } from "react";
+import { useId, useState } from "react";
 import { SessionHeader, Relations } from "./SessionHeader.tsx";
 import { SessionTree } from "../session-tree/index.ts";
 import { ActivityGroups } from "../ActivityGroups.tsx";
 import { ActivityCard } from "./ActivityCard.tsx";
 import { TurnOverview } from "./TurnOverview.tsx";
-import { TurnPicker } from "./TurnPicker.tsx";
+import { TurnNavigation } from "./TurnPicker.tsx";
 import { useGroupNavigation } from "./useGroupNavigation.ts";
-import { useTurnFilters, type TurnFilterProps } from "./useTurnFilters.ts";
+import {
+  useTurnFilters,
+  type TurnFilterProps,
+  type VisibleTurn,
+} from "./useTurnFilters.ts";
 import { turnSource } from "../../lib/related-turns.ts";
-import { visibleGroups } from "../../lib/activity-groups.ts";
 import { pretty, withTimes } from "../../lib/history.ts";
-import type {
-  HistoryTurn,
-  SessionListItem,
-  Activity,
-} from "../../types/api.ts";
+import type { SessionListItem, Activity } from "../../types/api.ts";
 import type { OpenSession } from "../../types/session.ts";
 
 interface Props extends TurnFilterProps {
@@ -93,15 +92,7 @@ function Toolbar({ view, props: { cancel } }: ViewProps) {
   return (
     <div className="history-tools">
       <Tabs view={view} />
-      <TurnPicker
-        choices={view.choices}
-        turnId={view.turnId}
-        linked={!!view.scopeLink}
-        choose={(id) => {
-          view.locate();
-          view.choose(id);
-        }}
-      />
+      <TurnNavigation filters={view} locate={view.locate} />
       <input
         aria-label="查找活动"
         type="search"
@@ -195,7 +186,7 @@ function LinkedTurns({ view, props }: ViewProps) {
   );
 }
 function Paging({ view, props }: ViewProps) {
-  const { visible, turnId } = view;
+  const { sections, turnId } = view;
   const { nextCursor } = props.detail;
   const total = view.choices.length;
   const empty = turnId ? "本轮没有匹配的活动" : "已加载范围内没有匹配记录";
@@ -204,31 +195,32 @@ function Paging({ view, props }: ViewProps) {
       <LinkedTurns view={view} props={props} />
       <div className="history-page">
         <span aria-live="polite">
-          显示 {visible.length} / {total} 轮 ·{" "}
-          {visible.reduce((n, t) => n + t.items.length, 0)} 项活动 ·{" "}
+          显示 {sections.length} / {total} 轮 ·{" "}
+          {sections.reduce((n, { turn }) => n + turn.items.length, 0)} 项活动 ·{" "}
           {nextCursor ? "仅统计已加载部分" : "已读完"}
         </span>
         <PageActions view={view} props={props} />
       </div>
-      {!visible.length && !(view.scopeLink && !total) && (
+      {!sections.length && !(view.scopeLink && !total) && (
         <p role="status">{total ? empty : "暂无历史轮次"}</p>
       )}
     </>
   );
 }
-function TurnSection({ view, props, turn }: ViewProps & { turn: HistoryTurn }) {
+function TurnSection({
+  view,
+  props,
+  turn,
+  summary,
+  groups,
+}: ViewProps & VisibleTurn) {
   const { tree, jump, selected } = view;
   const { sessions, detail, onOpenSession } = props;
-  const summary = view.summaries.get(turn.id)!;
   const located = view.located?.turnId === turn.id ? view.located : undefined;
-  const groups = useMemo(
-    () => visibleGroups(summary.groups, turn),
-    [summary.groups, turn],
-  );
   const anchor = (item: Activity) => JSON.stringify([turn.id, item.id]);
   return (
     <section className="history-turn" data-turn-id={turn.id}>
-      <TurnOverview summary={summary} groups={groups} locate={view.locate} />
+      <TurnOverview summary={summary} shown={turn.items.length} />
       {turn.error != null && <pre role="alert">{pretty(turn.error)}</pre>}
       {tree ? (
         <details open>
@@ -266,7 +258,7 @@ function TurnSection({ view, props, turn }: ViewProps & { turn: HistoryTurn }) {
 }
 export function SessionDetail(props: Props) {
   const view = useView(props);
-  const { id, tree, root, visible } = view;
+  const { id, tree, root, sections } = view;
   return (
     <div className="history" ref={root}>
       <SessionHeader {...props} />
@@ -287,8 +279,13 @@ export function SessionDetail(props: Props) {
         aria-labelledby={id + Number(tree)}
       >
         <Paging view={view} props={props} />
-        {visible.map((turn) => (
-          <TurnSection key={turn.id} turn={turn} props={props} view={view} />
+        {sections.map((section) => (
+          <TurnSection
+            key={section.turn.id}
+            {...section}
+            props={props}
+            view={view}
+          />
         ))}
       </div>
     </div>

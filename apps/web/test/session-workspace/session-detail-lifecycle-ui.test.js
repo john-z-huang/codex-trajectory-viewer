@@ -165,6 +165,39 @@ test("前插更早的轮次后正向序号更新，下拉框和详情仍选中�
     ui.container.querySelector(".turn-overview h2").textContent,
     "第 2 轮",
   );
+  const groupPicker = ui.container.querySelector(
+    '.history-tools [aria-label="定位活动组"]',
+  );
+  assert.equal(groupPicker.options.length, 2);
+  assert.equal(
+    ui.container.querySelector(".turn-overview .group-picker"),
+    null,
+  );
+  await act(async () => {
+    picker.value = "";
+    picker.dispatchEvent(
+      new picker.ownerDocument.defaultView.Event("change", { bubbles: true }),
+    );
+  });
+  assert.equal(ui.container.querySelectorAll(".group-picker").length, 1);
+  assert.equal(groupPicker.options.length, 3);
+  assert.match(groupPicker.options[1].textContent, /^第 1 轮 · 第 1 组/);
+  assert.match(groupPicker.options[2].textContent, /^第 2 轮 · 第 1 组/);
+  assert.notEqual(groupPicker.options[1].value, groupPicker.options[2].value);
+  await act(async () => {
+    groupPicker.value = groupPicker.options[2].value;
+    groupPicker.dispatchEvent(
+      new picker.ownerDocument.defaultView.Event("change", { bubbles: true }),
+    );
+  });
+  assert.equal(picker.value, "");
+  assert.equal(ui.container.querySelectorAll(".history-turn").length, 2);
+  assert.equal(
+    ui.container
+      .querySelector('.activity-group[data-located="true"]')
+      .closest(".history-turn").dataset.turnId,
+    "turn",
+  );
 });
 
 test("关联轮次可以取消和继续，晚到的旧页不会污染新筛选，清除后刷新仍显示全部", async (t) => {

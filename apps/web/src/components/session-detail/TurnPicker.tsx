@@ -1,4 +1,30 @@
 import type { TurnSummary } from "../../lib/turn-summary.ts";
+import type { GroupLocation } from "../../types/session.ts";
+import { GroupPicker } from "./GroupPicker.tsx";
+import type { useTurnFilters } from "./useTurnFilters.ts";
+
+export function TurnNavigation({
+  filters,
+  locate,
+}: {
+  filters: ReturnType<typeof useTurnFilters>;
+  locate(group?: GroupLocation): void;
+}) {
+  return (
+    <div className="history-pickers">
+      <TurnPicker
+        choices={filters.choices}
+        turnId={filters.turnId}
+        linked={!!filters.scopeLink}
+        choose={(id) => {
+          locate();
+          filters.choose(id);
+        }}
+      />
+      <GroupPicker sections={filters.sections} onLocate={locate} />
+    </div>
+  );
+}
 
 interface Props {
   choices: TurnSummary[];
@@ -7,7 +33,7 @@ interface Props {
   choose: (id: string) => void;
 }
 
-export function TurnPicker({ choices, turnId, choose, linked }: Props) {
+function TurnPicker({ choices, turnId, choose, linked }: Props) {
   const index = choices.findIndex(({ turn }) => turn.id === turnId);
   return (
     <div className="turn-picker" role="group" aria-label="轮次筛选">

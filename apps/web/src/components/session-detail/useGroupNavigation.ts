@@ -33,10 +33,10 @@ export function useGroupNavigation(
 ) {
   const root = useRef<HTMLDivElement>(null);
   const { active, linkedTurn, detail } = props;
-  const { choices, restored, visible } = filters;
+  const { choices, restored, sections } = filters;
   const handled = useRef<RelatedTurnDestination | undefined>(undefined);
   const [selection, select] = useState<LocatedGroup>();
-  const located = visible.some((t) => t.id === selection?.turnId)
+  const located = sections.some(({ turn }) => turn.id === selection?.turnId)
     ? selection
     : undefined;
   function locate(group?: LocatedGroup) {
