@@ -8,11 +8,7 @@ import { HarnessLifecycle } from "./harness/lifecycle.js";
 import { startTargetServices } from "./harness/runtime.js";
 
 export { PROJECT_ROOT } from "./harness/workspace.js";
-export {
-  JSONL_BODY,
-  SQLITE_BODY,
-  TARGET_SESSION_TITLE,
-} from "./harness/fixtures.js";
+export { TARGET_SESSION_TITLE } from "./harness/fixtures.js";
 
 export async function createBrowserHarness({
   artifactRoot,

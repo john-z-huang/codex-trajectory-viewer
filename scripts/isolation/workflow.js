@@ -78,6 +78,10 @@ function createSyntheticEnvironment(projectRoot, tempRoot, userHome) {
     NODE_PATH: "",
     NODE_OPTIONS: "",
     PATH: pathWithoutCheckoutTools,
+    CODEX_BIN: path.join(
+      tempRoot,
+      "checkout/apps/server/test/support/fake-codex.js",
+    ),
     CODEX_HOME: path.join(tempRoot, "synthetic-codex"),
     CODEX_SQLITE_HOME: path.join(tempRoot, "synthetic-sqlite"),
   };

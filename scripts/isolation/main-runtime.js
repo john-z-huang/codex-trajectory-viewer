@@ -55,6 +55,13 @@ async function copyRuntimeInputs(checkout, runtimeRoot, serverRoot) {
     { recursive: true },
   );
 
+  const effect = path.join(serverRoot, "node_modules/effect");
+  await mkdir(effect, { recursive: true });
+  await copyItems(
+    path.join(checkout, "apps/server/node_modules/effect"),
+    effect,
+    ["package.json", "dist"],
+  );
   const sharedRuntime = path.join(
     serverRoot,
     "node_modules/@codex-trajectory/rollout-preview",
@@ -90,6 +97,7 @@ async function assertCompiledRuntime(runtimeRoot, serverRoot) {
   );
   assert.deepEqual(await packageNames(path.join(serverRoot, "node_modules")), [
     "@codex-trajectory",
+    "effect",
   ]);
   assert.deepEqual(
     await packageNames(
@@ -169,7 +177,8 @@ async function assertMainHtml(base) {
 }
 
 async function assertSessionWindow(base, sessionId) {
-  await requestJson(base + "/api/sessions/" + sessionId + "?view=window");
+  const page = await requestJson(base + "/api/sessions/" + sessionId);
+  assert.equal(page.turns[0].items[0].id, "in");
 }
 
 async function requestJson(url) {

@@ -23,6 +23,7 @@ export async function verifyIsolatedPackages(context) {
       "pnpm-lock.yaml",
       "tsconfig.base.json",
       preview,
+      ...(name === "server" ? ["packages/codex-app-server-protocol"] : []),
       app,
     ]) {
       await cp(path.join(context.projectRoot, file), path.join(root, file), {

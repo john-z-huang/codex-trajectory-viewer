@@ -146,13 +146,18 @@ async function prepareNodeWatchTarget(workspace) {
     path.join(serverRoot, "node_modules/@codex-trajectory/rollout-preview"),
     "junction",
   );
+  await symlink(
+    path.join(workspace.root, "apps/server/node_modules/effect"),
+    path.join(serverRoot, "node_modules/effect"),
+    "junction",
+  );
   await assertServerUsesSharedPackage(serverRoot);
   await createWatchEntry(workspace, serverRoot);
 }
 
 async function assertServerUsesSharedPackage(serverRoot) {
   const distribution = path.join(serverRoot, "server-dist");
-  const pending = [path.join(distribution, "session-discovery.js")];
+  const pending = [path.join(distribution, "index.js")];
   const visited = new Set();
   // 沿编译后的静态依赖检查包入口，允许发现逻辑在内部模块间调整。
   while (pending.length) {
@@ -181,7 +186,7 @@ async function createWatchEntry(workspace, serverRoot) {
   const source = `import { createAppServer } from './server-dist/index.js';
 console.log('synthetic-shared-import:' + import.meta.resolve('@codex-trajectory/rollout-preview'));
 const home = ${JSON.stringify(home)};
-const server = createAppServer({home, sqliteHome: home, root: ${JSON.stringify(workspace.tempRoot)}});
+const server = createAppServer({client:{async request(){return {data:[],nextCursor:null}}},home, sqliteHome: home, root: ${JSON.stringify(workspace.tempRoot)}});
 server.listen(0, '127.0.0.1', () => console.log('synthetic-server-ready:' + server.address().port));
 `;
   await writeFile(entry, source);

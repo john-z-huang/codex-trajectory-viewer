@@ -1,112 +1,54 @@
+import { TARGET_SESSION_TITLE } from "./harness/fixtures.js";
 export function checksFor() {
   return [
-    "list",
-    "empty initial workspace",
+    "empty workspace",
     "manual session opening",
-    "detail",
-    "visible JSONL",
-    "visible SQLite",
-    "SQLite subagent activity protocol fields",
-    "session task tree and nested subagents",
-    "tree nodes with JSONL and SQLite evidence",
-    "aggregated turns, filters, evidence and single-session navigation",
-    "parallel lanes, shared selection, range, zoom, pan and metric groups",
+    "protocol activity and JSON",
+    "filter and pagination",
+    "tree and source navigation",
+    "parallel time",
+    "child thread",
     "API HTTP 200",
     "console",
-    "network",
-    "non-zero CLI failure",
+    "local network",
   ];
 }
-
-// 两条 CLI 路线复用相同的真实 DOM 聚合验收。
-export const SESSION_GROUP_SCRIPT = `async () => {
-  const waitFor = async (predicate, label) => {
-    const deadline = Date.now() + 10000;
-    while (Date.now() < deadline) {
-      if (predicate()) return;
-      await new Promise(resolve => setTimeout(resolve, 50));
-    }
-    throw new Error('Timed out waiting for session grouping: ' + label);
-  };
-  const list = document.querySelector('.session-list');
-  const toggle = () => list.querySelector('.session-toggle');
-  const child = () => [...list.querySelectorAll('.session-item strong')]
-    .find(node => node.textContent === 'cli-worker');
-  const guardian = () => [...list.querySelectorAll('.session-item strong')]
-    .find(node => node.textContent === 'CLI smoke Guardian review');
-  const parent = () => [...list.querySelectorAll('.session-item strong')]
-    .find(node => node.textContent === 'CLI smoke primary row');
-  if (document.querySelector('.session-tab-panel') || document.querySelector('.session-tabs [role="tab"]') ||
-      document.querySelector('.welcome h1')?.textContent !== '选择一个会话') {
-    throw new Error('Homepage automatically opened a session instead of showing the welcome state');
-  }
-  const assertNoOpenSession = () => {
-    if (document.querySelector('.session-tabs [role="tab"]')) {
-      throw new Error('Aggregation click opened or switched the session');
-    }
-  };
-  await waitFor(() => toggle(), 'aggregate row');
-  if (!toggle() || toggle().getAttribute('aria-expanded') !== 'false' || child()) {
-    throw new Error('Child session was not initially collapsed under its parent');
-  }
-  toggle().click();
-  await waitFor(() => child(), 'expanded child');
-  await waitFor(() => parent(), 'parent session inside aggregate');
-  assertNoOpenSession();
-  if (toggle().querySelector('strong')?.textContent !== parent().textContent) {
-    throw new Error('Aggregation title differs from parent session title');
-  }
-  if (toggle().classList.contains('session-item')) throw new Error('Aggregate is an open-session button');
-  await waitFor(() => guardian(), 'Guardian grouped under parent');
-  const guardianRow = guardian().closest('.project-group-row');
-  if (guardianRow.style.paddingInlineStart !== '14px' || !guardianRow.textContent.includes('Guardian会话')) {
-    throw new Error('Guardian identity or parent grouping missing');
-  }
-  const row = child().closest('.project-group-row');
-  if (row.style.paddingInlineStart !== '14px') throw new Error('Child indentation missing');
-  if (!row.textContent.includes('父会话：CLI smoke primary row')) throw new Error('Parent identity missing');
-  toggle().click();
-  await waitFor(() => !child(), 'collapsed child');
-  if (parent()) throw new Error('Parent session did not collapse into aggregate');
-  assertNoOpenSession();
-  if (guardian()) throw new Error('Guardian did not collapse with parent');
-  const input = document.querySelector('.search-box input');
-  const setQuery = value => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value);
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-  };
-  setQuery('cli-worker');
-  await waitFor(() => input.value === 'cli-worker' && toggle(), 'filtered aggregate');
-  if (child() || parent() || toggle().getAttribute('aria-expanded') !== 'false') {
-    throw new Error('Search automatically expanded aggregate');
-  }
-  toggle().click();
-  await waitFor(() => child() && parent(), 'manual search result expansion');
-  assertNoOpenSession();
-  if (![...list.querySelectorAll('.session-item strong')].some(node => node.textContent === 'CLI smoke primary row')) {
-    throw new Error('Search result lost parent context');
-  }
-  toggle().click();
-  await waitFor(() => !child() && !parent(), 'manual search result collapse');
-  setQuery('');
-  await waitFor(() => !child() && toggle()?.getAttribute('aria-expanded') === 'false', 'restored collapse state');
-  await waitFor(() => [...list.querySelectorAll('.session-group-toggle')]
-    .some(node => node.querySelector('strong')?.textContent === 'CLI smoke standalone row'), 'single Root aggregate');
-  const soloGroup = [...list.querySelectorAll('.session-group-toggle')]
-    .find(node => node.querySelector('strong')?.textContent === 'CLI smoke standalone row');
-  if (!soloGroup || soloGroup.getAttribute('aria-expanded') !== 'false' || !soloGroup.textContent.includes('1 个会话')) {
-    throw new Error('Single Root Agent session is not a collapsed aggregate');
-  }
-  soloGroup.click();
-  await waitFor(() => [...list.querySelectorAll('.session-item strong')]
-    .some(node => node.textContent === 'CLI smoke standalone row'), 'expanded single Root session');
-  assertNoOpenSession();
-  soloGroup.click();
-  await waitFor(() => ![...list.querySelectorAll('.session-item strong')]
-    .some(node => node.textContent === 'CLI smoke standalone row'), 'collapsed single Root session');
-  assertNoOpenSession();
-  if (performance.getEntriesByType('resource').some(entry => new URL(entry.name).pathname.startsWith('/api/sessions/'))) {
-    throw new Error('Homepage requested session content before a session was opened');
-  }
-  return { sessionGroupingPassed: true, singleRootGroupingPassed: true, emptyInitialWorkspace: true };
+export const PAGE_SCRIPT = `async()=>{
+// 两个命令行浏览器共享同一组真实页面断言。
+const title=${JSON.stringify(TARGET_SESSION_TITLE)};
+const wait=async(fn,name)=>{
+ for(let i=0;i<120;i++){const value=fn();if(value)return value;await new Promise(resolve=>setTimeout(resolve,50))}
+ throw Error('未找到 '+name+' '+document.body.innerText.slice(0,320))
+};
+const one=selector=>document.querySelector(selector);
+const all=selector=>[...document.querySelectorAll(selector)];
+const panel='.session-tab-panel:not([hidden]) ';
+const inPanel=selector=>one(panel+selector);
+const has=word=>inPanel('.history')?.textContent.includes(word);
+const group=await wait(()=>all('.session-group-toggle').find(node=>node.textContent.includes(title)),'会话组');
+if(!one('.welcome')||one('.history'))throw Error('意外自动打开会话');
+group.click();
+(await wait(()=>all('.session-item').find(node=>node.textContent.includes(title)),'打开目标会话')).click();
+await wait(()=>has('synthetic output')&&has('合成工具结果')&&has('futureActivity'),'完整活动');
+const views=()=>all(panel+'.history-tools [role=tab]');
+if(views().map(node=>node.textContent).join('/')!=='会话轨迹/会话树'||views()[0].ariaSelected!=='true')throw Error('视图异常');
+inPanel('.history-card footer button').click();
+await wait(()=>inPanel('.history-card footer button[aria-expanded=true]')&&has('"userMessage"'),'协议 JSON');
+const search=inPanel('input[type=search]');
+const change=value=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(search,value);search.dispatchEvent(new Event('input',{bubbles:true}))};
+change('较早的历史');
+await wait(()=>!inPanel('.history-card'),'过滤活动');
+inPanel('.history-page button').click();
+await wait(()=>inPanel('.history-card')?.textContent.includes('较早的历史'),'向前搜索');
+change('');
+await wait(()=>inPanel('[data-kind=commandExecution]'),'清空筛选');
+inPanel('[data-kind=commandExecution] header button').click();
+await wait(()=>views()[1].ariaSelected==='true'&&has('并行时长 50 ms'),'会话树统计');
+(await wait(()=>all(panel+'.history-link').find(n=>n.textContent.includes('echo synthetic')),'命令节点')).click();
+await wait(()=>inPanel('[data-selected=true] [data-kind=commandExecution]'),'返回活动');
+inPanel('.history-relations button').click();
+await wait(()=>all('.session-tabs [role=tab]').length===2&&has('paginated')&&has('合成回复'),'子代理跳转');
+views()[1].click();
+await wait(()=>inPanel('.history-tree')&&views()[1].ariaSelected==='true','子代理会话树');
+return {smokePassed:true,views:views().length}
 }`;

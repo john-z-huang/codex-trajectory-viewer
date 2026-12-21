@@ -109,6 +109,6 @@ function printManualHarnessDetails(harness, manualPath) {
   console.log("Isolated synthetic browser harness: " + harness.url);
   console.log("Manual session and profile details: " + manualPath);
   console.log(
-    "Stop this command with Ctrl-C to close Vite/API and remove temporary JSONL/SQLite fixtures.",
+    "Stop this command with Ctrl-C to close Vite/API and remove temporary App Server fixtures.",
   );
 }
