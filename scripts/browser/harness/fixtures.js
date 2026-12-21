@@ -17,6 +17,36 @@ function collaboration(id) {
   };
 }
 
+function workerInteraction(turn) {
+  // 父子没有共享调用 ID。四次回发分属不同组，只有中间的进度说明覆盖父侧交互。
+  const items = Array.from({ length: 9 }, (_, index) =>
+    index % 2
+      ? {
+          type: "subAgentActivity",
+          id: "reply-" + index,
+          kind: "interacted",
+          agentThreadId: "temporary",
+        }
+      : {
+          type: "agentMessage",
+          id: "progress-" + index,
+          phase: "commentary",
+          text: "合成进度 " + index,
+        },
+  );
+  return {
+    data: [
+      {
+        ...turn,
+        rootTurnId: "earlier",
+        items,
+        itemTimes: { "progress-4": { startedAtMs: 220, completedAtMs: 250 } },
+      },
+    ],
+    nextCursor: null,
+  };
+}
+
 function linkedTurnHistory(sessions) {
   const client = history(sessions);
   const request = client.request;
@@ -50,6 +80,23 @@ function linkedTurnHistory(sessions) {
     }
     if (method !== "thread/turns/list") return result;
     const turn = result.data[0];
+    if (params.threadId === "temporary-older") return workerInteraction(turn);
+    if (params.threadId === "temporary") {
+      if (params.cursor)
+        turn.itemTimes = {
+          "earlier-worker": { startedAtMs: 231, completedAtMs: 232 },
+        };
+      turn.items = [
+        ...turn.items,
+        {
+          type: "subAgentActivity",
+          id: params.cursor ? "earlier-worker" : "latest-worker",
+          kind: params.cursor ? "interacted" : "started",
+          agentThreadId: params.cursor ? "temporary-older" : "temporary-new",
+        },
+      ];
+      return result;
+    }
     if (params.threadId === "parent") {
       const activity = params.cursor
         ? {
@@ -115,6 +162,7 @@ export async function createSyntheticFixtures(tempRoot) {
       thread("parent", { name: TARGET_SESSION_TITLE, updatedAt: 1700000005 }),
       thread("child", {
         parentThreadId: "parent",
+        cwd: "/synthetic/unpinned-worktree",
         preview: "",
         source: {
           subAgent: { thread_spawn: { parent_thread_id: "parent", depth: 1 } },
@@ -137,6 +185,16 @@ export async function createSyntheticFixtures(tempRoot) {
     cwd: "/synthetic/other",
     name: "Temporary conversation",
   });
+  // 两个空预览代理没有派生索引，只能从首屏和前一页的活动中发现。
+  const workers = ["new", "older"].map((name) =>
+    thread("temporary-" + name, {
+      cwd: extra.cwd,
+      preview: "",
+      name: "Temporary worker " + name,
+      parentThreadId: extra.id,
+      source: { subAgent: { other: "worker" } },
+    }),
+  );
   const configDir = path.join(tempRoot, "viewer-config");
   await mkdir(configDir, { recursive: true });
   await writeFile(
@@ -148,7 +206,7 @@ export async function createSyntheticFixtures(tempRoot) {
   return {
     sessions,
     configDir,
-    client: linkedTurnHistory([...sessions, extra]),
+    client: linkedTurnHistory([...sessions, extra, ...workers]),
     sourceFiles: [file],
   };
 }

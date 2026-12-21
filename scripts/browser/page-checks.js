@@ -4,6 +4,7 @@ export function checksFor() {
     "empty workspace",
     "pinned projects, temporary search, collapse and configuration",
     "empty pins, search by session title and retained tab",
+    "unique activity during a parent interaction with multiple replies",
     "manual session opening",
     "protocol activity and JSON",
     "filter and pagination",
@@ -33,6 +34,7 @@ const all=selector=>[...document.querySelectorAll(selector)];
 const panel='.session-tab-panel:not([hidden]) ';
 const inPanel=selector=>one(panel+selector);
 const has=word=>inPanel('.history')?.textContent.includes(word);
+const relation=word=>all(panel+'.history-relations button').find(n=>n.textContent.includes(word));
 // 分别检查置顶项目、临时搜索、整组折叠和本地配置保存，结束后恢复合成配置。
 const pins=()=>one('.session-list[aria-label="置顶项目列表"]');
 const temporary=()=>one('.session-list[aria-label="临时搜索结果"]');
@@ -81,8 +83,32 @@ inputText(projectInput(),'Temporary conversation');
 (await wait(()=>temporary()?.querySelector('.session-group-toggle'),'按会话标题搜索')).click();
 (await wait(()=>temporary()?.querySelector('.session-item'),'展开临时会话')).click();
 await wait(()=>has('合成回复'),'打开临时会话');
+await wait(()=>temporary().textContent.includes('Temporary worker new')&&relation('Temporary worker new'),'从首屏补齐侧栏和详情中的代理');
+if(relation('Temporary worker older')||pins().textContent.includes('Temporary worker'))throw Error('未读轮次或临时代理越界');
+inPanel('.history-page button').click();
+await wait(()=>temporary().textContent.includes('Temporary worker older')&&relation('Temporary worker older')&&relation('Temporary worker new'),'翻页后两处保留所有子代理');
 inputText(projectInput(),'');
 await wait(()=>!temporary()&&has('合成回复')&&one('.session-tabs').textContent.includes('Temporary conversation'),'清空搜索保留已打开标签');
+(await wait(()=>relation('Temporary worker older'),'清空搜索保留已发现代理')).click();
+await wait(()=>inPanel('h1')?.textContent==='Temporary worker older'&&relation('父会话'),'补查代理可打开并关联回父线程');
+// 先切到子会话树，再从父侧点击交互条目，验证两种视图均聚焦同一目标。
+const switchView=index=>all(panel+'.history-tools [role=tab]')[index].click();
+switchView(1);
+await wait(()=>inPanel('.history-tree'),'子代理树');
+relation('父会话').click();
+await wait(()=>inPanel('h1')?.textContent==='Temporary conversation','切回临时父会话');
+switchView(1);
+const openPeer=async id=>(await wait(()=>all(panel+'[data-group-id='+id+'] .history-node button').find(b=>b.textContent.includes('查看关联会话')),'交互入口 '+id)).click();
+await openPeer('earlier-worker');
+const focusedGroup=id=>inPanel('[data-group-id='+id+'][data-located=true] > summary')===document.activeElement;
+await wait(()=>focusedGroup('progress-4')&&inPanel('.history-tree')&&has('按交互时间定位')&&!inPanel('.group-notice'),'多次回发时定位交互中的进度说明');
+switchView(0);
+await wait(()=>focusedGroup('progress-4')&&inPanel('.history-card'),'轨迹视图保留时间定位');
+switchView(1);
+await openPeer('reply-5');
+await wait(()=>focusedGroup('earlier-worker')&&!inPanel('.group-notice'),'返回原交互组');
+all('.session-tab-close').at(-1).click();
+await wait(()=>inPanel('h1')?.textContent==='Temporary conversation','关闭补查代理标签');
 one('.session-tab-close').click();
 await wait(()=>one('.welcome'),'关闭临时标签');
 const restore=await editPins();
@@ -104,6 +130,9 @@ await wait(()=>all('.session-item').some(n=>n.textContent.includes('Guardian会�
 (await wait(()=>all('.session-item').find(node=>node.textContent.includes(title)),'打开目标会话')).click();
 await wait(()=>has('synthetic output')&&has('合成工具结果')&&has('futureActivity'),'完整活动');
 const views=()=>all(panel+'.history-tools [role=tab]');
+const checkAgentLinks=()=>{
+ if(!relation('子代理会话')?.checkVisibility()||!relation('Guardian会话')?.checkVisibility())throw Error('详情顶部缺少关联会话入口');
+};
 const turns=()=>inPanel('select[aria-label="会话轮次"]');
 const kind=()=>inPanel('select[aria-label="活动类型"]');
 const pick=(field,value)=>{field.value=value;field.dispatchEvent(new Event('change',{bubbles:true}))};
@@ -153,6 +182,7 @@ const checkGroups=(selector,filtered)=>{
  if(!tools.open||!rows[0].checkVisibility()||tools.offsetHeight!==expandedHeight)throw Error('展开活动组失败');
 };
 if(views().map(node=>node.textContent).join('/')!=='会话轨迹/会话树'||views()[0].ariaSelected!=='true')throw Error('视图异常');
+checkAgentLinks();
 if(all(panel+'.history-tools select').length!==2||!overview().textContent.includes('5 个活动组'))throw Error('活动组总数或筛选控件异常');
 checkGroups('.history-card',false);
 await locateTools();
@@ -190,13 +220,13 @@ views()[0].click();
 await wait(()=>inPanel('[data-kind=commandExecution]'),'恢复完整轨迹');
 inPanel('[data-kind=commandExecution] header button').click();
 await wait(()=>views()[1].ariaSelected==='true'&&has('并行时长 50 ms'),'会话树统计');
+checkAgentLinks();
 checkGroups('.history-node',false);
 await wait(()=>document.activeElement===toolGroup().querySelector('.history-node'),'在组内定位节点');
 await locateTools();
 (await wait(()=>all(panel+'.history-link').find(n=>n.textContent.includes('echo synthetic')),'命令节点')).click();
 await wait(()=>inPanel('[data-selected=true] [data-kind=commandExecution]'),'返回活动');
 await wait(()=>document.activeElement===toolGroup().querySelector('[data-key]'),'返回组内原始条目');
-const relation=word=>all(panel+'.history-relations button').find(n=>n.textContent.includes(word));
 (await wait(()=>relation('Guardian会话'),'审查入口')).click();
 await wait(()=>inPanel('h1')?.textContent==='Guardian review'&&has('合成回复'),'审查详情');
 pick(turns(),'latest');
