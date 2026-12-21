@@ -4,6 +4,10 @@ import type { SidebarNavigation } from "./useSidebarNavigation.ts";
 import type { SidebarRow } from "../../lib/session-groups.ts";
 
 interface SessionSearchListProps {
+  label: string;
+  collapsed: ReadonlySet<string>;
+  onToggleProject(key: string): void;
+  empty?: string;
   rows: readonly SidebarRow[];
   search: string;
   activeSessionId?: string;
@@ -20,6 +24,7 @@ interface SidebarRowProps extends SessionSearchListProps {
 
 function ProjectHeading({ row, index, ...props }: SidebarRowProps) {
   const group = row.group;
+  const expanded = !props.collapsed.has(group.key);
   return (
     <div
       className="project-group-row project-group-heading-row"
@@ -31,13 +36,19 @@ function ProjectHeading({ row, index, ...props }: SidebarRowProps) {
       aria-posinset={index + 1}
       ref={props.viewport.getRowRef(row.key)}
     >
-      <div className="project-heading" title={group.cwd || "项目未知"}>
+      <button
+        type="button"
+        className="project-heading"
+        title={group.cwd || "项目未知"}
+        aria-expanded={expanded}
+        onClick={() => props.onToggleProject(group.key)}
+      >
         <span className="project-heading-copy">
           <strong>{group.name}</strong>
           <small>{group.cwd || "工作目录未知"}</small>
         </span>
         <span>{group.sessions.length}</span>
-      </div>
+      </button>
     </div>
   );
 }
@@ -79,7 +90,7 @@ export function SessionSearchList(props: SessionSearchListProps) {
       className="session-list"
       ref={viewport.setListRef}
       role="list"
-      aria-label="项目和会话列表"
+      aria-label={props.label}
       aria-setsize={rows.length}
       tabIndex={0}
       onKeyDown={navigation.onKeyDown}
@@ -97,7 +108,8 @@ export function SessionSearchList(props: SessionSearchListProps) {
       <Spacer height={range.offsetBottom} />
       {!rows.length && (
         <p className="empty-list">
-          {props.search ? "没有匹配的项目或会话" : "未发现会话记录"}
+          {props.empty ??
+            (props.search ? "没有匹配的项目或会话" : "未发现会话记录")}
         </p>
       )}
     </div>

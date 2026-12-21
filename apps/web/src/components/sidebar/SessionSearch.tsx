@@ -7,6 +7,9 @@ import type { SessionListItem } from "../../types/api.ts";
 import { SessionSearchList } from "./SessionSearchList.tsx";
 import { useSidebarWindow } from "./useSidebarWindow.ts";
 import { useSidebarNavigation } from "./useSidebarNavigation.ts";
+import type { useProjectSearch } from "../../hooks/useProjectSearch.ts";
+import { PinnedProjectsDialog } from "./PinnedProjectsDialog.tsx";
+import { projectName } from "../../lib/projects.ts";
 
 export interface SessionSearchProps {
   sessions: readonly SessionListItem[];
@@ -14,6 +17,9 @@ export interface SessionSearchProps {
   onOpenSession(sessionId: string): void;
   onRefresh(): void | Promise<void>;
   loading: boolean;
+  pinnedProjects?: string[];
+  projectSearch?: ReturnType<typeof useProjectSearch>;
+  onProjectsChanged?(): void;
 }
 
 interface SearchHeaderProps {
@@ -46,6 +52,7 @@ function SearchHeader({
       <label className="search-box">
         <span>⌕</span>
         <input
+          aria-label="搜索项目或会话"
           value={search}
           onChange={(event) => onSearch(event.target.value)}
           placeholder="搜索项目或会话"
@@ -55,14 +62,44 @@ function SearchHeader({
   );
 }
 
-export function SessionSearch(props: SessionSearchProps) {
-  const { sessions, activeSessionId } = props;
-  const [search, setSearch] = useState("");
+function projectGroups(sessions: readonly SessionListItem[], paths?: string[]) {
+  const groups = buildSessionGroups(sessions);
+  if (!paths) return groups;
+  const byPath = new Map(groups.map((group) => [group.cwd, group]));
+  const ordered = paths.map(
+    (cwd) =>
+      byPath.get(cwd) ?? {
+        key: cwd,
+        name: projectName(cwd),
+        cwd,
+        latest: 0,
+        sessions: [],
+        roots: [],
+      },
+  );
+  return [...ordered, ...groups.filter((group) => !group.cwd)];
+}
+
+interface ListProps extends Pick<
+  SessionSearchProps,
+  "sessions" | "activeSessionId" | "onOpenSession" | "pinnedProjects"
+> {
+  search: string;
+  label: string;
+  empty?: string;
+}
+
+function ProjectList(props: ListProps) {
+  const { sessions, activeSessionId, search, pinnedProjects } = props;
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
-  const projects = useMemo(() => buildSessionGroups(sessions), [sessions]);
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
+  const projects = useMemo(
+    () => projectGroups(sessions, pinnedProjects),
+    [sessions, pinnedProjects],
+  );
   const rows = useMemo(
-    () => projectSidebarRows(projects, { search, expanded }),
-    [projects, search, expanded],
+    () => projectSidebarRows(projects, { search, expanded, collapsed }),
+    [projects, search, expanded, collapsed],
   );
   const viewport = useSidebarWindow(rows, search);
   const navigation = useSidebarNavigation({
@@ -73,13 +110,99 @@ export function SessionSearch(props: SessionSearchProps) {
   });
   function toggleGroup(key: string) {
     navigation.focusRow(`aggregate:${key}`);
-    setExpanded((current) => {
-      const next = new Set(current);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
+    setExpanded((current) => toggle(current, key));
   }
+  return (
+    <SessionSearchList
+      label={props.label}
+      empty={props.empty}
+      collapsed={collapsed}
+      onToggleProject={(key) => setCollapsed((current) => toggle(current, key))}
+      rows={rows}
+      search={search}
+      activeSessionId={activeSessionId}
+      viewport={viewport}
+      navigation={navigation}
+      onOpenSession={props.onOpenSession}
+      onToggle={toggleGroup}
+    />
+  );
+}
+
+function toggle(current: ReadonlySet<string>, key: string) {
+  const next = new Set(current);
+  if (next.has(key)) next.delete(key);
+  else next.add(key);
+  return next;
+}
+
+function SearchResults({
+  projectSearch,
+  activeSessionId,
+  onOpenSession,
+}: SessionSearchProps) {
+  if (!projectSearch?.search.trim()) return null;
+  const { search, rows, pending, error } = projectSearch;
+  return (
+    <>
+      <div className="project-section-heading temporary">
+        <strong>搜索结果</strong>
+        <span>未置顶</span>
+      </div>
+      <ProjectList
+        search={search}
+        sessions={rows}
+        activeSessionId={activeSessionId}
+        onOpenSession={onOpenSession}
+        empty={pending ? "正在搜索…" : error || "没有其他匹配的项目或会话"}
+        label="临时搜索结果"
+      />
+    </>
+  );
+}
+
+function ProjectSections(props: SessionSearchProps & { search: string }) {
+  const { projectSearch, pinnedProjects } = props;
+  const [editing, setEditing] = useState(false);
+  const empty = props.loading
+    ? "正在读取置顶项目…"
+    : "还没有置顶项目。点击「修改」添加，或在上方搜索。";
+  return (
+    <>
+      <div className="project-section-heading">
+        <strong>置顶项目列表</strong>
+        {pinnedProjects && (
+          <button onClick={() => setEditing(true)} aria-haspopup="dialog">
+            修改
+          </button>
+        )}
+      </div>
+      <ProjectList
+        {...props}
+        label="置顶项目列表"
+        empty={pinnedProjects?.length === 0 ? empty : undefined}
+      />
+      <SearchResults {...props} />
+      {editing && (
+        <PinnedProjectsDialog
+          paths={pinnedProjects ?? []}
+          suggestions={[
+            ...new Set(projectSearch?.rows.map((s) => s.cwd).filter(Boolean)),
+          ]}
+          close={() => setEditing(false)}
+          onSaved={() => props.onProjectsChanged?.()}
+        />
+      )}
+    </>
+  );
+}
+
+export function SessionSearch(props: SessionSearchProps) {
+  const [local, setLocal] = useState("");
+  const { search, setSearch } = props.projectSearch ?? {
+    search: local,
+    setSearch: setLocal,
+  };
   return (
     <>
       <SearchHeader
@@ -88,15 +211,7 @@ export function SessionSearch(props: SessionSearchProps) {
         onSearch={setSearch}
         onRefresh={props.onRefresh}
       />
-      <SessionSearchList
-        rows={rows}
-        search={search}
-        activeSessionId={activeSessionId}
-        viewport={viewport}
-        navigation={navigation}
-        onOpenSession={props.onOpenSession}
-        onToggle={toggleGroup}
-      />
+      <ProjectSections {...props} search={search} />
     </>
   );
 }

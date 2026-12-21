@@ -57,6 +57,11 @@ function createSessionApi() {
   const api = { listCalls: 0, details: [] };
   async function fetch(input) {
     const url = new URL(String(input), "http://localhost/");
+    if (url.pathname === "/api/pinned-projects")
+      return {
+        ok: true,
+        json: async () => ({ pinnedProjects: ["/synthetic/startup"] }),
+      };
     if (url.pathname === "/api/sessions") {
       api.listCalls += 1;
       return { ok: true, json: async () => sessions };

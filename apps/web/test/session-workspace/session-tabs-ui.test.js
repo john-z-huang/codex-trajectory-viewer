@@ -54,6 +54,8 @@ test("子代理侧栏、标签和详情标题统一显示规范化 agent_path", 
   };
   globalThis.fetch = async (input) => {
     const url = new URL(String(input), "http://localhost/");
+    if (url.pathname === "/api/pinned-projects")
+      return jsonResponse({ pinnedProjects: [child.cwd] });
     if (url.pathname === "/api/sessions") return jsonResponse([child]);
     return jsonResponse(windowResponse(child));
   };
@@ -154,6 +156,8 @@ test("Guardian 会话在侧栏显示 Guardian会话而不显示子代理标签",
   };
   globalThis.fetch = async (input) => {
     const url = new URL(String(input), "http://localhost/");
+    if (url.pathname === "/api/pinned-projects")
+      return jsonResponse({ pinnedProjects: ["/project"] });
     if (url.pathname === "/api/sessions")
       return jsonResponse([guardianSession]);
     return jsonResponse(windowResponse(guardianSession));

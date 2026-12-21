@@ -6,7 +6,10 @@ export function SessionViewer() {
   return (
     <main className="app-shell">
       <SessionSidebar
-        sessions={state.sessions}
+        sessions={state.pinnedSessions}
+        pinnedProjects={state.pinnedProjects}
+        projectSearch={state.projectSearch}
+        onProjectsChanged={state.refreshProjects}
         activeSessionId={state.activeTab?.sessionId}
         onOpenSession={state.openSession}
         onRefresh={() => state.refresh()}

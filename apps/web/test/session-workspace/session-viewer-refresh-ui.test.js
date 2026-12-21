@@ -60,6 +60,11 @@ test("刷新状态覆盖列表与全部详情请求，列表失败和关闭标�
     const listCalls = [];
     const detailCalls = [];
     globalThis.fetch = (url, options = {}) => {
+      if (url === "/api/pinned-projects")
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({ pinnedProjects: ["/synthetic/project"] }),
+        });
       if (url === "/api/sessions") {
         if (listCalls.length === 4)
           return Promise.resolve({ ok: false, status: 503 });

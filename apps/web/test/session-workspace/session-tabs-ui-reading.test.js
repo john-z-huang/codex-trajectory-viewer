@@ -40,6 +40,10 @@ test("sidebar selection opens a new mounted tab and restores each tab's reading 
   const detailRequests = new Map();
   globalThis.fetch = async (input) => {
     const url = new URL(String(input), "http://localhost/");
+    if (url.pathname === "/api/pinned-projects")
+      return jsonResponse({
+        pinnedProjects: [...new Set(sessions.map((s) => s.cwd))],
+      });
     if (url.pathname === "/api/sessions") return jsonResponse(sessions);
     const sessionId = decodeURIComponent(url.pathname.split("/").at(-1));
     const session = sessions.find((item) => item.id === sessionId);

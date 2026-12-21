@@ -73,6 +73,8 @@ test("父会话中的子代理入口打开独立标签并呈现子代理身份�
   let childDetailRequests = 0;
   globalThis.fetch = async (input) => {
     const url = new URL(String(input), "http://localhost/");
+    if (url.pathname === "/api/pinned-projects")
+      return jsonResponse({ pinnedProjects: ["/project", "/other"] });
     if (url.pathname === "/api/sessions") return jsonResponse(sessions);
     const id = decodeURIComponent(url.pathname.split("/").at(-1));
 

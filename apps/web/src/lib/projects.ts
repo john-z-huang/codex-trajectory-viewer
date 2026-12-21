@@ -8,7 +8,7 @@ export function timestampValue(session: SessionIdentity): number {
   return Number.isFinite(value) ? value : 0;
 }
 
-function projectName(cwd: string): string {
+export function projectName(cwd: string): string {
   if (!cwd) return "项目未知";
   const trimmed = cwd.replace(/[\\/]+$/, "");
   return trimmed.split(/[\\/]/).at(-1) || cwd;

@@ -70,6 +70,13 @@ test("10 个打开标签刷新时 JSON body 并发不超过两个，全部 settl
     root = createRoot(host);
     globalThis.fetch = (input, options = {}) => {
       const url = new URL(String(input), "http://localhost/");
+      if (url.pathname === "/api/pinned-projects")
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({
+            pinnedProjects: [...new Set(sessions.map((s) => s.cwd))],
+          }),
+        });
       if (url.pathname === "/api/sessions")
         return Promise.resolve({ ok: true, json: async () => sessions });
       const id = decodeURIComponent(url.pathname.split("/").at(-1));

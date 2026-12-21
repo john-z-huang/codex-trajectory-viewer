@@ -4,11 +4,11 @@ function SessionWelcome({ count }: { count: number }) {
   return (
     <div className="welcome">
       <div className="welcome-symbol">⌘</div>
-      <h1>{count ? "选择一个会话" : "还没有发现会话"}</h1>
+      <h1>{count ? "选择一个会话" : "查找本地会话"}</h1>
       <p>
         {count
           ? "从左侧列表打开一段本地 Codex 运行轨迹。"
-          : "请确认本机 Codex CLI 和数据目录可用，然后刷新。"}
+          : "在左侧搜索项目或会话，或通过「修改」添加常用项目。"}
       </p>
     </div>
   );

@@ -7,31 +7,32 @@ import {
   useOnPanelRequestSettled,
   useOnPanelClosed,
 } from "./callbacks.ts";
-function beginBatch(state: RefreshState, tabs: SessionTabsState["tabs"]) {
+function beginBatch(state: RefreshState, tabs?: SessionTabsState["tabs"]) {
   const id = ++state.batchIdRef.current;
   state.listControllerRef.current?.abort();
   const controller = new AbortController();
   state.listControllerRef.current = controller;
   const pending = new Map(
-    tabs.map((tab) => [tab.id, Symbol("pending detail request")]),
+    tabs?.map((tab) => [tab.id, Symbol("pending detail request")]),
   );
   state.setRefreshBatch({
     id,
     listSettled: false,
     pending,
   });
-  state.setRefreshVersion(id);
+  if (tabs) state.setRefreshVersion(id);
   state.setError("");
   return { id, controller };
 }
 async function refresh(
   state: RefreshState,
-  tabs: SessionTabsState["tabs"],
+  tabs?: SessionTabsState["tabs"],
 ): Promise<void> {
   const request = beginBatch(state, tabs);
   await readSessionList(request.controller.signal, {
     isCurrent: () => request.id === state.batchIdRef.current,
     setSessions: state.setSessions,
+    setPinnedProjects: state.setPinnedProjects,
     setError: state.setError,
   });
   if (state.listControllerRef.current === request.controller)
@@ -58,6 +59,9 @@ export function useSessionRefresh(tabs: SessionTabsState["tabs"]) {
   }, []);
   return {
     sessions: state.sessions,
+    pinnedProjects: state.pinnedProjects,
+    refreshProjects: () => refresh(state),
+    listVersion: refreshBatch.id,
     error: state.error,
     refreshVersion: state.refreshVersion,
     loading: !refreshBatch.listSettled || refreshBatch.pending.size > 0,

@@ -2,6 +2,8 @@ import { TARGET_SESSION_TITLE } from "./harness/fixtures.js";
 export function checksFor() {
   return [
     "empty workspace",
+    "pinned projects, temporary search, collapse and configuration",
+    "empty pins, search by session title and retained tab",
     "manual session opening",
     "protocol activity and JSON",
     "filter and pagination",
@@ -28,6 +30,69 @@ const all=selector=>[...document.querySelectorAll(selector)];
 const panel='.session-tab-panel:not([hidden]) ';
 const inPanel=selector=>one(panel+selector);
 const has=word=>inPanel('.history')?.textContent.includes(word);
+// 分别检查置顶项目、临时搜索、整组折叠和本地配置保存，结束后恢复合成配置。
+const pins=()=>one('.session-list[aria-label="置顶项目列表"]');
+const temporary=()=>one('.session-list[aria-label="临时搜索结果"]');
+const projectInput=()=>one('.search-box input');
+const inputText=(field,value)=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(field,value);field.dispatchEvent(new Event('input',{bubbles:true}))};
+const editPins=async()=>{one('.project-section-heading button').click();return wait(()=>one('.pin-dialog[open]'),'配置弹窗')};
+const project=await wait(()=>pins()?.querySelector('.project-heading'),'置顶项目');
+await wait(()=>pins().textContent.includes(title),'置顶会话');
+if(pins().textContent.includes('Temporary conversation')||temporary())throw Error('启动时展示了未置顶会话');
+project.click();
+await wait(()=>project.getAttribute('aria-expanded')==='false'&&!pins().textContent.includes(title),'完整收起项目');
+project.click();
+await wait(()=>pins().textContent.includes(title),'重新展开项目');
+inputText(projectInput(),'other');
+await wait(()=>temporary()?.textContent.includes('Temporary conversation'),'搜索其他项目');
+if(pins().textContent.includes('Temporary conversation'))throw Error('搜索结果混入置顶列表');
+const dialog=await editPins();
+const suggestion=dialog.querySelector('select');
+suggestion.value='/synthetic/other';
+suggestion.dispatchEvent(new Event('change',{bubbles:true}));
+await wait(()=>dialog.querySelector('[aria-label="移除 /synthetic/other"]'),'从结果新增置顶');
+dialog.querySelector('.pin-save').click();
+await wait(()=>!one('.pin-dialog')&&pins().textContent.includes('Temporary conversation')&&!temporary()?.textContent.includes('Temporary conversation'),'保存后按置顶范围刷新');
+inputText(projectInput(),'');
+await wait(()=>!temporary()&&pins().textContent.includes(title),'清空临时列表');
+const cancel=await editPins();
+cancel.querySelector('[aria-label="移除 /synthetic/other"]').click();
+await wait(()=>!cancel.querySelector('[aria-label="移除 /synthetic/other"]'),'取消前确认已从草稿移除');
+cancel.querySelector('footer button').click();
+await wait(()=>!one('.pin-dialog')&&pins().textContent.includes('Temporary conversation'),'取消配置修改');
+const remove=await editPins();
+remove.querySelector('[aria-label="移除 /synthetic/other"]').click();
+await wait(()=>!remove.querySelector('[aria-label="移除 /synthetic/other"]'),'保存前确认已从草稿移除');
+remove.querySelector('.pin-save').click();
+await wait(()=>!one('.pin-dialog')&&!pins().textContent.includes('Temporary conversation'),'删除置顶项目');
+// 模拟首次使用时的空配置，验证搜索结果的标签独立于侧栏的临时列表。
+const clear=await editPins();
+for(const path of ['/synthetic/project','/synthetic/review']){
+ const selector='[aria-label="移除 '+path+'"]';
+ clear.querySelector(selector).click();
+ await wait(()=>!clear.querySelector(selector),'移除已配置路径');
+}
+clear.querySelector('.pin-save').click();
+await wait(()=>!one('.pin-dialog')&&pins().textContent.includes('还没有置顶项目')&&!one('.project-heading'),'空配置提示');
+inputText(projectInput(),'Temporary conversation');
+(await wait(()=>temporary()?.querySelector('.session-group-toggle'),'按会话标题搜索')).click();
+(await wait(()=>temporary()?.querySelector('.session-item'),'展开临时会话')).click();
+await wait(()=>has('合成回复'),'打开临时会话');
+inputText(projectInput(),'');
+await wait(()=>!temporary()&&has('合成回复')&&one('.session-tabs').textContent.includes('Temporary conversation'),'清空搜索保留已打开标签');
+one('.session-tab-close').click();
+await wait(()=>one('.welcome'),'关闭临时标签');
+const restore=await editPins();
+for(const path of ['/synthetic/project','/synthetic/review']){
+ inputText(restore.querySelector('input'),path);
+ await wait(()=>!restore.querySelector('form button').disabled,'路径输入生效');
+ restore.querySelector('form button').click();
+ await wait(()=>restore.querySelector('[aria-label="移除 '+path+'"]'),'添加路径');
+}
+restore.querySelector('.pin-save').click();
+await wait(()=>!one('.pin-dialog')&&pins().textContent.includes(title),'手动添加后恢复置顶列表');
+const persisted=await (await fetch('/api/pinned-projects')).json();
+if(persisted.pinnedProjects.join(',')!=='/synthetic/project,/synthetic/review')throw Error('置顶项目文件未恢复');
 const group=await wait(()=>all('.session-group-toggle').find(node=>node.textContent.includes(title)),'会话组');
 if(!one('.welcome')||one('.history'))throw Error('意外自动打开会话');
 if(!group.textContent.includes('3 个会话')||all('.session-group-toggle').some(n=>n.textContent.includes('Guardian review')))throw Error('子会话未归组');
