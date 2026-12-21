@@ -1,5 +1,6 @@
 import { withoutSetupBlocks } from "@codex-trajectory/rollout-preview/source";
 import type { Activity, HistoryTurn } from "../types/api.ts";
+import { activityCounts, groupItems } from "./activity-groups.ts";
 import { label, text } from "./history.ts";
 import { property } from "./json-fields.ts";
 
@@ -54,14 +55,9 @@ function messages(items: Activity[]) {
   return { prompt, reply: messageExcerpt(final || last), final: !!final };
 }
 
-function activityStats(items: Activity[]) {
-  const counts = new Map<string, number>();
+function changedPaths(items: Activity[]) {
   const paths = new Set<string>();
-  let failed = 0;
   for (const item of items) {
-    const name = label(item);
-    counts.set(name, (counts.get(name) ?? 0) + 1);
-    if (item.status === "failed") failed++;
     if (
       item.type !== "fileChange" ||
       item.status !== "completed" ||
@@ -73,7 +69,7 @@ function activityStats(items: Activity[]) {
       if (path) paths.add(path);
     }
   }
-  return { counts, paths: [...paths], failed };
+  return [...paths];
 }
 
 function fallback(turn: HistoryTurn) {
@@ -107,7 +103,9 @@ export function turnSummaries(turns: HistoryTurn[], hasEarlier: boolean) {
       reply,
       final,
       option: `${number} · ${excerpt(title, 42)} · ${status} · ${turn.items.length} 项`,
-      ...activityStats(turn.items),
+      paths: changedPaths(turn.items),
+      groups: groupItems(turn.items),
+      ...activityCounts(turn.items),
     };
   });
 }

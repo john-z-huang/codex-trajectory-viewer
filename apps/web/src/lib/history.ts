@@ -46,6 +46,7 @@ export function prepend(
 }
 export const labels: Record<string, string> = {
   userMessage: "用户",
+  hookPrompt: "钩子提示",
   agentMessage: "助手",
   reasoning: "推理摘要",
   plan: "计划",
@@ -60,6 +61,7 @@ export const labels: Record<string, string> = {
   contextCompaction: "上下文压缩",
   imageView: "查看图片",
   imageGeneration: "生成图片",
+  sleep: "等待",
   enteredReviewMode: "进入审查",
   exitedReviewMode: "结束审查",
 };
