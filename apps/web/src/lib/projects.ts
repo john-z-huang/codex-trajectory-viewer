@@ -1,4 +1,5 @@
 import { sessionKindLabel } from "./session-identity.ts";
+import type { ProjectDto } from "../types/api.ts";
 import type { ProjectGroup, SessionIdentity } from "../types/session.ts";
 
 export function timestampValue(session: SessionIdentity): number {
@@ -12,6 +13,19 @@ export function projectName(cwd: string): string {
   if (!cwd) return "项目未知";
   const trimmed = cwd.replace(/[\\/]+$/, "");
   return trimmed.split(/[\\/]/).at(-1) || cwd;
+}
+
+export function filterProjects(
+  projects: readonly ProjectDto[],
+  search: string,
+) {
+  const query = search.trim().normalize("NFC").toLocaleLowerCase();
+  if (!query) return projects;
+  return projects.filter(
+    ({ name, cwd }) =>
+      name.normalize("NFC").toLocaleLowerCase().includes(query) ||
+      cwd.normalize("NFC").toLocaleLowerCase().includes(query),
+  );
 }
 
 export function archiveLabel(session: SessionIdentity) {

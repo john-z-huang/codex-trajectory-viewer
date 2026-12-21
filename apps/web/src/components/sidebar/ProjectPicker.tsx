@@ -1,5 +1,6 @@
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { useProjectSearch } from "../../hooks/useProjectSearch.ts";
+import { filterProjects } from "../../lib/projects.ts";
 import type { ProjectDto } from "../../types/api.ts";
 
 type PickerState = ReturnType<typeof useProjectSearch>;
@@ -18,23 +19,54 @@ function ProjectLabel({ project }: { project: ProjectDto }) {
   );
 }
 
-function ProjectOptions({ state }: { state: PickerState }) {
-  const { catalog, selected, selectProject } = state;
+function ProjectOptions({
+  state: { catalog, selected },
+  onSelect,
+}: {
+  state: PickerState;
+  onSelect(project: ProjectDto): void;
+}) {
+  const [query, setQuery] = useState("");
   if (!catalog) return <p role="status">正在读取本地项目…</p>;
   if (catalog.error) return <p role="alert">{catalog.error}，请刷新重试</p>;
   if (!catalog.projects.length) return <p role="status">未发现本地项目</p>;
-  return catalog.projects.map((project) => (
-    <button
-      key={project.id}
-      type="button"
-      className="project-choice"
-      aria-pressed={selected?.id === project.id}
-      title={project.cwd || project.name}
-      onClick={() => selectProject(project)}
-    >
-      <ProjectLabel project={project} />
-    </button>
-  ));
+  const projects = filterProjects(catalog.projects, query);
+  return (
+    <>
+      <input
+        autoFocus
+        className="project-filter"
+        type="search"
+        aria-label="搜索项目名称或路径"
+        placeholder="搜索项目名称或路径"
+        value={query}
+        onChange={(event) => setQuery(event.target.value)}
+        onKeyDown={(event) => {
+          if (
+            event.key === "Enter" &&
+            !event.nativeEvent.isComposing &&
+            projects.length === 1
+          )
+            onSelect(projects[0]);
+        }}
+      />
+      <div className="project-choices">
+        {!projects.length && <p role="status">没有匹配的项目</p>}
+        {projects.map((project) => (
+          <button
+            key={project.id}
+            type="button"
+            className="project-choice"
+            aria-pressed={selected?.id === project.id}
+            title={project.cwd || project.name}
+            onClick={() => onSelect(project)}
+          >
+            <ProjectLabel project={project} />
+          </button>
+        ))}
+      </div>
+    </>
+  );
 }
 
 function usePickerRoot({ open, setOpen }: PickerState) {
@@ -65,7 +97,7 @@ export function ProjectPicker({ state }: { state: PickerState }) {
       className="project-picker"
       ref={root}
       onKeyDown={(event) => {
-        if (open && event.key === "Escape") {
+        if (open && event.key === "Escape" && !event.nativeEvent.isComposing) {
           setOpen(false);
           trigger.current?.focus();
         }
@@ -88,9 +120,14 @@ export function ProjectPicker({ state }: { state: PickerState }) {
           className="project-options"
           role="group"
           aria-label="全部本地项目"
-          onClick={() => trigger.current?.focus()}
         >
-          <ProjectOptions state={state} />
+          <ProjectOptions
+            state={state}
+            onSelect={(project) => {
+              state.selectProject(project);
+              trigger.current?.focus();
+            }}
+          />
         </div>
       )}
     </div>

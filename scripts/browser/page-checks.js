@@ -2,6 +2,7 @@ import { TARGET_SESSION_TITLE } from "./harness/fixtures.js";
 export function checksFor() {
   return [
     "empty workspace",
+    "local project filtering by name and path, focus and reset",
     "local projects, root groups, subagents, Guardian reviews, session IDs and switching",
     "pinned projects, temporary search, collapse and configuration",
     "empty pins, search by session title and retained tab",
@@ -61,8 +62,23 @@ picker().click();
 const choice=await wait(()=>one('.project-choice[title="/synthetic/project"]'),'本地项目目录');
 if(all('.project-choice').length!==2||choice.querySelector('.project-count').textContent!=='2 个会话')throw Error('下拉框应只计活动和归档根会话');
 if(choice.getBoundingClientRect().width>one('.sidebar').clientWidth)throw Error('项目选项溢出侧栏');
-choice.focus();
-choice.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+const projectFilter=()=>one('.project-filter');
+const input=projectFilter();
+if(document.activeElement!==input)throw Error('展开项目目录后应聚焦筛选框');
+input.click();
+inputText(input,'  OTHer ');
+const onlyProject=path=>all('.project-choice').length===1&&one('.project-choice').title===path;
+await wait(()=>onlyProject('/synthetic/other'),'项目名局部匹配');
+if(document.activeElement!==input||projectInput().value||temporary())throw Error('筛选项目时失焦或改变会话搜索');
+inputText(input,'/synthetic/missing');
+await wait(()=>!one('.project-choice')&&one('.project-options [role="status"]')?.textContent==='没有匹配的项目','无匹配项目');
+inputText(input,'');
+await wait(()=>all('.project-choice').length===2,'清空项目筛选');
+inputText(input,'THETIC/PRO');
+await wait(()=>onlyProject('/synthetic/project'),'按完整路径中的片段筛选');
+const filteredChoice=one('.project-choice');
+filteredChoice.focus();
+filteredChoice.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
 await wait(()=>!one('.project-options')&&document.activeElement===picker(),'退出下拉框并恢复焦点');
 picker().click();
 (await wait(()=>one('.project-choice[title="/synthetic/project"]'),'重新展开项目目录')).click();
@@ -86,7 +102,11 @@ if(archivedRow.querySelector('.project-session-id').textContent!=='archived')thr
 archivedRow.click();
 await wait(()=>inPanel('h1')?.textContent==='合成会话 archived'&&has('合成回复'),'从目录打开归档会话');
 picker().click();
-(await wait(()=>one('.project-choice[title="/synthetic/other"]'),'未置顶项目')).click();
+await wait(()=>projectFilter()?.value===''&&all('.project-choice').length===2,'重新打开项目目录重置筛选');
+inputText(projectFilter(),'synthetic/oth');
+await wait(()=>onlyProject('/synthetic/other'),'项目会话内按路径切换');
+if(projectInput().value!=='archived')throw Error('筛选目录改变了原项目的会话筛选');
+projectFilter().dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
 await wait(()=>catalogList()?.textContent.includes('Temporary conversation')&&!projectInput().value,'切换项目并清除局部筛选');
 if(catalogList().textContent.includes(title)||!has('合成回复'))throw Error('切换项目混入旧列表或丢失标签');
 one('.project-section-heading button').click();

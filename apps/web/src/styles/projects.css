@@ -156,14 +156,35 @@
   position: absolute;
   z-index: 5;
   inset: calc(100% + 4px) 0 auto;
+  display: flex;
+  flex-direction: column;
   max-height: min(48dvh, 420px);
-  overflow-y: auto;
-  overscroll-behavior: contain;
   border-radius: 10px;
   background: white;
   border: 1px solid #dbe2ef;
   padding: 4px;
   box-shadow: 0 8px 28px #162c531c;
+}
+
+.project-filter {
+  flex: none;
+  min-width: 0;
+  margin: 3px 3px 6px;
+  padding: 8px 10px;
+  border: 1px solid #dae1eb;
+  border-radius: 7px;
+  color: inherit;
+  font: inherit;
+}
+
+.project-filter:focus {
+  outline: 2px solid #5269b9;
+  outline-offset: -1px;
+}
+
+.project-choices {
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .project-options p {

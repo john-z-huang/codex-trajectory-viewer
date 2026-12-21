@@ -146,6 +146,63 @@ const projectRow = (project) => ({
   cwd: project.cwd,
 });
 
+test("下拉框按项目名或完整路径独立筛选，清空或重开恢复原顺序", async (t) => {
+  const calls = [];
+  const catalog = [
+    ...projects,
+    { ...projects[0], id: "c", name: "文档 Café", cwd: "/three/docs" },
+  ];
+  const { host } = await mountStartupViewer(t, async (url) => {
+    calls.push(url);
+    if (url === "/api/pinned-projects") return json({ pinnedProjects: [] });
+    if (url === "/api/projects") return json(catalog);
+    throw new Error("意外请求 " + url);
+  });
+  const toggle = () =>
+    act(async () => host.querySelector(".project-trigger").click());
+  await toggle();
+  const input = () => host.querySelector(".project-filter");
+  const visible = () =>
+    [...host.querySelectorAll(".project-choice")].map((button) => button.title);
+  const window = host.ownerDocument.defaultView;
+  const setValue = Object.getOwnPropertyDescriptor(
+    window.HTMLInputElement.prototype,
+    "value",
+  ).set;
+  const search = (value) =>
+    act(async () => {
+      setValue.call(input(), value);
+      input().dispatchEvent(new window.Event("input", { bubbles: true }));
+    });
+  await search("  文档 CAFE\u0301  ");
+  assert.deepEqual(visible(), ["/three/docs"]);
+  await search("DeMo");
+  assert.deepEqual(visible(), ["/one/demo", "/two/demo"]);
+  await search("TWO/de");
+  assert.deepEqual(visible(), ["/two/demo"]);
+  await search("不存在");
+  assert.deepEqual(visible(), []);
+  assert.match(
+    host.querySelector(".project-options").textContent,
+    /没有匹配的项目/,
+  );
+  await search("");
+  assert.deepEqual(
+    visible(),
+    catalog.map((p) => p.cwd),
+  );
+  await search("one");
+  await toggle();
+  await toggle();
+  assert.equal(input().value, "");
+  assert.deepEqual(
+    visible(),
+    catalog.map((p) => p.cwd),
+  );
+  assert.equal(host.querySelector(".search-box input").value, "");
+  assert.deepEqual(calls, ["/api/pinned-projects", "/api/projects"]);
+});
+
 test("空置顶按需读取项目，快速切换忽略迟到的响应，返回后仍可查看已打开会话", async (t) => {
   const calls = [];
   const pending = Promise.withResolvers();
