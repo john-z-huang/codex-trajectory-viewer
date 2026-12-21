@@ -18,16 +18,10 @@
 
 默认只格式化本次改动，避免大面积重排无关旧文件。全仓格式化只应在明确需要统一整理时使用。已提交后的文件不再属于 HEAD diff，可用显式全仓只读命令检查。
 
-文件选择排除 `archive/`、`pnpm-lock.yaml`、依赖和构建目录、`.git`、`.serena`、浏览器证据与 CLI 资料，以及 JSONL/NDJSON/SQLite/DB 数据和对应伴随文件。质量入口处理仓库文件，不扫描真实 Codex 会话目录。
+文件选择排除 `archive/`、`pnpm-lock.yaml`、依赖和构建目录、`.git`、`.serena`、浏览器证据与 CLI 资料，以及 JSONL/NDJSON/SQLite/DB 数据和对应伴随文件。固定版本的协议源码目录 `packages/codex-app-server-protocol/src/` 和生成的响应映射 `apps/server/server/codex-app-server-protocol-impl/responses.ts` 由 `pnpm run protocol:check` 单独校验。质量入口处理仓库文件，不扫描真实 Codex 会话目录。
 
 `eslint.config.js` 使用 flat config、JavaScript recommended 与 TypeScript recommended 规则，区分浏览器源码和 Node 环境，并限制绕过类型检查的注释。ESLint 不替代各包独立 TypeScript 配置。`prettier.config.js` 定义统一格式；没有把历史格式差异作为运行行为测试。
 
-`apps/server/server/`、`apps/web/src/` 和共享包启用 TS/JS 规范的规模规则：文件最多 300 行、函数最多 50 行（均排除空行和纯注释），圈复杂度最多 10、控制流与回调嵌套最多 3 层、参数通常最多 3 个、函数语句最多 15 条，并禁止嵌套三元表达式。认知复杂度仍需人工核对状态变化、资源所有权及跨文件跳转；这些自动指标不代表全仓历史代码已达标。
-
-为保持公开接口，rollout 入口的 `readPage`、`readRawChunk`、`search`、`streamLine` 保留原有 4～5 个位置参数。内部新模块仍以 3 个为上限。rollout 原测试按物理行读取、索引预算、版本快照、HTTP 分为四个文件，原有长 HTTP 集成场景保留完整断言，以便继续核对多个读取入口的同源版本和只读行为。
-
-前端 `components/timeline/` 适用同一组规模规则，`index.ts` 集中导出 `Timeline`、`TimelineEventCard` 及原有公开类型。时间线组合层依赖阅读状态、虚拟窗口、导航焦点、正文分段、复制和原文读取能力；`navigation/` 和 `raw/` 分别维护自己的异步生命周期。仅 `model.ts` 和 `useTimelineReading.ts` 为既有 `onToggleCollapse(line, collapsed, body, eventId)` 回调保留四参数契约，其余函数仍以三参数为上限。类型、正文游标和 DOM 属性沿用既有投影边界，CSS 与请求调度入口不变。
-
-`apps/server/server/sqlite-reader.ts` 与 `sqlite-reader/` 同样适用规模规则。兼容入口的四个函数使用 3～6 个位置参数，内部模块仍以三参数为上限。表结构适配、会话关联、分页/搜索和逐行指纹由同一个私有只读连接与事务协调；版本签名密钥仅由一个模块持有，快照捕获与清理继续使用既有 `withSQLiteSnapshot`。
+`apps/server/server/`、`apps/web/src/` 和共享包启用 TS/JS 规范的规模规则：文件最多 300 行、函数最多 50 行（均排除空行和纯注释），圈复杂度最多 10、控制流与回调嵌套最多 3 层、参数最多 3 个、函数语句最多 15 条，并禁止嵌套三元表达式。认知复杂度仍需人工核对状态变化、资源所有权及跨文件跳转；这些自动指标不代表全仓历史代码已达标。
 
 检查不符合规则或执行失败时返回非零；`lint:fix` 后仍需处理无法自动修复的问题。`check` 只聚合静态规则和默认范围格式检查，不包含 `typecheck`、业务测试、浏览器验收或生产构建，相关验收仍按根 README 执行。

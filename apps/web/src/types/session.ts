@@ -91,10 +91,3 @@ export type SessionTabsAction =
     }
   | { type: "activate"; id: string }
   | { type: "close"; id: string };
-
-export interface ConversationTypeOption {
-  value: string;
-  label: string;
-  children?: readonly ConversationTypeOption[];
-  fallback?: string;
-}

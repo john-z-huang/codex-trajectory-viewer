@@ -109,8 +109,11 @@ async function verifyInitialSharedBuild(workspace) {
     path.join(workspace.sharedRoot, "dist/rollout-preview.d.ts"),
     "utf8",
   );
-  assert.match(javascript, /export function previewFromRecord/);
-  assert.match(declaration, /unknown/);
+  assert.match(javascript, /export function withoutSetupBlocks/);
+  assert.match(
+    declaration,
+    /export declare function withoutSetupBlocks\(text: string\): string/,
+  );
 }
 
 function startSharedCompiler(workspace) {
