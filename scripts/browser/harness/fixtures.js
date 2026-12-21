@@ -12,9 +12,19 @@ export async function createSyntheticFixtures(tempRoot) {
       thread("parent", { name: TARGET_SESSION_TITLE, updatedAt: 1700000005 }),
       thread("child", {
         parentThreadId: "parent",
+        preview: "",
+        source: {
+          subAgent: { thread_spawn: { parent_thread_id: "parent", depth: 1 } },
+        },
         agentRole: "worker",
         name: "CLI smoke child",
         historyMode: "paginated",
+      }),
+      thread("guardian", {
+        name: "Guardian review",
+        parentThreadId: "parent",
+        source: { subAgent: { other: "guardian" } },
+        cwd: "/synthetic/review",
       }),
       thread("archived", { archived: true }),
     ]),
