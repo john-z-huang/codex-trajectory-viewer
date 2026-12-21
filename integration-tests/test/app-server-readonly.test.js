@@ -256,7 +256,14 @@ test(
       assert.equal(code, 0, errors.slice(-600));
     }
     const { createAppServer } = await import("@codex-trajectory/server");
+    const configDir = join(home, "viewer-config");
+    await mkdir(configDir);
+    await writeFile(
+      join(configDir, "pinned-projects.json"),
+      JSON.stringify({ pinnedProjects: [home] }),
+    );
     const app = createAppServer({
+      configDir,
       home,
       binary: process.env.VIEWER_TEST_CODEX,
     });

@@ -9,6 +9,7 @@ import {
   type Queries,
 } from "./codex-app-server-protocol-impl-warp/index.js";
 import { createRequestHandler } from "./http/app-handler.js";
+import { PinnedProjects } from "./pinned-projects.js";
 
 const ROOT = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -20,6 +21,7 @@ const ROOT = path.resolve(
 export { discoverSessions } from "./codex-app-server-protocol-impl-warp/index.js";
 
 interface AppServerOptions {
+  configDir?: string;
   home?: string;
   sqliteHome?: string;
   root?: string;
@@ -47,6 +49,7 @@ export function createAppServer(options: AppServerOptions = {}) {
   const server = createServer(
     createRequestHandler({
       root: options.root ?? ROOT,
+      pins: new PinnedProjects(options.configDir),
       api: new CodexAppServerProtocolImplWarp(client),
     }),
   );

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { writeFile, readFile } from "node:fs/promises";
+import { mkdir, writeFile, readFile } from "node:fs/promises";
 import path from "node:path";
 import { history, thread } from "../../../apps/server/test/support/history.js";
 
@@ -30,7 +30,24 @@ export async function createSyntheticFixtures(tempRoot) {
     ]),
   );
   const sessions = JSON.parse(await readFile(file, "utf8"));
-  return { sessions, client: history(sessions), sourceFiles: [file] };
+  const extra = thread("temporary", {
+    cwd: "/synthetic/other",
+    name: "Temporary conversation",
+  });
+  const configDir = path.join(tempRoot, "viewer-config");
+  await mkdir(configDir, { recursive: true });
+  await writeFile(
+    path.join(configDir, "pinned-projects.json"),
+    JSON.stringify({
+      pinnedProjects: ["/synthetic/project", "/synthetic/review"],
+    }),
+  );
+  return {
+    sessions,
+    configDir,
+    client: history([...sessions, extra]),
+    sourceFiles: [file],
+  };
 }
 export async function sourceHashes(files) {
   return Promise.all(

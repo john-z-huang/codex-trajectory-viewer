@@ -66,7 +66,10 @@ export function history(
       const target = threads.find((t) => t.id === p.threadId);
       switch (method) {
         case "thread/list": {
-          const rows = threads.filter((t) => !!t.archived === p.archived);
+          const rows = threads.filter(
+            (t) =>
+              !!t.archived === p.archived && (!p.cwd || p.cwd.includes(t.cwd)),
+          );
           // 模拟官方列表：无预览的活动线程只随关系查询返回，普通列表不带审查父 ID。
           if (p.ancestorThreadId)
             return page(

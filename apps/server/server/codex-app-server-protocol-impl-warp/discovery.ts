@@ -6,6 +6,7 @@ import type {
 } from "@codex-trajectory/codex-app-server-protocol/v2";
 import { withoutSetupBlocks } from "@codex-trajectory/rollout-preview";
 import { CodexClient, HistoryError, type Queries } from "./client.js";
+import { projectScope } from "./project-scope.js";
 
 const sources: ThreadSourceKind[] = [
   "cli",
@@ -102,6 +103,12 @@ export function nextPage(next: string | null, visited: Set<string>) {
 interface ListScope {
   archived: boolean;
   ancestorThreadId?: string;
+  cwd?: string[];
+  useStateDbOnly?: boolean;
+}
+export interface DiscoveryOptions {
+  cwd?: string[];
+  signal?: AbortSignal;
 }
 interface ListedThread {
   thread: Thread;
@@ -134,13 +141,20 @@ function remember(threads: Threads, thread: Thread, scope: ListScope) {
   }
 }
 
-async function collect(client: Queries, scope: ListScope, threads: Threads) {
+async function walk(
+  client: Queries,
+  { scope, signal }: { scope: ListScope; signal?: AbortSignal },
+  accept: (thread: Thread) => void,
+) {
   const seen = new Set<string>();
+  const collect = projectScope(scope.cwd, accept);
   let cursor: string | null = null;
   do {
+    signal?.throwIfAborted();
     const params: ThreadListParams & ListScope = {
       cursor,
       limit: 100,
+      useStateDbOnly: scope.cwd ? true : undefined,
       modelProviders: [],
       sourceKinds: scope.ancestorThreadId ? undefined : sources,
       ...scope,
@@ -152,9 +166,41 @@ async function collect(client: Queries, scope: ListScope, threads: Threads) {
       ? request.catch(unavailable)
       : request);
     if (!page) return;
-    for (const thread of page.data) remember(threads, thread, scope);
+    signal?.throwIfAborted();
+    for (const thread of page.data) collect(thread);
     cursor = nextPage(page.nextCursor, seen);
   } while (cursor);
+}
+
+// 固定版本没有目录子串查询。仅在显式搜索时逐页匹配索引，不为未命中项目补查关系。
+export async function matchingProjects(
+  client: Queries,
+  query: string,
+  signal: AbortSignal,
+) {
+  const matches = new Set<string>();
+  const term = query.toLocaleLowerCase();
+  for (const archived of [false, true]) {
+    const scope = { archived, useStateDbOnly: true };
+    await walk(client, { scope, signal }, (thread) => {
+      const fields = [
+        thread.cwd,
+        thread.name,
+        thread.preview,
+        thread.id,
+        thread.model,
+        thread.agentNickname,
+        thread.agentRole,
+        thread.parentThreadId,
+      ];
+      if (
+        thread.cwd &&
+        fields.some((value) => value?.toLocaleLowerCase().includes(term))
+      )
+        matches.add(thread.cwd);
+    });
+  }
+  return [...matches];
 }
 
 async function readParent(client: Queries, entry: ListedThread) {
@@ -189,26 +235,42 @@ function queryEach(
   );
 }
 
-async function completeLineage(client: Queries, threads: Threads) {
+async function completeLineage(
+  client: Queries,
+  threads: Threads,
+  options: DiscoveryOptions,
+) {
   // 普通活动列表会省略空预览线程，归档列表没有此限制。两类根都可能有活动后代。
   const roots = [...threads.values()].filter(({ thread }) => {
     const { agent, guardian } = identity(thread);
     return !agent && !guardian;
   });
-  await queryEach(roots, ({ thread }) =>
-    collect(client, { archived: false, ancestorThreadId: thread.id }, threads),
-  );
+  await queryEach(roots, ({ thread }) => {
+    const scope = {
+      archived: false,
+      ancestorThreadId: thread.id,
+      cwd: options.cwd,
+    };
+    return walk(client, { scope, signal: options.signal }, (child) =>
+      remember(threads, child, scope),
+    );
+  });
   // Guardian 不一定在派生关系中。仅在已有来源和关系查询均缺少父 ID 时回读元数据。
   const missing = [...threads.values()].filter(({ thread }) => {
     const { agent, guardian, parentThreadId } = identity(thread);
     return !parentThreadId && (guardian || agent !== null);
   });
-  await queryEach(missing, (entry) => readParent(client, entry));
+  await queryEach(missing, (entry) => {
+    options.signal?.throwIfAborted();
+    return readParent(client, entry);
+  });
 }
 
 export async function discoverSessions(
   source: Queries | string,
+  options: DiscoveryOptions = {},
 ): Promise<Summary[]> {
+  if (options.cwd?.length === 0) return [];
   if (typeof source === "string") {
     const owned = new CodexClient({
       home: source,
@@ -216,15 +278,19 @@ export async function discoverSessions(
       binary: process.env.CODEX_BIN,
     });
     try {
-      return await discoverSessions(owned);
+      return await discoverSessions(owned, options);
     } finally {
       await owned.close();
     }
   }
   const threads: Threads = new Map();
-  await collect(source, { archived: false }, threads);
-  await collect(source, { archived: true }, threads);
-  await completeLineage(source, threads);
+  for (const archived of [false, true]) {
+    const scope = { archived, cwd: options.cwd };
+    await walk(source, { scope, signal: options.signal }, (thread) =>
+      remember(threads, thread, scope),
+    );
+  }
+  await completeLineage(source, threads, options);
   return [...threads.values()]
     .map(({ thread, archived }) => summary(thread, archived))
     .sort(

@@ -1,4 +1,5 @@
 import test from "node:test";
+import { createPinDirectory } from "../../apps/server/test/support/pins.js";
 import assert from "node:assert/strict";
 import { history } from "../../apps/server/test/support/history.js";
 import { createServer as createViteServer } from "vite";
@@ -12,7 +13,10 @@ async function listen(app) {
 test("Vite 转发完整协议历史，拒绝旧下载路由", async (t) => {
   const client = history();
   client.items[1].aggregatedOutput = "合成🌈".repeat(30000);
-  const app = createAppServer({ client });
+  const app = createAppServer({
+    client,
+    configDir: await createPinDirectory(t),
+  });
   const apiBase = await listen(app);
   t.after(() => new Promise((resolve) => app.close(resolve)));
   const vite = await createViteServer({

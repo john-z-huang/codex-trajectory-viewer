@@ -4,55 +4,103 @@ import {
   type CodexAppServerProtocolImplWarp,
 } from "../codex-app-server-protocol-impl-warp/index.js";
 import { serveStaticFile } from "../static-files.js";
+import { pinLimit, type PinnedProjects } from "../pinned-projects.js";
+
+async function savePins(request: IncomingMessage, pins: PinnedProjects) {
+  const { host, origin } = request.headers;
+  if (
+    !host ||
+    !/^(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?$/i.test(host) ||
+    (origin && origin !== "http://" + host)
+  )
+    throw new HistoryError("仅允许本机同源修改配置", 403);
+  if (
+    request.headers["content-type"]?.split(";")[0].trim() !== "application/json"
+  )
+    throw new HistoryError("请使用 JSON 提交置顶项目", 415);
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of request.iterator({ destroyOnReturn: false })) {
+    size += chunk.length;
+    if (size > pinLimit) throw new HistoryError("置顶项目配置过大", 413);
+    chunks.push(chunk);
+  }
+  return pins.save(Buffer.concat(chunks).toString("utf8"));
+}
+
+function isPinUpdate(request: IncomingMessage, url: URL) {
+  return (
+    request.method === "PUT" &&
+    url.pathname === "/api/pinned-projects" &&
+    !url.search
+  );
+}
+
+function sendFailure(response: ServerResponse, error: unknown) {
+  if (response.destroyed) return;
+  const failure =
+    error instanceof HistoryError
+      ? error
+      : new HistoryError("历史读取失败，请刷新。", 500);
+  response
+    .writeHead(failure.status, {
+      "Content-Type": "application/json; charset=utf-8",
+    })
+    .end(JSON.stringify({ error: failure.message }));
+}
 
 export function createRequestHandler({
   api,
   root,
+  pins,
 }: {
   api: CodexAppServerProtocolImplWarp;
   root: string;
+  pins: PinnedProjects;
 }) {
   return async (request: IncomingMessage, response: ServerResponse) => {
     const signal = prepareResponse(response);
     try {
-      if (request.method !== "GET") {
+      const url = new URL(request.url ?? "/", "http://127.0.0.1");
+      const write = isPinUpdate(request, url);
+      if (request.method !== "GET" && !write) {
         response.writeHead(405).end();
         return;
       }
-      const url = new URL(request.url ?? "/", "http://127.0.0.1");
       if (!url.pathname.startsWith("/api/"))
         return await serveStaticFile(url, response, root);
       if (request.headers["sec-fetch-site"] === "cross-site")
         throw new HistoryError("仅允许本机查看器访问", 403);
-      const result = await route(api, url, signal);
+      const result = write
+        ? await savePins(request, pins)
+        : await route({ api, pins }, url, signal);
       if (!response.destroyed)
         response
           .writeHead(200, { "Content-Type": "application/json; charset=utf-8" })
           .end(JSON.stringify(result));
     } catch (error) {
-      if (response.destroyed) return;
-      const failure =
-        error instanceof HistoryError
-          ? error
-          : new HistoryError("历史读取失败，请刷新。", 500);
-      response
-        .writeHead(failure.status, {
-          "Content-Type": "application/json; charset=utf-8",
-        })
-        .end(JSON.stringify({ error: failure.message }));
+      sendFailure(response, error);
     }
   };
 }
 
-function route(
-  api: CodexAppServerProtocolImplWarp,
+async function route(
+  { api, pins }: { api: CodexAppServerProtocolImplWarp; pins: PinnedProjects },
   url: URL,
   signal: AbortSignal,
 ) {
   const match = /^\/api\/sessions\/([\w-]+)$/.exec(url.pathname);
 
-  if (url.pathname === "/api/sessions" && !url.search) return api.list();
-  else if (match) return api.detail(match[1], url, signal);
+  if (url.pathname === "/api/pinned-projects" && !url.search)
+    return pins.read();
+  if (url.pathname === "/api/sessions") {
+    const { pinnedProjects } = await pins.read();
+    if (!url.search) return api.list({ cwd: pinnedProjects, signal });
+    const query = url.searchParams.get("q")?.trim();
+    if (!query || url.searchParams.size !== 1 || query.includes("\0"))
+      throw new HistoryError("无效的项目或会话搜索", 400);
+    return api.search(query, pinnedProjects, signal);
+  } else if (match) return api.detail(match[1], url, signal);
   else throw new HistoryError("未知的历史查询", 404);
 }
 

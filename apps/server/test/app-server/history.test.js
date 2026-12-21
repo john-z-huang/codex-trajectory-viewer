@@ -4,10 +4,14 @@ import { createAppServer, discoverSessions } from "../../server-dist/index.js";
 import { CodexAppServerProtocolImplWarp } from "../../server-dist/codex-app-server-protocol-impl-warp/index.js";
 import { history, thread } from "../support/history.js";
 import { once } from "node:events";
+import { createPinDirectory } from "../support/pins.js";
 
 test("归档、同树线程、完整工具输出和跨页历史", async (t) => {
   const client = history();
-  const server = createAppServer({ client });
+  const server = createAppServer({
+    client,
+    configDir: await createPinDirectory(t),
+  });
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(() => new Promise((resolve) => server.close(resolve)));

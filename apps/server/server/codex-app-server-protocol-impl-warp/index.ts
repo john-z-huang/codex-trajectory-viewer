@@ -1,27 +1,40 @@
 import * as Effect from "effect/Effect";
+import path from "node:path";
 import type {
   ThreadItem,
   ThreadTurnsListTurn,
 } from "@codex-trajectory/codex-app-server-protocol/v2";
 import { HistoryError, type Queries } from "./client.js";
-import { discoverSessions, nextPage, type Summary } from "./discovery.js";
+import {
+  discoverSessions,
+  matchingProjects,
+  nextPage,
+  type Summary,
+  type DiscoveryOptions,
+} from "./discovery.js";
+import { projectKey } from "./project-scope.js";
 
 export { discoverSessions };
 export { CodexClient, HistoryError, type Queries } from "./client.js";
 export class CodexAppServerProtocolImplWarp {
   private index = new Map<string, Summary>();
-  private listing?: Promise<Summary[]>;
   constructor(private client: Queries) {}
-  list() {
-    this.listing ??= discoverSessions(this.client)
-      .then((rows) => {
-        this.index = new Map(rows.map((row) => [row.id, row]));
-        return rows;
-      })
-      .finally(() => {
-        this.listing = undefined;
-      });
-    return this.listing;
+  async list(options: DiscoveryOptions = {}) {
+    const rows = await discoverSessions(this.client, options);
+    options.signal?.throwIfAborted();
+    // 其他搜索结果中的已打开标签仍需按原 ID 读取详情。
+    for (const row of rows) this.index.set(row.id, row);
+    return rows;
+  }
+  async search(query: string, pinned: string[], signal: AbortSignal) {
+    const projects = path.isAbsolute(query)
+      ? [path.resolve(query)]
+      : await matchingProjects(this.client, query, signal);
+    const excluded = new Set(pinned.map(projectKey));
+    return this.list({
+      cwd: projects.filter((cwd) => !excluded.has(projectKey(cwd))),
+      signal,
+    });
   }
   async detail(id: string, url: URL, signal: AbortSignal) {
     const cursor = parseCursor(url);
