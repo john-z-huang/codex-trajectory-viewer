@@ -41,7 +41,12 @@ export async function locate(
   provided: string | null,
 ) {
   const home = await realpath(roots.home);
-  const candidate = provided || (await indexPath(roots.sqliteHome, id));
+  const candidate =
+    provided ||
+    (await indexPath(roots.sqliteHome, id).catch((error: unknown) => {
+      if (error instanceof SourceError) throw error;
+      throw new SourceError("无法读取本地线程索引");
+    }));
   const supplied = path.resolve(roots.home, candidate);
   const file = supplied.startsWith(path.resolve(roots.home) + path.sep)
     ? path.resolve(home, path.relative(roots.home, supplied))

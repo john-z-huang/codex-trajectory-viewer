@@ -304,6 +304,10 @@
   font-size: 13px;
   margin: 16px 0 6px;
 }
+.dialogue-types h3 small {
+  font-weight: 400;
+  margin-left: 6px;
+}
 .dialogue-types dl {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));

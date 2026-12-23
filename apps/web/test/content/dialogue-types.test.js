@@ -149,19 +149,33 @@ test("加载失败、部分历史、去重和跨线程保护", () => {
   const all = prepend(page, older, new Set(["next"]));
   assert.match(show(all), /data-dialogue-type="hookPrompt" data-count="1"/);
   assert.match(show(all), /data-dialogue-type="plan" data-count="1"/);
-  assert.doesNotMatch(show(all), /当前会话没有该内容/);
-  assert.match(show(all), /本地补充已关闭/);
-  assert.doesNotMatch(
-    show({
-      ...all,
-      localHistory: { status: "unavailable", records: [], reason: "读取失败" },
-    }),
-    /当前会话没有该内容/,
-  );
-  assert.match(
-    show({ ...all, localHistory: { status: "complete", records: [] } }),
-    /当前会话没有该内容/,
-  );
+  for (const localHistory of [
+    undefined,
+    ...["complete", "partial", "unavailable"].map((status) => ({
+      status,
+      records: [],
+      reason: status === "complete" ? "" : "读取失败",
+    })),
+  ]) {
+    const html = show({ ...all, localHistory });
+    assert.equal(typeValue(html, "sleep"), "当前会话没有该内容");
+    assert.equal(typeValue(html, "plan"), "1 项");
+    assert.equal(typeValue(html, "skills"), "无法确认");
+    if (localHistory)
+      assert.equal(typeValue(html, "function_call"), "无法确认");
+    else assert.match(html, /本地补充已关闭/);
+    assert.doesNotMatch(html, /读取失败/);
+  }
+  for (const props of [
+    {},
+    { loading: true },
+    { cancelled: true },
+    { pageError: "失败" },
+  ]) {
+    const html = show(page, props);
+    assert.equal(typeValue(html, "plan"), "1 项");
+    assert.equal(typeValue(html, "sleep"), "待确认");
+  }
   assert.throws(
     () => prepend(page, { ...older, thread: { id: "two" } }, new Set()),
     /历史已变化/,
@@ -327,4 +341,73 @@ test("本地结果区分 JSON 行、混合日志、空结果与可见推理", ()
     show("task_complete", { completed_at: 1700000000 }),
     /结束时间.*2023/s,
   );
+});
+
+function typeValue(html, key) {
+  return html
+    .split('data-dialogue-type="' + key + '"')[1]
+    ?.split("</div>")[0]
+    .split("<dd>")[1]
+    ?.split("</dd>")[0];
+}
+test("关联原文补足查询证据，同一官方条目和原文只计一次", () => {
+  const call = (name) => ({
+    event: "function_call",
+    raw: { payload: { name } },
+  });
+  const detail = {
+    thread: { id: "one" },
+    localHistory: { status: "complete", records: [], revision: "r" },
+    turns: [
+      {
+        id: "new",
+        items: [
+          { id: "x", type: "plan" },
+          { id: "m", type: "mcpToolCall", tool: "tools/list" },
+          {
+            id: "u",
+            type: "userMessage",
+            content: [{ type: "text", text: "body" }],
+          },
+        ],
+        matchedRecords: { x: [call("skills/list")], m: [call("tools/list")] },
+      },
+    ],
+  };
+  const failed = {
+    thread: detail.thread,
+    turns: [],
+    localHistory: { status: "unavailable", records: [], reason: "读取失败" },
+  };
+  const merged = prepend(detail, failed, new Set());
+  assert.equal(merged.localHistory.status, "partial");
+  assert.equal(
+    prepend(failed, failed, new Set()).localHistory.status,
+    "unavailable",
+  );
+  const later = {
+    ...failed,
+    localHistory: { ...failed.localHistory, reason: "缺少前页本地历史版本" },
+  };
+  assert.equal(
+    prepend(merged, later, new Set()).localHistory.reason,
+    "读取失败",
+  );
+  assert.equal(
+    prepend(failed, later, new Set()).localHistory.reason,
+    "读取失败",
+  );
+  const recovered = prepend(failed, detail, new Set());
+  assert.equal(recovered.localHistory.status, "partial");
+  assert.equal(recovered.localHistory.revision, "r");
+  assert.equal(recovered.turns.length, 1);
+  const html = renderToStaticMarkup(
+    React.createElement(DialogueTypes, { detail: merged }),
+  );
+  for (const key of ["skills", "mcp", "text", "plan"])
+    assert.equal(typeValue(html, key), "1 项", key);
+  assert.equal(typeValue(html, "function_call"), "2 项");
+  assert.equal(typeValue(html, "message"), "无法确认");
+  assert.equal(typeValue(html, "sleep"), "当前会话没有该内容");
+  assert.match(html, /本地补充部分可用/);
 });

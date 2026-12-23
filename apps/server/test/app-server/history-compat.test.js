@@ -128,7 +128,9 @@ test("拒绝其他线程、越界链接与缺失文件，官方数据仍可用",
   await writeFile(file, row("session_meta", { id: "wrong" }));
   assert.match((await read()).localHistory.reason, /不匹配/);
   await rm(file);
-  assert.equal((await read()).localHistory.status, "unavailable");
+  const failed = (await read()).localHistory;
+  assert.equal(failed.status, "unavailable");
+  assert.equal(failed.reason, "找不到本地历史文件或所在目录");
   const outside = join(home, "outside.jsonl");
   await writeFile(outside, meta);
   await symlink(outside, file);
@@ -150,7 +152,9 @@ test("仅缺少路径时使用只读索引，拒绝活动 WAL 与损坏索引", 
   assert.match((await read()).localHistory.reason, /活动日志/);
   await rm(dbPath + "-wal");
   await writeFile(dbPath, "broken");
-  assert.equal((await read()).localHistory.status, "unavailable");
+  const failed = (await read()).localHistory;
+  assert.equal(failed.status, "unavailable");
+  assert.equal(failed.reason, "无法读取本地线程索引");
 });
 
 test("多轮分段读取及缓存重读不会累积监听器，跨块和末行内容保持完整", async (t) => {

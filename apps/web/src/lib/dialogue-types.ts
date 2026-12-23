@@ -115,6 +115,25 @@ function localEvidence(item: Activity, add: (key: unknown) => void) {
   add(queries.get(strValue(payload.name)));
 }
 const strValue = (v: unknown) => (typeof v === "string" ? v : "");
+// 同一条目可能有多个原始投影。保留单份记录内的重复块，跨投影不重复计数。
+function projectedEvidence(
+  item: Activity,
+  rows: Activity[],
+  add: (key: unknown) => void,
+) {
+  const totals = new Map<string, number>();
+  function collect(record: Activity, scan: typeof evidence) {
+    const counts = new Map<string, number>();
+    scan(record, (key) => {
+      if (typeof key === "string") counts.set(key, (counts.get(key) ?? 0) + 1);
+    });
+    for (const [key, n] of counts)
+      totals.set(key, Math.max(n, totals.get(key) ?? 0));
+  }
+  collect(item, evidence);
+  for (const row of rows) collect(row, localEvidence);
+  for (const [key, n] of totals) for (let i = 0; i < n; i++) add(key);
+}
 export function dialogueTypes(turns: HistoryTurn[], session: Activity[] = []) {
   const local = group(
     "本地补充条目",
@@ -135,13 +154,15 @@ export function dialogueTypes(turns: HistoryTurn[], session: Activity[] = []) {
   const inputs = group("用户消息内容", inputKinds);
   const outputs = group("函数输出", { ...outputKinds, string: "字符串" });
   const dynamic = group("动态工具输出", dynamicKinds);
-  function count(item: Activity) {
+  function count(item: Activity, rows: Activity[]) {
     if (item.type === "localHistory") {
       record(item);
       return;
     }
     items.add(item.type);
-    evidence(item, focus.add);
+    if (Array.isArray(rows) && rows.length)
+      projectedEvidence(item, rows, focus.add);
+    else evidence(item, focus.add);
     if (item.type === "userMessage") inputs.parts(item.content);
     if (item.type === "dynamicToolCall") dynamic.parts(item.contentItems);
     if (item.type !== "functionCallOutput") return;
@@ -149,7 +170,8 @@ export function dialogueTypes(turns: HistoryTurn[], session: Activity[] = []) {
     else outputs.parts(item.output);
   }
   for (const turn of turns) {
-    turn.items.forEach(count);
+    for (const item of turn.items)
+      count(item, turn.matchedRecords?.[item.id] ?? []);
     for (const rows of Object.values(turn.matchedRecords ?? {}))
       for (const row of rows) local.add(row.event);
   }
