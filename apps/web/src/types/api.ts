@@ -45,7 +45,26 @@ export interface Activity {
   completedAtMs?: number | null;
   [key: string]: unknown;
 }
+export interface LocalRecord extends Activity {
+  type: "localHistory";
+  recordType: string;
+  event: string;
+  source: "jsonl";
+  sequence: number;
+  threadId: string;
+  turnId: string | null;
+  timestamp: string | null;
+  title?: string;
+  raw: Record<string, unknown>;
+}
+export interface LocalHistory {
+  status: string;
+  reason: string;
+  revision?: string;
+  records: LocalRecord[];
+}
 export interface HistoryTurn {
+  matchedRecords?: Record<string, LocalRecord[]>;
   id: string;
   clientTurnId?: string | null;
   rootTurnId?: string | null;
@@ -62,6 +81,7 @@ export interface HistoryTurn {
   error?: unknown;
 }
 export interface HistoryPage {
+  localHistory?: LocalHistory;
   summary: SessionSummaryDto;
   relationsIncomplete?: boolean;
   relatedSessions?: SessionSummaryDto[];

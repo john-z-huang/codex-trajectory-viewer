@@ -32,7 +32,13 @@ HTTP 使用[固定路由](server/http/app-handler.ts)。唯一允许写入的是
 
 置顶和完整路径查询在普通列表和归档列表的每一页传入 `cwd`。活动后代查询只按已发现的根线程 ID 限定范围，使用 `useStateDbOnly` 读取索引。收齐各页后，沿直接父级逐层确认归属，这样在其他工作目录中运行的子代理也能归入根项目。普通关键词搜索只在用户输入后执行。协议的 `searchTerm` 只匹配标题，因此服务端用 `useStateDbOnly` 逐页匹配索引中的路径、标题和预览等信息，只为命中的未置顶目录查询关系。清空搜索不撤销已发现的详情 ID。
 
-代理归属冲突会保留双方 ID，禁用不确定的关联。分页外层时间独立存放在 itemTimes，原始条目可直接核对。旧历史中官方未返回的临时命令事件不会从磁盘恢复。
+代理归属冲突会保留双方 ID，禁用不确定的关联。分页外层时间独立存放在 itemTimes，原始条目可直接核对。仅当本地历史有对应记录时才补充缺失的事件。
+
+### 本地历史补充
+
+[兼容模块](server/codex-app-server-history-compat/index.ts) 仅处理已发现线程。优先使用官方线程路径，缺失时通过只读、不可变的 SQLite 连接在 CODEX_SQLITE_HOME（默认 CODEX_HOME）的 state_5.sqlite 中按 threads.id 查 rollout_path。有 WAL 或回滚日志时跳过索引。只接受 CODEX_HOME 下 sessions 或 archived_sessions 中独立、无符号链接的普通 .jsonl 文件，并校验会话身份。索引不提供消息正文。关闭补充时不访问这些文件。
+
+[Warp 合并](server/codex-app-server-protocol-impl-warp/history-merge.ts) 保留官方条目。按轮次、条目类型和 ID 或同角色同正文的出现次序匹配，关联原文放入 matchedRecords。独立补充使用 localHistory，保留来源、行号和原始 JSON。按已匹配条目定位，缺少锚点时仅保证各来源内部顺序。首轮前记录随第一页返回，未匹配轮次在末页返回。分页复用按文件版本建立的字节范围索引，文件变化需要刷新。解析不完整、文件缺失及无法安全读取时保留官方数据并报告原因。
 
 ## 测试与参考
 

@@ -245,7 +245,12 @@ test("关联轮次可以取消和继续，晚到的旧页不会污染新筛选�
   await open({ rootTurnId: "older-root" });
   assert.deepEqual(visible(), []);
   assert.match(ui.container.textContent, /正在查找更早的关联轮次/);
+  const inventory = () =>
+    ui.container.querySelector(".dialogue-types").textContent;
+  assert.match(inventory(), /正在加载，待确认/);
   await click("取消读取");
+  assert.match(inventory(), /已取消读取，待确认/);
+  assert.doesNotMatch(inventory(), /当前会话没有该内容/);
   assert.equal(pending[0].signal.aborted, true);
   assert.match(ui.container.textContent, /尚未查完/);
   assert.equal(pending.length, 1);

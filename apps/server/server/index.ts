@@ -1,4 +1,5 @@
 /** 组合回环 HTTP 服务依赖并提供生产启动入口。 */
+import { HistoryCompat } from "./codex-app-server-history-compat/index.js";
 import { createServer } from "node:http";
 import os from "node:os";
 import path from "node:path";
@@ -26,31 +27,43 @@ interface AppServerOptions {
   sqliteHome?: string;
   root?: string;
   client?: Queries;
+  historyCompat?: boolean;
   binary?: string;
 }
-function connect(options: AppServerOptions) {
+function locations(options: AppServerOptions) {
   const home =
     options.home ?? process.env.CODEX_HOME ?? path.join(os.homedir(), ".codex");
   const sqliteHome =
     options.sqliteHome ??
     (options.home ? home : (process.env.CODEX_SQLITE_HOME ?? home));
-  return options.client
+  return { home, sqliteHome };
+}
+function connect(options: AppServerOptions) {
+  const { home, sqliteHome } = locations(options);
+  const enabled =
+    options.historyCompat ?? process.env.VIEWER_HISTORY_COMPAT !== "0";
+  const compat =
+    enabled && (!options.client || options.home)
+      ? new HistoryCompat({ home, sqliteHome })
+      : undefined;
+  const owned = options.client
     ? undefined
     : new CodexClient({
         home,
         sqliteHome,
         binary: options.binary ?? process.env.CODEX_BIN,
       });
+  return { owned, compat };
 }
 export function createAppServer(options: AppServerOptions = {}) {
-  const owned = connect(options);
+  const { owned, compat } = connect(options);
   const client = options.client ?? owned;
   if (!client) throw new Error("缺少服务客户端");
   const server = createServer(
     createRequestHandler({
       root: options.root ?? ROOT,
       pins: new PinnedProjects(options.configDir),
-      api: new CodexAppServerProtocolImplWarp(client),
+      api: new CodexAppServerProtocolImplWarp(client, compat),
     }),
   );
   const close = server.close.bind(server);

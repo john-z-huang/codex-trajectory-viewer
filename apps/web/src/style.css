@@ -8,4 +8,5 @@
 @import "./styles/responsive.css";
 @import "./styles/history.css";
 @import "./styles/turns.css";
+@import "./styles/local-history.css";
 @import "./styles/pinned-projects.css";

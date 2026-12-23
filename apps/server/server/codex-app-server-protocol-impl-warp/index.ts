@@ -1,3 +1,5 @@
+import { HistoryMerge } from "./history-merge.js";
+import type { HistoryCompat } from "../codex-app-server-history-compat/index.js";
 import * as Effect from "effect/Effect";
 import path from "node:path";
 import type {
@@ -23,7 +25,13 @@ export { CodexClient, HistoryError, type Queries } from "./client.js";
 export class CodexAppServerProtocolImplWarp {
   private index = new Map<string, Summary>();
   private catalog = groupProjects([]);
-  constructor(private client: Queries) {}
+  private history: HistoryMerge;
+  constructor(
+    private client: Queries,
+    compat?: HistoryCompat,
+  ) {
+    this.history = new HistoryMerge(compat);
+  }
   async projects(signal: AbortSignal) {
     const rows = await discoverSessions(this.client, {
       signal,
@@ -103,7 +111,13 @@ export class CodexAppServerProtocolImplWarp {
       thread,
       goal,
       attachments,
-      turns: turns.reverse(),
+      ...(await this.history.page({
+        thread,
+        turns: turns.reverse(),
+        cursor,
+        nextCursor,
+        signal,
+      })),
       nextCursor,
       itemsRevision: page.itemsRevision ?? null,
     };

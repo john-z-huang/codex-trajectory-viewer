@@ -88,6 +88,8 @@ export function SessionPanel(props: SessionPanelProps) {
         onOpenSession={props.onOpenSession}
         loadMore={state.loadMore}
         loading={state.loading}
+        pageError={state.error}
+        cancelled={state.cancelled}
         cancel={state.cancel}
       />
     </>
