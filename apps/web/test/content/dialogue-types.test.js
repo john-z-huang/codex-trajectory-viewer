@@ -149,19 +149,47 @@ test("加载失败、部分历史、去重和跨线程保护", () => {
   const all = prepend(page, older, new Set(["next"]));
   assert.match(show(all), /data-dialogue-type="hookPrompt" data-count="1"/);
   assert.match(show(all), /data-dialogue-type="plan" data-count="1"/);
-  assert.doesNotMatch(show(all), /当前会话没有该内容/);
-  assert.match(show(all), /本地补充已关闭/);
-  assert.doesNotMatch(
-    show({
-      ...all,
-      localHistory: { status: "unavailable", records: [], reason: "读取失败" },
-    }),
-    /当前会话没有该内容/,
-  );
-  assert.match(
-    show({ ...all, localHistory: { status: "complete", records: [] } }),
-    /当前会话没有该内容/,
-  );
+  for (const localHistory of [
+    undefined,
+    ...["complete", "partial", "unavailable"].map((status) => ({
+      status,
+      records: [],
+      reason: status === "complete" ? "" : "索引诊断详情",
+    })),
+  ]) {
+    const html = show({ ...all, localHistory });
+    assert.equal(typeValue(html, "sleep"), "当前会话没有该内容");
+    assert.equal(typeValue(html, "plan"), "1 项");
+    const state = localHistory?.status;
+    const unavailable = {
+      partial: "仅部分可读，待确认",
+      unavailable: "本地读取失败",
+    };
+    assert.equal(
+      typeValue(html, "skills"),
+      state ? (unavailable[state] ?? "未发现相关查询记录") : "本地补充已关闭",
+    );
+    if (localHistory)
+      assert.equal(
+        typeValue(html, "function_call"),
+        unavailable[state] ?? "本地历史中未发现该类型记录",
+      );
+    else assert.match(html, /本地补充已关闭/);
+    assert.doesNotMatch(html, /索引诊断详情/);
+  }
+  for (const props of [
+    {},
+    { loading: true },
+    { cancelled: true },
+    { pageError: "失败" },
+  ]) {
+    const html = show(page, props);
+    assert.equal(typeValue(html, "plan"), "1 项");
+    assert.equal(
+      typeValue(html, "sleep"),
+      props.pageError ? "读取失败" : "待确认",
+    );
+  }
   assert.throws(
     () => prepend(page, { ...older, thread: { id: "two" } }, new Set()),
     /历史已变化/,
@@ -183,6 +211,8 @@ test("重点记录不从普通文本或技能引用推断查询", () => {
   const counts = dialogueTypes([{ items }]).focus.counts;
   assert.deepEqual(Object.fromEntries(counts), {
     instructions: 1,
+    skillCatalog: 0,
+    mcpCatalog: 0,
     skills: 0,
     mcp: 1,
     world: 1,
@@ -326,5 +356,214 @@ test("本地结果区分 JSON 行、混合日志、空结果与可见推理", ()
   assert.match(
     show("task_complete", { completed_at: 1700000000 }),
     /结束时间.*2023/s,
+  );
+});
+
+function typeValue(html, key) {
+  return html
+    .split('data-dialogue-type="' + key + '"')[1]
+    ?.split("</div>")[0]
+    .split("<dd>")[1]
+    ?.split("</dd>")[0];
+}
+test("关联原文补足查询证据，同一官方条目和原文只计一次", () => {
+  const call = (name) => ({
+    event: "function_call",
+    raw: { payload: { name } },
+  });
+  const detail = {
+    thread: { id: "one" },
+    localHistory: { status: "complete", records: [], revision: "r" },
+    turns: [
+      {
+        id: "new",
+        items: [
+          { id: "x", type: "plan" },
+          { id: "m", type: "mcpToolCall", tool: "tools/list" },
+          {
+            id: "u",
+            type: "userMessage",
+            content: [{ type: "text", text: "body" }],
+          },
+        ],
+        matchedRecords: { x: [call("skills/list")], m: [call("tools/list")] },
+      },
+    ],
+  };
+  const failed = {
+    thread: detail.thread,
+    turns: [],
+    localHistory: { status: "unavailable", records: [], reason: "读取失败" },
+  };
+  const merged = prepend(detail, failed, new Set());
+  assert.equal(merged.localHistory.status, "partial");
+  assert.equal(
+    prepend(failed, failed, new Set()).localHistory.status,
+    "unavailable",
+  );
+  const later = {
+    ...failed,
+    localHistory: { ...failed.localHistory, reason: "缺少前页本地历史版本" },
+  };
+  assert.equal(
+    prepend(merged, later, new Set()).localHistory.reason,
+    "读取失败",
+  );
+  assert.equal(
+    prepend(failed, later, new Set()).localHistory.reason,
+    "读取失败",
+  );
+  const recovered = prepend(failed, detail, new Set());
+  assert.equal(recovered.localHistory.status, "partial");
+  assert.equal(recovered.localHistory.revision, "r");
+  assert.equal(recovered.turns.length, 1);
+  const html = renderToStaticMarkup(
+    React.createElement(DialogueTypes, { detail: merged }),
+  );
+  for (const key of ["skills", "mcp", "text", "plan"])
+    assert.equal(typeValue(html, key), "1 项", key);
+  assert.equal(typeValue(html, "function_call"), "2 项");
+  assert.equal(typeValue(html, "message"), "仅部分可读，待确认");
+  assert.equal(typeValue(html, "sleep"), "当前会话没有该内容");
+  assert.match(html, /本地补充部分可用/);
+});
+
+test("完成事件与原始类型分别计数，关联方法去重且查询能力可见", () => {
+  const completed = (type, tool) => ({
+    type: "localHistory",
+    event: "item_completed",
+    raw: { payload: { item: { type, tool } } },
+  });
+  const records = [
+    completed("AgentMessage"),
+    completed("CommandExecution"),
+    completed("ContextCompaction"),
+    { event: "compacted" },
+    completed("McpToolCall", "ordinary"),
+    completed("DynamicToolCall", "skills/list"),
+  ];
+  const turns = [
+    {
+      items: [{ id: "m", type: "mcpToolCall", tool: "resources/list" }],
+      matchedRecords: { m: [completed("McpToolCall", "resources/list")] },
+    },
+  ];
+  const detail = { turns, localHistory: { status: "complete", records } };
+  const html = renderToStaticMarkup(
+    React.createElement(DialogueTypes, { detail }),
+  );
+  for (const key of [
+    "agent_message",
+    "local_shell_call",
+    "context_compaction",
+    "compaction",
+  ])
+    assert.equal(typeValue(html, key), "本地历史中未发现该类型记录");
+  for (const key of [
+    "AgentMessage",
+    "CommandExecution",
+    "ContextCompaction",
+    "skills",
+    "mcp",
+  ])
+    assert.equal(typeValue(html, key), "1 项", key);
+  assert.equal(typeValue(html, "McpToolCall"), "2 项");
+  assert.equal(typeValue(html, "item_completed"), "6 项");
+  assert.match(html, /相关完成条目 · AgentMessage 1 项/);
+  assert.match(html, /相关记录 · compacted 1 项/);
+  assert.match(html, /暂未支持该类型查询/);
+  assert.match(html, /历史接口未提供该内容/);
+});
+
+test("消息名称与普通 MCP 执行不作为查询证据，明确方法可识别", () => {
+  const records = [
+    { event: "message", raw: { payload: { name: "skills/list" } } },
+    { event: "mcp_tool_call", raw: { payload: { tool: "ordinary" } } },
+    { event: "request", raw: { payload: { method: "resources/list" } } },
+  ];
+  const { focus } = dialogueTypes([], records);
+  assert.equal(focus.counts.get("skills"), 0);
+  assert.equal(focus.counts.get("mcp"), 1);
+});
+
+const injectedSkills = [
+  "<skills_instructions>",
+  "## Host skills",
+  "## Skills",
+  "### Skill roots",
+  "- `r0` = `/demo/.codex/skills/.system`",
+  "- `r1` = `/demo/.agents/skills`",
+  "### Available skills",
+  "- demo: (file: r0/demo/SKILL.md)",
+  "- plugin:example: <script>demo</script> (file: r1/example/SKILL.md)",
+  "</skills_instructions>",
+].join("\n");
+const injectedTools = [
+  "<tools>",
+  "Deferred tool namespaces:",
+  "- mcp__codex_apps__demo: 合成服务",
+  "- mcp__local",
+  "- other: 其他命名空间",
+  "</tools>",
+].join("\r\n");
+function injectedMessage(role, ...texts) {
+  return {
+    type: "localHistory",
+    event: "message",
+    id: "local:mock:5",
+    sequence: 5,
+    raw: {
+      payload: {
+        role,
+        content: texts.map((text) => ({ type: "input_text", text })),
+      },
+    },
+  };
+}
+test("开发者指令内的技能和服务清单按消息统计，未调用查询，路径和说明按纯文本展示", () => {
+  const item = injectedMessage(
+    "developer",
+    "普通指令",
+    injectedSkills,
+    "保留权限",
+    "<world_state>合成状态</world_state>",
+    injectedTools,
+  );
+  const html = card(item);
+  assert.match(
+    html,
+    /开发者指令 · Skills 2 项 · MCP 命名空间 2 个 · 其他工具 1 个/,
+  );
+  assert.match(
+    html,
+    /普通指令.*可用 Skills · 2 项.*Codex 系统.*\/demo\/\.codex\/skills\/\.system\/demo\/SKILL.md.*plugin:example.*&lt;script&gt;demo.*保留权限.*MCP 服务命名空间 · 2 项.*mcp__codex_apps__demo.*mcp__local.*其他工具命名空间 · 1 项/s,
+  );
+  assert.doesNotMatch(html, /<script>/);
+  const focus = dialogueTypes([{ items: [item] }]).focus.counts;
+  for (const key of ["instructions", "skillCatalog", "mcpCatalog", "world"])
+    assert.equal(focus.get(key), 1);
+  for (const key of ["skills", "mcp"]) assert.equal(focus.get(key), 0);
+});
+test("清单仅识别完整注入区块，不从用户引用、推荐插件或普通命名空间推断 MCP", () => {
+  const system = injectedMessage("system", injectedSkills, injectedTools);
+  const { focus } = dialogueTypes(
+    [],
+    [
+      system,
+      injectedMessage("user", injectedSkills, injectedTools),
+      injectedMessage(
+        "developer",
+        injectedSkills.slice(0, -2),
+        injectedTools.replaceAll("mcp__", "local_"),
+        "<recommended_plugins>mcp__x</recommended_plugins>",
+      ),
+    ],
+  );
+  assert.equal(focus.counts.get("skillCatalog"), 1);
+  assert.equal(focus.counts.get("mcpCatalog"), 1);
+  assert.match(card(system), /系统指令 · Skills 2 项/);
+  assert.doesNotMatch(
+    card(injectedMessage("user", injectedTools)),
+    /injected-list/,
   );
 });

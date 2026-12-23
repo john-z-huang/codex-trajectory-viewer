@@ -1,6 +1,6 @@
 # 代码质量工具
 
-本包独立维护 ESLint、TypeScript ESLint、Prettier 和配置，所有直接依赖精确锁定。根包只通过 `scripts/quality.js` 编排，不安装业务或工具依赖。本包需要 Node.js `^22.13.0` 或 `>=24`；Node 23 不在此 ESLint 版本的支持范围。此要求适用于开发质量工具，各应用运行要求仍以各自 `package.json` 为准。
+本包独立维护 ESLint、TypeScript ESLint、Prettier 和配置，所有直接依赖精确锁定。根包只通过 `scripts/quality.js` 编排，不安装业务或工具依赖。本包与工作区统一使用 Node.js `24.21.0`。
 
 在仓库根执行 `pnpm install --frozen-lockfile`，之后可从根目录运行以下命令。
 

@@ -1,3 +1,5 @@
+import { InjectedCatalog } from "./InjectedCatalog.tsx";
+import { catalogPart, injectedRole } from "../../lib/injected-catalog.ts";
 import { Usage } from "./LocalUsage.tsx";
 import { isRecord } from "../../lib/json-fields.ts";
 import {
@@ -52,6 +54,8 @@ function Part({ part, role }: { part: unknown; role: string }) {
     return <Content value={[{ type: "text", text: body }]} user />;
   if (role === "assistant") return <MarkdownContent>{body}</MarkdownContent>;
   if (role === "result") return <ResultText body={body} />;
+  const catalog = injectedRole(role) ? catalogPart(body) : undefined;
+  if (catalog) return <InjectedCatalog catalog={catalog} raw={body} />;
   return <Plain value={body} />;
 }
 function Parts({ value, role }: { value: unknown; role: string }) {
@@ -71,9 +75,7 @@ function Message({ data }: { data: Fields }) {
     <div className="local-section">
       <div className="local-tags">
         <b>{role || "消息"}</b>
-        {["developer", "system"].includes(role) && (
-          <span>注入指令 · 注入方未知</span>
-        )}
+        {injectedRole(role) && <span>注入指令 · 注入方未知</span>}
       </div>
       <Parts
         role={role}

@@ -1,3 +1,4 @@
+import { zstdCompressSync } from "node:zlib";
 import { createHash } from "node:crypto";
 import { mkdir, writeFile, readFile } from "node:fs/promises";
 import path from "node:path";
@@ -244,6 +245,13 @@ export async function createSyntheticFixtures(tempRoot) {
   const rows = [
     ["session_meta", { id: "temporary" }],
     [
+      "event_msg",
+      {
+        type: "item_completed",
+        item: { type: "AgentMessage", id: "nested-example" },
+      },
+    ],
+    [
       "response_item",
       {
         type: "message",
@@ -266,7 +274,17 @@ export async function createSyntheticFixtures(tempRoot) {
       {
         type: "message",
         role: "system",
-        content: [{ type: "input_text", text: "轮次内合成指令" }],
+        content: [
+          { type: "input_text", text: "轮次内合成指令" },
+          {
+            type: "input_text",
+            text: "<skills_instructions>\n## Skills\n### Available skills\n- sample: (file: /demo/sample/SKILL.md)\n</skills_instructions>",
+          },
+          {
+            type: "input_text",
+            text: "<tools>\nDeferred tool namespaces:\n- mcp__demo: 合成命名空间\n- plain_tool: 其他工具\n</tools>",
+          },
+        ],
       },
     ],
     ["turn_context", { turn_id: "latest", cwd: "/synthetic/world" }],
@@ -319,10 +337,14 @@ export async function createSyntheticFixtures(tempRoot) {
     ],
   ];
   await writeFile(
-    rollout,
-    rows
-      .map(([type, payload]) => JSON.stringify({ type, payload }))
-      .join("\n") + "\n",
+    rollout + ".zst",
+    zstdCompressSync(
+      Buffer.from(
+        rows
+          .map(([type, payload]) => JSON.stringify({ type, payload }))
+          .join("\n") + "\n",
+      ),
+    ),
   );
   const extra = thread("temporary", {
     path: rollout,
@@ -352,7 +374,7 @@ export async function createSyntheticFixtures(tempRoot) {
     configDir,
     client: linkedTurnHistory([...sessions, extra, ...workers]),
     home,
-    sourceFiles: [file, rollout],
+    sourceFiles: [file, rollout + ".zst"],
   };
 }
 export async function sourceHashes(files) {

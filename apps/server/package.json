@@ -1,11 +1,11 @@
 {
   "name": "@codex-trajectory/server",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "private": true,
   "type": "module",
   "main": "./server-dist/index.js",
   "engines": {
-    "node": "^22.13.0 || >=23.0.0"
+    "node": "24.21.0"
   },
   "scripts": {
     "clean": "node --input-type=module -e \"import { rmSync } from 'node:fs'; for (const directory of ['server-dist']) rmSync(directory, { recursive: true, force: true });\"",

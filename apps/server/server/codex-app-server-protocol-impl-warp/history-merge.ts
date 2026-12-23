@@ -223,7 +223,8 @@ function mergedPage(
   };
 }
 function sourceFailure(error: unknown) {
-  return error instanceof SourceError
-    ? error.message
-    : "无法读取本地历史或索引";
+  if (error instanceof SourceError) return error.message;
+  if (error instanceof Error && "code" in error && error.code === "ENOENT")
+    return "找不到本地历史文件或所在目录";
+  return "无法读取本地历史文件";
 }

@@ -304,6 +304,10 @@
   font-size: 13px;
   margin: 16px 0 6px;
 }
+.dialogue-types h3 small {
+  font-weight: 400;
+  margin-left: 6px;
+}
 .dialogue-types dl {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
@@ -361,4 +365,67 @@
 }
 .local-record small {
   color: #586b85;
+}
+
+.dialogue-limits dd {
+  color: #586b85;
+  font-size: 12px;
+}
+.dialogue-limits dl {
+  grid-template-columns: 1fr;
+}
+
+.dialogue-types dl div > small {
+  flex-basis: 100%;
+  color: #486487;
+  font-size: 12px;
+}
+
+.injected-catalog {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+}
+.injected-list {
+  border: 1px solid #dce4ee;
+  border-radius: 7px;
+  background: #fff;
+  overflow-wrap: anywhere;
+}
+.injected-list summary {
+  padding: 9px 12px;
+  cursor: pointer;
+  font-weight: 600;
+  color: #315890;
+}
+.injected-list ul {
+  list-style: none;
+  margin: 0;
+  padding: 0 12px;
+}
+.injected-list li {
+  padding: 10px 0;
+  border-top: 1px solid #e3e9f1;
+}
+.injected-list li div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 10px;
+  align-items: baseline;
+}
+.injected-list li small {
+  background: #eff4fa;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+.injected-list li p {
+  margin: 5px 0;
+  white-space: pre-wrap;
+}
+.injected-list li code {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  color: #536581;
+  white-space: pre-wrap;
 }

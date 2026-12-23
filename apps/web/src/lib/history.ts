@@ -28,23 +28,40 @@ async function fetchPage(id: string, signal: AbortSignal, cursor?: string) {
     throw new Error("无效的会话详情");
   return data as HistoryPage;
 }
+type LocalHistory = NonNullable<HistoryPage["localHistory"]>;
+function incomplete(history?: LocalHistory, fallback?: string) {
+  if (!history || history.status === "unavailable") return history;
+  return {
+    ...history,
+    status: "partial",
+    reason: history.reason || fallback || "部分页面缺少本地历史",
+  };
+}
 function mergeLocal(current: HistoryPage, older: HistoryPage) {
   const a = current.localHistory,
     b = older.localHistory;
-  if (!a || !b) return {};
+  if (!a || !b) return { localHistory: incomplete(a ?? b) };
+  if (b.status === "unavailable")
+    return { localHistory: incomplete(a, b.reason) };
+  if (a.status === "unavailable")
+    return { localHistory: incomplete({ ...b, reason: a.reason }) };
   if (a.revision && b.revision && a.revision !== b.revision)
     throw new Error("本地历史已变化，请刷新");
-  if (!b.revision || !a.revision)
-    return {
-      localHistory: { ...a, status: "partial", reason: b.reason || a.reason },
-    };
+  return { localHistory: combineLocal(a, b) };
+}
+function combineLocal(a: LocalHistory, b: LocalHistory) {
+  const complete =
+    a.status === "complete" &&
+    b.status === "complete" &&
+    a.revision &&
+    b.revision;
   return {
-    localHistory: {
-      ...a,
-      records: [...a.records, ...b.records].sort(
-        (x, y) => x.sequence - y.sequence,
-      ),
-    },
+    revision: a.revision ?? b.revision,
+    status: complete ? "complete" : "partial",
+    reason: complete ? "" : a.reason || b.reason || "部分页面缺少本地历史",
+    records: [...a.records, ...b.records].sort(
+      (x, y) => x.sequence - y.sequence,
+    ),
   };
 }
 export function prepend(

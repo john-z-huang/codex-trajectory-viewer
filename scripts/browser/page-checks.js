@@ -188,7 +188,7 @@ const checkDialogue=()=>{
  for(const marker of ['轮次内合成指令','注入方未知','system','/synthetic/world','skills/list','mcpServerStatus/list','本地 JSONL']){
    if(!rows.includes(marker))throw Error('本地记录缺失 '+marker);
  }
- for(const [key,count] of [['instructions',4],['world',3],['skills',2],['mcp',2]]){
+ for(const [key,count] of [['instructions',4],['world',3],['skills',2],['mcp',2],['skillCatalog',1],['mcpCatalog',1]]){
  if(Number(inPanel('[data-dialogue-type='+key+']').dataset.count)!==count)throw Error('重点内容计数错误 '+key);
  }
  const card=key=>inPanel('.history-card[data-kind='+key+']');
@@ -197,6 +197,14 @@ const checkDialogue=()=>{
  if(!card('hookPrompt').textContent.includes('只读钩子正文')||!card('dynamicToolCall').textContent.includes('技能列表结果')||!card('functionCallOutput').textContent.includes('服务查询结果'))throw Error('对话正文不完整');
 };
 checkDialogue();
+const catalogLists=all(panel+'.history-card .injected-list');
+if(catalogLists.length!==3)throw Error('注入清单分类不完整');
+for(const [index,marker] of ['/demo/sample/SKILL.md','mcp__demo','plain_tool'].entries()){
+ const list=catalogLists[index];
+ list.querySelector('summary').click();
+ await wait(()=>list.open&&list.innerText.includes(marker),'展开注入清单 '+index);
+ list.querySelector('summary').click();
+}
 const state=inPanel('.local-record[data-event=world_state]');
 if(!state.textContent.includes('增量更新')||state.textContent.includes('synthetic-readonly'))throw Error('状态没有按需展开');
 state.querySelector('summary').click();
@@ -237,12 +245,17 @@ if(!loadAll)throw Error('缺少完整加载入口');
 loadAll.click();
 await wait(()=>temporary().textContent.includes('Temporary worker older')&&relation('Temporary worker older')&&relation('Temporary worker new'),'翻页后两处保留所有子代理');
 await wait(()=>inPanel('[data-dialogue-type=sleep]')?.textContent.includes('当前会话没有该内容'),'完整历史固定缺失提示');
+const rawAgent=inPanel('[data-dialogue-type=agent_message]');
+if(!rawAgent.textContent.includes('本地历史中未发现该类型记录')||!rawAgent.textContent.includes('相关完成条目 · AgentMessage 1 项')||inPanel('[data-dialogue-type=AgentMessage]').dataset.count!=='1')throw Error('嵌套证据混入原始记录');
+const limits=inPanel('.dialogue-limits');
+if(!limits.textContent.includes('暂未支持该类型查询')||!limits.textContent.includes('历史接口未提供该内容'))throw Error('查询能力未区分');
 if(inPanel('[data-dialogue-type=instructions]').dataset.count!=='4')throw Error('切换视图后指令计数变化');
 inputText(projectInput(),'');
 await wait(()=>!temporary()&&has('合成回复')&&one('.session-tabs').textContent.includes('Temporary conversation'),'清空搜索保留已打开标签');
 (await wait(()=>relation('Temporary worker older'),'清空搜索保留已发现代理')).click();
 await wait(()=>inPanel('h1')?.textContent==='Temporary worker older'&&relation('父会话'),'补查代理可打开并关联回父线程');
-if(!inPanel('.local-status')?.textContent.includes('无法读取')||inPanel('.dialogue-types').textContent.includes('当前会话没有该内容'))throw Error('补充失败误报缺失');
+if(!inPanel('.local-status')?.textContent.includes('无法读取本地线程索引')||inPanel('.dialogue-types').textContent.includes('无法读取'))throw Error('索引错误未集中显示');
+if(!inPanel('[data-dialogue-type=sleep]').textContent.includes('当前会话没有该内容')||!inPanel('[data-dialogue-type=function_call]').textContent.includes('本地读取失败'))throw Error('子会话来源判定异常');
 if(inPanel('.local-status')?.textContent.includes('首轮前合成指令'))throw Error('本地补充串入子代理');
 if(inPanel('[data-dialogue-type=hookPrompt]').dataset.count!=='0')throw Error('类型清单串入父会话');
 const info=()=>inPanel('.session-info').textContent;
@@ -253,6 +266,7 @@ switchView(1);
 await wait(()=>inPanel('.history-tree'),'子代理树');
 relation('父会话').click();
 await wait(()=>inPanel('h1')?.textContent==='Temporary conversation','切回临时父会话');
+if(inPanel('.local-status')?.textContent.includes('无法读取'))throw Error('父会话残留读取警告');
 if(!info().includes('只读验证')||!info().includes('attachment-84'))throw Error('父会话目标或附件未恢复');
 const attachment=inPanel('.session-info > details:last-child');
 attachment.querySelector('summary').click();
@@ -397,7 +411,7 @@ await wait(()=>inPanel('.history-card footer button[aria-expanded=true]')&&has('
 const typeRow=key=>inPanel('.dialogue-types [data-dialogue-type="'+key+'"]');
 const inventory=inPanel('.dialogue-types');
 inventory.querySelector('summary').click();
-if(!typeRow('plan').innerText.includes('尚未读完')||typeRow('userMessage').dataset.count!=='1')throw Error('未读完时提前判缺');
+if(!inventory.querySelector('summary').textContent.includes('尚未读完')||!typeRow('plan').innerText.includes('待确认')||typeRow('userMessage').dataset.count!=='1')throw Error('未读完时提前判缺');
 inventory.querySelector('summary').click();
 const search=inPanel('input[type=search]');
 const change=value=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(search,value);search.dispatchEvent(new Event('input',{bubbles:true}))};
@@ -405,7 +419,7 @@ change('较早的历史');
 await wait(()=>!inPanel('.history-card'),'过滤活动');
 inPanel('.history-page button').click();
 await wait(()=>inPanel('.history-card')?.textContent.includes('较早的历史'),'向前搜索');
-if(typeRow('plan').dataset.count!=='1'||!typeRow('hookPrompt').textContent.includes('无法确认'))throw Error('较早页面统计未更新');
+if(typeRow('plan').dataset.count!=='1'||!typeRow('hookPrompt').textContent.includes('当前会话没有该内容')||!typeRow('function_call').textContent.includes('本地读取失败'))throw Error('较早页面统计未更新');
 change('');
 await wait(()=>inPanel('[data-kind=commandExecution]'),'清空筛选');
 if(turns().options.length!==3||!turns().options[1].textContent.startsWith('第 1 轮 · 较早的历史')||!turns().options[2].textContent.startsWith('第 2 轮 · 合成问题'))throw Error('翻页后轮次正向编号异常');
