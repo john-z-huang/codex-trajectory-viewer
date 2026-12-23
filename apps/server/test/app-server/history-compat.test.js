@@ -10,6 +10,9 @@ import {
   symlink,
   rename,
 } from "node:fs/promises";
+import { zstdCompressSync } from "node:zlib";
+import { decodeHistory } from "../../server-dist/codex-app-server-history-compat/compression.js";
+import { open, link, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -201,4 +204,168 @@ test("多轮分段读取及缓存重读不会累积监听器，跨块和末行�
   }
   assert.equal(await readFile(file, "utf8"), source);
   assert.deepEqual(warnings, []);
+});
+
+const compress = (source) => zstdCompressSync(Buffer.from(source));
+test("压缩历史按页与普通历史一致，跨块、末行、关联原文和未归属记录完整", async (t) => {
+  const text = "跨块中文".repeat(18000);
+  const body = (
+    meta +
+    message("developer", "before") +
+    start("unmatched") +
+    row("world_state", { value: 1 }) +
+    start("earlier") +
+    message("developer", text) +
+    start("latest") +
+    row("event_msg", { type: "exec_command_end", call_id: "cmd" }) +
+    message("assistant", "合成回复")
+  ).trimEnd();
+  const { read, file, home } = await setup(t, body);
+  const plain = await read();
+  const older = await read("?cursor=older");
+  const data = compress(body);
+  await writeFile(file + ".zst", data);
+  assert.equal(
+    (await read()).localHistory.revision,
+    plain.localHistory.revision,
+  );
+  await rm(file);
+  assert.match((await read("?cursor=older")).localHistory.reason, /已变化/);
+  const first = await read();
+  const next = await read("?cursor=older");
+  assert.equal(first.localHistory.status, "complete");
+  assert.notEqual(first.localHistory.revision, plain.localHistory.revision);
+  assert.equal(first.localHistory.revision, next.localHistory.revision);
+  for (const [expected, actual] of [
+    [plain, first],
+    [older, next],
+  ]) {
+    assert.deepEqual(actual.turns, expected.turns);
+    assert.deepEqual(
+      actual.localHistory.records,
+      expected.localHistory.records,
+    );
+  }
+  assert.deepEqual(await readFile(file + ".zst"), data);
+  assert.deepEqual(await readdir(join(home, "sessions")), [
+    "rollout-test.jsonl.zst",
+  ]);
+});
+test("显式压缩路径仍优先普通文件，部分坏行可见，身份不符拒绝整页", async (t) => {
+  const { home, file } = await setup(t, meta);
+  const compat = new HistoryCompat({ home, sqliteHome: home });
+  const path = file + ".zst";
+  const read = () =>
+    compat.read({
+      id: "parent",
+      path,
+      first: true,
+      last: false,
+      turnIds: ["latest"],
+      signal: new AbortController().signal,
+    });
+  await writeFile(path, compress(meta + "bad\n" + start("latest")));
+  assert.equal((await read()).partial, false);
+  await rm(file);
+  const page = await read();
+  assert.equal(page.partial, true);
+  assert.equal(page.selected.get("latest")[0].sequence, 3);
+  await writeFile(
+    path,
+    compress(
+      meta + start("other") + row("event_msg", { thread_id: "elsewhere" }),
+    ),
+  );
+  await assert.rejects(read(), /其他线程/);
+  await writeFile(path, compress(row("session_meta", { id: "wrong" })));
+  await assert.rejects(read(), /不匹配/);
+});
+test("截断和无效压缩帧不影响官方结果，可重新读取", async (t) => {
+  const { file, read, mock } = await setup(t, meta);
+  await rm(file);
+  const frame = compress(meta + start("latest"));
+  for (const data of [
+    frame.subarray(0, -1),
+    Buffer.from("bad"),
+    Buffer.alloc(0),
+  ]) {
+    await writeFile(file + ".zst", data);
+    const page = await read();
+    assert.equal(page.localHistory.status, "unavailable");
+    assert.match(page.localHistory.reason, /解压失败/);
+    assert.deepEqual(page.turns[0].items, mock.items);
+  }
+  await writeFile(file + ".zst", frame);
+  assert.equal((await read()).localHistory.status, "complete");
+});
+test("拒绝压缩文件链接和普通文件的悬空链接，不以回退绕过校验", async (t) => {
+  const { file, home, read } = await setup(t, meta);
+  const path = file + ".zst";
+  const outside = join(home, "outside.zst");
+  await writeFile(outside, compress(meta));
+  await rm(file);
+  await symlink(outside, path);
+  assert.match((await read()).localHistory.reason, /独立文件/);
+  await rm(path);
+  await link(outside, path);
+  assert.match((await read()).localHistory.reason, /独立文件/);
+  await rm(path);
+  await writeFile(path, compress(meta));
+  await symlink("missing", file);
+  assert.match((await read()).localHistory.reason, /独立文件/);
+});
+test("并发读取压缩历史时单独取消不会影响其他请求", async (t) => {
+  const { file, home } = await setup(t, meta);
+  await rm(file);
+  await writeFile(
+    file + ".zst",
+    compress(
+      meta + start("latest") + message("developer", "x".repeat(1024 * 1024)),
+    ),
+  );
+  const compat = new HistoryCompat({ home, sqliteHome: home });
+  const read = (signal) =>
+    compat.read({
+      id: "parent",
+      path: file,
+      first: true,
+      last: true,
+      turnIds: ["latest"],
+      signal,
+    });
+  const controller = new AbortController();
+  const aborted = assert.rejects(read(controller.signal), {
+    name: "AbortError",
+  });
+  const success = read(new AbortController().signal);
+  setImmediate(() => controller.abort());
+  await aborted;
+  assert.equal((await success).selected.get("latest").length, 2);
+});
+
+test("解压首块后取消，管道立即拒绝并释放资源", async (t) => {
+  const { file } = await setup(t, meta);
+  const compressed = compress(
+    meta + message("developer", "x".repeat(1024 * 1024)),
+  );
+  await writeFile(file + ".zst", compressed);
+  const handle = await open(file + ".zst", "r");
+  const controller = new AbortController();
+  let received = 0;
+  try {
+    await assert.rejects(
+      decodeHistory(handle, controller.signal, async (source) => {
+        for await (const chunk of source) {
+          received += chunk.length;
+          controller.abort();
+        }
+      }),
+      { name: "AbortError" },
+    );
+    assert.ok(received > 0 && received < 1024 * 1024);
+  } finally {
+    await handle.close();
+  }
+  assert.equal(handle.fd, -1);
+  assert.deepEqual(await readFile(file + ".zst"), compressed);
 });

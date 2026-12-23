@@ -36,9 +36,9 @@ HTTP 使用[固定路由](server/http/app-handler.ts)。唯一允许写入的是
 
 ### 本地历史补充
 
-[兼容模块](server/codex-app-server-history-compat/index.ts) 仅处理已发现线程。优先使用官方线程路径，缺失时通过只读、不可变的 SQLite 连接在 CODEX_SQLITE_HOME（默认 CODEX_HOME）的 state_5.sqlite 中按 threads.id 查 rollout_path。有 WAL 或回滚日志时跳过索引。只接受 CODEX_HOME 下 sessions 或 archived_sessions 中独立、无符号链接的普通 .jsonl 文件，并校验会话身份。索引不提供消息正文。关闭补充时不访问这些文件。
+[兼容模块](server/codex-app-server-history-compat/index.ts) 仅处理已发现线程。优先使用官方线程路径，缺失时通过只读、不可变的 SQLite 连接在 CODEX_SQLITE_HOME（默认 CODEX_HOME）的 state_5.sqlite 中按 threads.id 查 rollout_path。有 WAL 或回滚日志时跳过索引。只接受 CODEX_HOME 下 sessions 或 archived_sessions 中独立、无符号链接的 `.jsonl` 或 `.jsonl.zst` 文件，并校验会话身份。索引不提供消息正文。关闭补充时不访问这些文件。
 
-[Warp 合并](server/codex-app-server-protocol-impl-warp/history-merge.ts) 保留官方条目。按轮次、条目类型和 ID 或同角色同正文的出现次序匹配，关联原文放入 matchedRecords。独立补充使用 localHistory，保留来源、行号和原始 JSON。按已匹配条目定位，缺少锚点时仅保证各来源内部顺序。首轮前记录随第一页返回，未匹配轮次在末页返回。分页复用按文件版本建立的字节范围索引，文件变化需要刷新。解析不完整、文件缺失及无法安全读取时保留官方数据并报告原因。
+[Warp 合并](server/codex-app-server-protocol-impl-warp/history-merge.ts) 保留官方条目。按轮次、条目类型和 ID 或同角色同正文的出现次序匹配，关联原文放入 matchedRecords。独立补充使用 localHistory，保留来源、行号和原始 JSON。按已匹配条目定位，缺少锚点时仅保证各来源内部顺序。首轮前记录随第一页返回，未匹配轮次在末页返回。普通文件分页复用按文件版本建立的字节范围索引。两种路径均优先读取普通文件，仅当其不存在时尝试同名压缩文件。压缩文件使用 Node.js 内置 Zstandard 流逐页从头解码，校验全部行的线程归属，只保留本页记录，不生成解压副本。文件版本变化需要刷新。解析不完整、文件缺失及无法安全读取时保留官方数据并报告原因。
 
 ## 测试与参考
 

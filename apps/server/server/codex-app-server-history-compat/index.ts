@@ -2,7 +2,14 @@ import { constants } from "node:fs";
 import { open, stat, type FileHandle } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { locate, SourceError, type Roots } from "./location.js";
-import { parse, Scope, supplement, type Supplement } from "./records.js";
+import { decodeHistory } from "./compression.js";
+import {
+  parse,
+  Scope,
+  supplement,
+  type RecordLine,
+  type Supplement,
+} from "./records.js";
 
 interface Range {
   start: number;
@@ -57,33 +64,38 @@ async function* chunks(handle: FileHandle, signal: AbortSignal, range?: Range) {
   }
 }
 
-async function* lines(handle: FileHandle, signal: AbortSignal, range?: Range) {
+function finishLine(pending: Buffer[], tail: Buffer) {
+  if (!pending.length) return tail;
+  pending.push(tail);
+  const data = Buffer.concat(pending);
+  pending.length = 0;
+  return data;
+}
+async function* lines(source: AsyncIterable<Buffer>, range?: Range) {
   let start = range?.start ?? 0;
   let sequence = range?.sequence ?? 1;
-  let pending = Buffer.alloc(0);
-  for await (const chunk of chunks(handle, signal, range)) {
-    const data = Buffer.concat([pending, chunk]);
+  const pending: Buffer[] = [];
+  for await (const chunk of source) {
     let offset = 0;
-    for (let i = data.indexOf(10); i >= 0; i = data.indexOf(10, offset)) {
-      const end = start + i - offset + 1;
-      yield {
-        start,
-        end,
-        sequence: sequence++,
-        text: data.toString("utf8", offset, i),
-      };
+    for (let i = chunk.indexOf(10); i >= 0; i = chunk.indexOf(10, offset)) {
+      const data = finishLine(pending, chunk.subarray(offset, i));
+      const end = start + data.length + 1;
+      yield { start, end, sequence: sequence++, text: data.toString("utf8") };
       start = end;
       offset = i + 1;
     }
-    pending = data.subarray(offset);
+    if (offset < chunk.length)
+      pending.push(Buffer.from(chunk.subarray(offset)));
   }
-  if (pending.length)
+  if (pending.length) {
+    const data = Buffer.concat(pending);
     yield {
       start,
-      end: start + pending.length,
+      end: start + data.length,
       sequence,
-      text: pending.toString(),
+      text: data.toString("utf8"),
     };
+  }
 }
 function extend(index: Index, id: string | null, line: Range) {
   const spans = index.ranges.get(id) ?? [];
@@ -93,19 +105,33 @@ function extend(index: Index, id: string | null, line: Range) {
     spans.push({ start: line.start, end: line.end, sequence: line.sequence });
   index.ranges.set(id, spans);
 }
-async function build(handle: FileHandle, request: Request, stamp: string) {
+async function scan(
+  source: AsyncIterable<Buffer>,
+  request: Request,
+  accept: (id: string | null, line: Range, record: RecordLine) => void,
+) {
   const scope = new Scope(request.id);
-  const index: Index = { revision: stamp, partial: false, ranges: new Map() };
-  for await (const line of lines(handle, request.signal)) {
+  let partial = false;
+  for await (const line of lines(source)) {
+    request.signal.throwIfAborted();
     if (!line.text.trim()) continue;
     const record = parse(line.text);
     if (!record) {
-      index.partial = true;
+      partial = true;
       continue;
     }
-    extend(index, scope.accept(record), line);
+    accept(scope.accept(record), line, record);
   }
   scope.verify();
+  return partial;
+}
+async function build(handle: FileHandle, request: Request, stamp: string) {
+  const index: Index = { revision: stamp, partial: false, ranges: new Map() };
+  index.partial = await scan(
+    chunks(handle, request.signal),
+    request,
+    (id, line) => extend(index, id, line),
+  );
   return index;
 }
 async function readRanges(
@@ -115,7 +141,10 @@ async function readRanges(
 ) {
   const rows: Supplement[] = [];
   for (const range of ranges) {
-    for await (const line of lines(handle, request.signal, range)) {
+    for await (const line of lines(
+      chunks(handle, request.signal, range),
+      range,
+    )) {
       const record = parse(line.text);
       if (!record) throw new SourceError("历史记录读取期间发生变化");
       rows.push(
@@ -130,21 +159,44 @@ async function readRanges(
 
   return rows;
 }
-async function select(handle: FileHandle, index: Index, request: Request) {
+function pageFilter(request: Request) {
   const turns = new Set(request.turnIds);
   const seen = new Set(request.seen);
+  const includeRemaining =
+    request.last && (request.first || request.seen !== undefined);
+  return (id: string | null) =>
+    id === null
+      ? request.first
+      : turns.has(id) || (includeRemaining && !seen.has(id));
+}
+async function select(handle: FileHandle, index: Index, request: Request) {
+  const include = pageFilter(request);
   const selected = new Map<string | null, Supplement[]>();
   for (const [turnId, ranges] of index.ranges) {
-    if (turnId === null && !request.first) continue;
-    if (
-      turnId !== null &&
-      !turns.has(turnId) &&
-      !(request.last && (request.first || request.seen) && !seen.has(turnId))
-    )
-      continue;
-    selected.set(turnId, await readRanges(handle, request, [turnId, ranges]));
+    if (include(turnId))
+      selected.set(turnId, await readRanges(handle, request, [turnId, ranges]));
   }
   return selected;
+}
+// 压缩帧不能按解压后的偏移量寻址。每页只保留目标记录，其余行仍须校验线程。
+async function compressedPage(handle: FileHandle, request: Request) {
+  const include = pageFilter(request);
+  const selected = new Map<string | null, Supplement[]>();
+  const partial = await decodeHistory(handle, request.signal, (source) =>
+    scan(source, request, (turnId, line, record) => {
+      if (!include(turnId)) return;
+      const rows = selected.get(turnId) ?? [];
+      rows.push(
+        supplement(record, {
+          threadId: request.id,
+          turnId,
+          sequence: line.sequence,
+        }),
+      );
+      selected.set(turnId, rows);
+    }),
+  );
+  return { selected, partial };
 }
 export class HistoryCompat {
   private cache = new Map<string, Index>();
@@ -166,14 +218,19 @@ export class HistoryCompat {
       const stamp = await revision(handle, file);
       const key = JSON.stringify([request.id, file]);
       let index = this.cache.get(key);
-      if (index?.revision !== stamp)
+      if (!file.endsWith(".zst") && index?.revision !== stamp)
         index = await build(handle, request, stamp);
-      const selected = await select(handle, index, request);
+      const page = index
+        ? {
+            selected: await select(handle, index, request),
+            partial: index.partial,
+          }
+        : await compressedPage(handle, request);
       request.signal.throwIfAborted();
       if ((await revision(handle, file)) !== stamp)
         throw new SourceError("历史文件已变化，请刷新");
-      this.store(key, index);
-      return { revision: stamp, partial: index.partial, selected };
+      if (index) this.store(key, index);
+      return { revision: stamp, ...page };
     } finally {
       await handle.close();
     }

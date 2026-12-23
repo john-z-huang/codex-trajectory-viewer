@@ -1,3 +1,4 @@
+import { zstdCompressSync } from "node:zlib";
 import { createHash } from "node:crypto";
 import { mkdir, writeFile, readFile } from "node:fs/promises";
 import path from "node:path";
@@ -326,10 +327,14 @@ export async function createSyntheticFixtures(tempRoot) {
     ],
   ];
   await writeFile(
-    rollout,
-    rows
-      .map(([type, payload]) => JSON.stringify({ type, payload }))
-      .join("\n") + "\n",
+    rollout + ".zst",
+    zstdCompressSync(
+      Buffer.from(
+        rows
+          .map(([type, payload]) => JSON.stringify({ type, payload }))
+          .join("\n") + "\n",
+      ),
+    ),
   );
   const extra = thread("temporary", {
     path: rollout,
@@ -359,7 +364,7 @@ export async function createSyntheticFixtures(tempRoot) {
     configDir,
     client: linkedTurnHistory([...sessions, extra, ...workers]),
     home,
-    sourceFiles: [file, rollout],
+    sourceFiles: [file, rollout + ".zst"],
   };
 }
 export async function sourceHashes(files) {
