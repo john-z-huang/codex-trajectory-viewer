@@ -2,6 +2,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { OlderPageOptions } from "../../hooks/useSessionDetail.ts";
 import { visibleGroups } from "../../lib/activity-groups.ts";
 import { filtered, label } from "../../lib/history.ts";
+import { pairedTurn } from "../../lib/local-pairs.ts";
 import { turnSummaries } from "../../lib/turn-summary.ts";
 import { rootTurnId } from "../../lib/related-turns.ts";
 import type { HistoryPage } from "../../types/api.ts";
@@ -29,7 +30,7 @@ function useTurnScope({ detail, linkedTurn }: TurnFilterProps) {
       : undefined;
   const scopeLink = restored ? undefined : linkedTurn;
   const choices = useMemo(
-    () => turnSummaries(turns, scopeLink),
+    () => turnSummaries(turns.map(pairedTurn), scopeLink),
     [turns, scopeLink],
   );
   const summaries = useMemo(
@@ -40,7 +41,15 @@ function useTurnScope({ detail, linkedTurn }: TurnFilterProps) {
   const types = useMemo(
     () =>
       new Map(
-        scope.flatMap((t) => t.items.map((i) => [i.type, label(i)] as const)),
+        scope.flatMap((t) =>
+          t.items.map(
+            (i) =>
+              [
+                i.type,
+                i.type === "localHistory" ? "本地补充" : label(i),
+              ] as const,
+          ),
+        ),
       ),
     [scope],
   );

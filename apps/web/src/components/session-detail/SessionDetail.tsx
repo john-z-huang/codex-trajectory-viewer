@@ -1,5 +1,6 @@
 import { LoadTurns } from "./LoadTurns.tsx";
 import { absent } from "./ProtocolFields.tsx";
+import { DialogueTypes } from "./DialogueTypes.tsx";
 import { useId, useState } from "react";
 import { SessionHeader, Relations } from "./SessionHeader.tsx";
 import { SessionTree } from "../session-tree/index.ts";
@@ -22,6 +23,8 @@ interface Props extends TurnFilterProps {
   sessions: readonly SessionListItem[];
   onOpenSession: OpenSession;
   loading: boolean;
+  pageError?: string;
+  cancelled?: boolean;
 }
 function useView(props: Props) {
   const filters = useTurnFilters(props);
@@ -193,13 +196,8 @@ function Paging({ view, props }: ViewProps) {
     </>
   );
 }
-function TurnSection({
-  view,
-  props,
-  turn,
-  summary,
-  groups,
-}: ViewProps & VisibleTurn) {
+function TurnSection(section: ViewProps & VisibleTurn) {
+  const { view, props, turn, summary, groups } = section;
   const { tree, jump, selected } = view;
   const { sessions, detail, onOpenSession } = props;
   const located = view.located?.turnId === turn.id ? view.located : undefined;
@@ -232,6 +230,7 @@ function TurnSection({
               data-selected={!view.located && selected === anchor(i)}
             >
               <ActivityCard
+                matched={turn.matchedRecords?.[i.id]}
                 timed={withTimes(turn, i)}
                 item={i}
                 jump={() => jump(turn.id, i)}
@@ -258,6 +257,7 @@ export function SessionDetail(props: Props) {
         }
         groupId={tree ? view.located?.groupId : undefined}
       />
+      <DialogueTypes {...props} />
       <div ref={view.start} />
       <Toolbar view={view} props={props} />
       <div

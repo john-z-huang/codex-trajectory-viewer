@@ -12,11 +12,13 @@ export interface UseSessionDetailOptions {
 function useHistoryState() {
   const [detail, setDetail] = useState<HistoryPage>();
   const [error, setError] = useState("");
+  const [cancelled, setCancelled] = useState(false);
   const [loading, setLoading] = useState(true);
   const [attempt, retry] = useState(0);
   const pending = useRef<AbortController | null>(null);
   const visited = useRef(new Set<string>());
   const cancel = useCallback(() => {
+    if (pending.current) setCancelled(true);
     pending.current?.abort();
     pending.current = null;
     setLoading(false);
@@ -24,6 +26,8 @@ function useHistoryState() {
 
   return {
     detail,
+    cancelled,
+    setCancelled,
     setDetail,
     error,
     setError,
@@ -49,13 +53,22 @@ function useFirstPage(
 ) {
   const { id, version } = request;
   const { active, panelId, onRequestStart, onRequestSettled } = options;
-  const { setDetail, setError, setLoading, attempt, pending, visited } = state;
+  const {
+    setDetail,
+    setError,
+    setLoading,
+    attempt,
+    pending,
+    visited,
+    setCancelled,
+  } = state;
   useEffect(() => {
     const token = Symbol();
     const controller = new AbortController();
     onRequestStart?.(version, panelId, token);
     setLoading(true);
     setError("");
+    setCancelled(false);
     setDetail(undefined);
     visited.current.clear();
     void page(id, controller.signal, { active })
@@ -119,6 +132,7 @@ export function useSessionDetail(
   async function loadMore(options: OlderPageOptions = {}) {
     if (!detail?.nextCursor || pending.current) return;
     const controller = (pending.current = new AbortController());
+    state.setCancelled(false);
     setLoading(true);
     setError("");
     try {
@@ -137,6 +151,7 @@ export function useSessionDetail(
     detail,
     loading,
     error,
+    cancelled: state.cancelled,
     retry: () => retry((a) => a + 1),
     loadMore,
     cancel,

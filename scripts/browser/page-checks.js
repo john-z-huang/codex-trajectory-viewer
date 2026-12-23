@@ -181,15 +181,70 @@ const checkAgentActivity=async()=>{
  pick(kind(),'');
  await wait(()=>has('合成回复')&&!kind().value,'恢复全部类型');
 };
+const checkDialogue=()=>{
+ const status=inPanel('.local-status');
+ if(!status?.textContent.includes('已读取')||!status.textContent.includes('首轮前合成指令'))throw Error('会话级指令缺失');
+ const rows=all(panel+'.history-card[data-kind=localHistory]').map(node=>node.textContent).join(' ');
+ for(const marker of ['轮次内合成指令','注入方未知','system','/synthetic/world','skills/list','mcpServerStatus/list','本地 JSONL']){
+   if(!rows.includes(marker))throw Error('本地记录缺失 '+marker);
+ }
+ for(const [key,count] of [['instructions',4],['world',3],['skills',2],['mcp',2]]){
+ if(Number(inPanel('[data-dialogue-type='+key+']').dataset.count)!==count)throw Error('重点内容计数错误 '+key);
+ }
+ const card=key=>inPanel('.history-card[data-kind='+key+']');
+ const input=all(panel+'.history-card[data-kind=userMessage]').find(n=>n.textContent.includes('合成环境'));
+ if(!input||!input.textContent.match(/指令与上下文.*合成指令.*环境与世界状态.*合成环境.*用户正文.*合成正文.*demo-skill/s))throw Error('上下文顺序错误');
+ if(!card('hookPrompt').textContent.includes('只读钩子正文')||!card('dynamicToolCall').textContent.includes('技能列表结果')||!card('functionCallOutput').textContent.includes('服务查询结果'))throw Error('对话正文不完整');
+};
+checkDialogue();
+const state=inPanel('.local-record[data-event=world_state]');
+if(!state.textContent.includes('增量更新')||state.textContent.includes('synthetic-readonly'))throw Error('状态没有按需展开');
+state.querySelector('summary').click();
+await wait(()=>state.textContent.includes('synthetic-readonly'),'展开权限');
+const usage=inPanel('.local-record[data-event=token_usage_record]');
+if(!usage.querySelector('.local-metrics')?.textContent.includes('3,138'))throw Error('用量指标错误');
+usage.querySelector('summary').click();
+await wait(()=>usage.textContent.includes('7,777'),'展开累计用量');
+const result=inPanel('.local-record[data-event=custom_tool_call_output]').closest('article');
+if(!result.textContent.includes('合成工具返回值')||!inPanel('.local-record[data-event=function_call]').textContent.includes('合成技能参数'))throw Error('工具内容不完整');
+if(!result.textContent.includes('合成调用输入')||!result.querySelector('[data-event=custom_tool_call]'))throw Error('工具请求和结果未合并');
+const task=inPanel('.local-record[data-event=task_started]').closest('article');
+if(!task.querySelector('[data-event=task_complete]')||!(task.compareDocumentPosition(result)&Node.DOCUMENT_POSITION_FOLLOWING))throw Error('轮次未按开始位置合并');
+const phases=result.querySelectorAll('.phase-json');
+if(phases.length!==2)throw Error('缺少两端原始 JSON');
+const previousClipboard=Object.getOwnPropertyDescriptor(navigator,'clipboard');
+let copied='';
+Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async value=>{copied=value}}});
+try{
+ for(const [i,type] of ['custom_tool_call','custom_tool_call_output'].entries()){
+  const [toggle,copy]=phases[i].querySelectorAll('button');
+  toggle.click();
+  const original=(await wait(()=>phases[i].querySelector('pre'),'展开原始记录')).textContent;
+  const record=JSON.parse(original);
+  if(record.payload.type!==type||record.payload.call_id!=='local-skills')throw Error('原始记录归属错误');
+  copy.click();
+  await wait(()=>copied===original&&phases[i].textContent.includes('已复制'),'复制对应原文');
+  toggle.click();
+  await wait(()=>!phases[i].querySelector('pre'),'收起原始记录');
+ }
+}finally{
+ if(previousClipboard)Object.defineProperty(navigator,'clipboard',previousClipboard);
+ else delete navigator.clipboard;
+}
 await checkAgentActivity();
 const loadAll=all(panel+'.history-page button').find(button=>button.textContent==='加载全部更早轮次');
 if(!loadAll)throw Error('缺少完整加载入口');
 loadAll.click();
 await wait(()=>temporary().textContent.includes('Temporary worker older')&&relation('Temporary worker older')&&relation('Temporary worker new'),'翻页后两处保留所有子代理');
+await wait(()=>inPanel('[data-dialogue-type=sleep]')?.textContent.includes('当前会话没有该内容'),'完整历史固定缺失提示');
+if(inPanel('[data-dialogue-type=instructions]').dataset.count!=='4')throw Error('切换视图后指令计数变化');
 inputText(projectInput(),'');
 await wait(()=>!temporary()&&has('合成回复')&&one('.session-tabs').textContent.includes('Temporary conversation'),'清空搜索保留已打开标签');
 (await wait(()=>relation('Temporary worker older'),'清空搜索保留已发现代理')).click();
 await wait(()=>inPanel('h1')?.textContent==='Temporary worker older'&&relation('父会话'),'补查代理可打开并关联回父线程');
+if(!inPanel('.local-status')?.textContent.includes('无法读取')||inPanel('.dialogue-types').textContent.includes('当前会话没有该内容'))throw Error('补充失败误报缺失');
+if(inPanel('.local-status')?.textContent.includes('首轮前合成指令'))throw Error('本地补充串入子代理');
+if(inPanel('[data-dialogue-type=hookPrompt]').dataset.count!=='0')throw Error('类型清单串入父会话');
 const info=()=>inPanel('.session-info').textContent;
 if(!info().includes('会话目标 · 当前会话没有该内容')||!info().includes('会话附件 · 当前会话没有该内容')||info().includes('attachment-84'))throw Error('子会话空值或切换异常');
 // 先切到子会话树，再从父侧点击交互条目，验证两种视图均聚焦同一目标。
@@ -339,12 +394,18 @@ await locateTools();
 if(!turns().options[1].textContent.startsWith('第 1 轮 · 合成问题')||overview().querySelector('h2').textContent!=='第 1 轮'||overview().textContent.includes('**合成问题**'))throw Error('首屏轮次正向编号或预览异常');
 inPanel('.history-card footer button').click();
 await wait(()=>inPanel('.history-card footer button[aria-expanded=true]')&&has('"userMessage"'),'协议 JSON');
+const typeRow=key=>inPanel('.dialogue-types [data-dialogue-type="'+key+'"]');
+const inventory=inPanel('.dialogue-types');
+inventory.querySelector('summary').click();
+if(!typeRow('plan').innerText.includes('尚未读完')||typeRow('userMessage').dataset.count!=='1')throw Error('未读完时提前判缺');
+inventory.querySelector('summary').click();
 const search=inPanel('input[type=search]');
 const change=value=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(search,value);search.dispatchEvent(new Event('input',{bubbles:true}))};
 change('较早的历史');
 await wait(()=>!inPanel('.history-card'),'过滤活动');
 inPanel('.history-page button').click();
 await wait(()=>inPanel('.history-card')?.textContent.includes('较早的历史'),'向前搜索');
+if(typeRow('plan').dataset.count!=='1'||!typeRow('hookPrompt').textContent.includes('无法确认'))throw Error('较早页面统计未更新');
 change('');
 await wait(()=>inPanel('[data-kind=commandExecution]'),'清空筛选');
 if(turns().options.length!==3||!turns().options[1].textContent.startsWith('第 1 轮 · 较早的历史')||!turns().options[2].textContent.startsWith('第 2 轮 · 合成问题'))throw Error('翻页后轮次正向编号异常');
@@ -359,6 +420,7 @@ checkGroups('.history-card',true);
 views()[1].click();
 await wait(()=>onlyTurn('latest')&&turns().value==='latest'&&all(panel+'.history-node').length===1,'会话树共享筛选');
 checkGroups('.history-node',true);
+if(typeRow('plan').dataset.count!=='1'||typeRow('userMessage').dataset.count!=='1')throw Error('筛选或切换视图改变了类型统计');
 inPanel('.turn-details > summary').click();
 await wait(()=>inPanel('.turn-details[open] dd code')?.textContent==='latest','轮次元数据');
 inPanel('[aria-label="上一轮"]').click();

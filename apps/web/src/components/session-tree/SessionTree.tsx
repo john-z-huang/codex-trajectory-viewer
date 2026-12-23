@@ -1,3 +1,4 @@
+import { localSummary } from "../../lib/local-presentation.ts";
 import type {
   HistoryTurn,
   SessionListItem,
@@ -22,6 +23,22 @@ import {
 } from "../../lib/related-turns.ts";
 
 function summary(i: Activity) {
+  if (i.type === "localHistory") return localSummary(i);
+  if (i.type === "hookPrompt" && Array.isArray(i.fragments))
+    return i.fragments.map((p) => text(p?.text)).join(" ");
+  if (i.type === "functionCallOutput")
+    return (
+      [text(i.namespace), text(i.name)].filter(Boolean).join(" / ") || i.id
+    );
+  return (
+    description(i) ||
+    text(i.review) ||
+    text(i.path) ||
+    text(i.revisedPrompt) ||
+    i.id
+  );
+}
+function description(i: Activity) {
   const body =
     text(i.text) ||
     text(i.command) ||
@@ -34,8 +51,10 @@ function summary(i: Activity) {
       : "");
   if (body) return body;
   if (Array.isArray(i.content))
-    return i.content.map((p) => text(p?.text) || text(p)).join(" ");
-  return i.id;
+    return i.content
+      .map((p) => text(p?.text) || text(p?.name) || text(p?.type) || text(p))
+      .join(" ");
+  return "";
 }
 function related(i: Activity) {
   const ids = [

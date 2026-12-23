@@ -1,0 +1,157 @@
+.local-record {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: minmax(0, 1fr);
+  color: #283549;
+}
+.local-record > small {
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+.local-section {
+  min-width: 0;
+  display: grid;
+  gap: 8px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.local-section > b {
+  color: #364b6b;
+  font-size: 12px;
+}
+.local-section pre {
+  margin: 0;
+}
+.local-tags {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+.local-tags:empty,
+.local-fields:empty {
+  display: none;
+}
+.local-tags b,
+.local-tags span {
+  color: #31588b;
+  background: #edf3fc;
+  border-radius: 5px;
+  padding: 2px 7px;
+}
+.local-tags span {
+  color: #655184;
+  background: #f4f0fa;
+  font-size: 12px;
+}
+.local-tags code {
+  color: #65748b;
+  font-size: 11px;
+}
+.local-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(270px, 100%), 1fr));
+  gap: 0 16px;
+  margin: 0;
+}
+.local-pair {
+  margin: 0;
+  display: grid;
+  grid-template-columns: minmax(70px, 32%) minmax(0, 1fr);
+  align-content: start;
+  gap: 12px;
+  padding: 6px 0;
+  border-bottom: 1px solid #e9eef5;
+}
+.local-pair dt {
+  color: #61718a;
+  font-size: 12px;
+}
+.local-pair dd {
+  margin: 0;
+}
+.local-value {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.local-wide {
+  grid-column: 1/-1;
+  min-width: 0;
+}
+.local-fold {
+  min-width: 0;
+}
+.local-record .local-fold > summary {
+  color: #3b5b86;
+  font-weight: 500;
+  padding: 6px 0;
+}
+.local-fold[open] {
+  border-left: 2px solid #d9e4f4;
+  padding: 0 0 6px 12px;
+  max-height: 440px;
+  overflow: auto;
+}
+.local-list {
+  margin: 0;
+  padding-left: 22px;
+}
+.local-list li::marker {
+  color: #79859c;
+}
+.local-list li + li {
+  margin-top: 5px;
+}
+.local-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(94px, 100%), 1fr));
+  background: #f5f8fc;
+  border-radius: 8px;
+  padding: 10px 12px;
+  gap: 10px;
+}
+.local-metrics strong,
+.local-metrics small {
+  display: block;
+  font-variant-numeric: tabular-nums;
+}
+.local-metrics strong {
+  font-size: 15px;
+  color: #273c60;
+}
+.local-record[data-event="message"] .local-section > pre {
+  background: #f6f8fb;
+  font: inherit;
+  line-height: 1.7;
+}
+.local-record[data-event="world_state"] .local-section > b {
+  color: #276e68;
+}
+
+.local-pair-card > div {
+  border-left: 2px solid #bacced;
+  padding-left: 12px;
+}
+.local-pair-card > div + div {
+  margin-top: 14px;
+  border-color: #82b9ae;
+}
+.local-pair-card > div > b {
+  display: block;
+  color: #40567b;
+  margin-bottom: 4px;
+}
+.phase-json {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin-top: 8px;
+}
+.phase-json pre {
+  flex: 0 0 100%;
+  min-width: 0;
+}
+.history .phase-json button {
+  font-size: 12px;
+  padding: 3px 7px;
+}

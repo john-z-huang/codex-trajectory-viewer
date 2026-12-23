@@ -103,6 +103,43 @@ function linkedTurnHistory(sessions) {
         };
       turn.items = [
         ...turn.items,
+        ...(params.cursor
+          ? []
+          : [
+              {
+                type: "hookPrompt",
+                id: "hook-86",
+                fragments: [{ hookRunId: "run-86", text: "只读钩子正文" }],
+              },
+              {
+                type: "userMessage",
+                id: "context-86",
+                content: [
+                  {
+                    type: "text",
+                    text: "<INSTRUCTIONS>合成指令</INSTRUCTIONS><environment_context>合成环境</environment_context>合成正文",
+                  },
+                  {
+                    type: "skill",
+                    name: "demo-skill",
+                    path: "/synthetic/skill",
+                  },
+                ],
+              },
+              {
+                type: "dynamicToolCall",
+                id: "skills-86",
+                tool: "skills/list",
+                arguments: { cwd: "/synthetic" },
+                contentItems: [{ type: "inputText", text: "技能列表结果" }],
+              },
+              {
+                type: "functionCallOutput",
+                id: "mcp-86",
+                name: "mcpServerStatus/list",
+                output: "服务查询结果",
+              },
+            ]),
         {
           type: "subAgentActivity",
           id: params.cursor ? "earlier-worker" : "latest-worker",
@@ -201,7 +238,94 @@ export async function createSyntheticFixtures(tempRoot) {
     ]),
   );
   const sessions = JSON.parse(await readFile(file, "utf8"));
+  const home = path.join(tempRoot, "compat-home");
+  const rollout = path.join(home, "sessions", "temporary.jsonl");
+  await mkdir(path.dirname(rollout), { recursive: true });
+  const rows = [
+    ["session_meta", { id: "temporary" }],
+    [
+      "response_item",
+      {
+        type: "message",
+        role: "developer",
+        content: [{ type: "input_text", text: "首轮前合成指令" }],
+      },
+    ],
+    ["event_msg", { type: "task_started", turn_id: "latest" }],
+    [
+      "response_item",
+      {
+        type: "custom_tool_call",
+        call_id: "local-skills",
+        name: "synthetic_lookup",
+        input: "合成调用输入",
+      },
+    ],
+    [
+      "response_item",
+      {
+        type: "message",
+        role: "system",
+        content: [{ type: "input_text", text: "轮次内合成指令" }],
+      },
+    ],
+    ["turn_context", { turn_id: "latest", cwd: "/synthetic/world" }],
+    [
+      "world_state",
+      {
+        full: false,
+        state: {
+          permissions: { mode: "synthetic-readonly" },
+          skills: [{ name: "example-skill" }],
+        },
+      },
+    ],
+    [
+      "token_usage_record",
+      {
+        usage: { input_tokens: 3100, output_tokens: 38, total_tokens: 3138 },
+        turn_token_usage: { total_tokens: 7777 },
+      },
+    ],
+    [
+      "response_item",
+      {
+        type: "custom_tool_call_output",
+        call_id: "local-skills",
+        output: [{ type: "input_text", text: '{"result":"合成工具返回值"}' }],
+      },
+    ],
+    [
+      "response_item",
+      {
+        type: "function_call",
+        name: "skills/list",
+        call_id: "local-skills",
+        arguments: JSON.stringify({ query: "合成技能参数" }),
+      },
+    ],
+    [
+      "response_item",
+      {
+        type: "tool_search_call",
+        name: "mcpServerStatus/list",
+        call_id: "local-mcp",
+        arguments: "{}",
+      },
+    ],
+    [
+      "event_msg",
+      { type: "task_complete", turn_id: "latest", duration_ms: 123 },
+    ],
+  ];
+  await writeFile(
+    rollout,
+    rows
+      .map(([type, payload]) => JSON.stringify({ type, payload }))
+      .join("\n") + "\n",
+  );
   const extra = thread("temporary", {
+    path: rollout,
     cwd: "/synthetic/other",
     name: "Temporary conversation",
   });
@@ -227,7 +351,8 @@ export async function createSyntheticFixtures(tempRoot) {
     sessions,
     configDir,
     client: linkedTurnHistory([...sessions, extra, ...workers]),
-    sourceFiles: [file],
+    home,
+    sourceFiles: [file, rollout],
   };
 }
 export async function sourceHashes(files) {

@@ -41,6 +41,36 @@ async function fixture(home) {
       collaboration_mode_kind: "default",
       model_context_window: 128000,
     }),
+    // 仅存在于原始响应中的标记，验证固定版本历史投影的可见边界。
+    row("response_item", {
+      type: "message",
+      role: "developer",
+      content: [{ type: "input_text", text: "synthetic-developer-86" }],
+    }),
+    row("response_item", {
+      type: "message",
+      role: "user",
+      content: [
+        {
+          type: "input_text",
+          text: "<environment_context>synthetic-world-86</environment_context>",
+        },
+      ],
+    }),
+    row("response_item", {
+      type: "tool_search_call",
+      call_id: "search-86",
+      status: "completed",
+      execution: "client",
+      arguments: { query: "synthetic-skills-86" },
+    }),
+    row("response_item", {
+      type: "tool_search_output",
+      call_id: "search-86",
+      status: "completed",
+      execution: "client",
+      tools: [{ type: "function", name: "synthetic-mcp-86" }],
+    }),
     event("user_message", {
       message: "synthetic question",
       images: [],
@@ -257,6 +287,10 @@ test(
         items,
         full.thread.turns.flatMap((t) => t.items),
       );
+      assert.doesNotMatch(
+        JSON.stringify(items),
+        /synthetic-(developer|world|skills|mcp)-86/,
+      );
       assert.equal(items[0].content[0].text, "synthetic question");
       assert.equal(
         items.find(
@@ -283,7 +317,30 @@ test(
       join(configDir, "pinned-projects.json"),
       JSON.stringify({ pinnedProjects: [home] }),
     );
+    const official = createAppServer({
+      configDir,
+      home,
+      historyCompat: false,
+      binary: process.env.VIEWER_TEST_CODEX,
+    });
+    official.listen(0, "127.0.0.1");
+    await once(official, "listening");
+    try {
+      const url =
+        "http://127.0.0.1:" + official.address().port + "/api/sessions";
+      const sessions = await (await fetch(url)).json();
+      const session = sessions.find((s) => s.threadId === threadId);
+      const detail = await (await fetch(url + "/" + session.id)).json();
+      assert.equal(detail.localHistory, undefined);
+      assert.deepEqual(
+        detail.turns.flatMap((turn) => turn.items),
+        expectedItems,
+      );
+    } finally {
+      await new Promise((resolve) => official.close(resolve));
+    }
     const app = createAppServer({
+      historyCompat: true,
       configDir,
       home,
       binary: process.env.VIEWER_TEST_CODEX,
@@ -336,8 +393,29 @@ test(
       assert.deepEqual(detail.attachments, []);
       assert.equal(detail.goal, null);
       assert.deepEqual(
-        detail.turns.flatMap((turn) => turn.items),
+        detail.turns.flatMap((turn) =>
+          turn.items.filter((i) => i.type !== "localHistory"),
+        ),
         expectedItems,
+      );
+      assert.equal(
+        detail.localHistory.status,
+        "complete",
+        detail.localHistory.reason,
+      );
+      const local = detail.turns.flatMap((turn) =>
+        turn.items.filter((i) => i.type === "localHistory"),
+      );
+      for (const name of ["developer", "world", "skills", "mcp"])
+        assert.ok(
+          JSON.stringify(local).includes("synthetic-" + name + "-86"),
+          name,
+        );
+      assert.equal(
+        local.filter(
+          (i) => i.event === "user_message" || i.event === "agent_message",
+        ).length,
+        0,
       );
     } finally {
       await new Promise((resolve) => app.close(resolve));

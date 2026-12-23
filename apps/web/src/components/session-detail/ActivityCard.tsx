@@ -1,3 +1,5 @@
+import { LocalActivity, LocalRecords } from "./LocalHistory.tsx";
+import type { LocalRecord } from "../../types/api.ts";
 import { ActivityFields } from "./ActivityFields.tsx";
 import { fieldValue } from "./ProtocolFields.tsx";
 import { useState } from "react";
@@ -6,27 +8,21 @@ import { duration, label, pretty, text } from "../../lib/history.ts";
 import { AgentActivity } from "../AgentActivity.tsx";
 import MarkdownContent from "../MarkdownContent.tsx";
 
-function Content({ value }: { value: unknown }) {
-  if (value == null || (Array.isArray(value) && !value.length))
-    return <pre>{fieldValue(value)}</pre>;
-  if (!Array.isArray(value)) return <pre>{pretty(value)}</pre>;
+import { Content } from "./MessageParts.tsx";
+import { RecordedActivity } from "./RecordedActivity.tsx";
+import { property } from "../../lib/json-fields.ts";
+function ToolName({ item }: { item: Activity }) {
+  const name = text(item.tool) || text(item.name);
   return (
-    <>
-      {value.map((part, index) =>
-        ["text", "input_text", "inputText"].includes(part?.type) &&
-        typeof part.text === "string" ? (
-          <MarkdownContent key={index}>{part.text}</MarkdownContent>
-        ) : (
-          <pre key={index}>{pretty(part)}</pre>
-        ),
-      )}
-    </>
+    <strong>{[text(item.namespace), name].filter(Boolean).join(" / ")}</strong>
   );
 }
 function Body({ item: i }: { item: Activity }) {
   switch (i.type) {
+    case "localHistory":
+      return <LocalActivity item={i} />;
     case "userMessage":
-      return <Content value={i.content} />;
+      return <Content value={i.content} user />;
     case "agentMessage":
       return <MarkdownContent>{text(i.text)}</MarkdownContent>;
     case "subAgentActivity":
@@ -39,7 +35,7 @@ function Body({ item: i }: { item: Activity }) {
     case "functionCallOutput":
       return (
         <>
-          <strong>{text(i.name)}</strong>
+          <ToolName item={i} />
           <Output item={i} />
         </>
       );
@@ -63,19 +59,13 @@ function Tool({ item: i }: { item: Activity }) {
             {text(i.server)} / {text(i.tool)}
           </strong>
           <pre>{pretty(i.arguments)}</pre>
-          <Content
-            value={
-              i.result && typeof i.result === "object" && "content" in i.result
-                ? i.result.content
-                : (i.error ?? i.result)
-            }
-          />
+          <McpResult item={i} />
         </>
       );
     case "dynamicToolCall":
       return (
         <>
-          <strong>{text(i.tool)}</strong>
+          <ToolName item={i} />
           <pre>{pretty(i.arguments)}</pre>
           <Content value={i.contentItems} />
         </>
@@ -116,24 +106,27 @@ function LocalChange({ item: i }: { item: Activity }) {
       );
 
     default:
-      return <pre>{pretty(i)}</pre>;
+      return <RecordedActivity item={i} />;
   }
 }
 export function ActivityCard({
   item,
   timed,
+  matched,
   jump,
 }: {
   item: Activity;
   timed: Activity;
+  matched?: LocalRecord[];
   jump: () => void;
 }) {
   const [raw, setRaw] = useState(false);
   const [copy, setCopy] = useState("复制 JSON");
   const ms = duration(timed);
+  const original = item.type === "localHistory" ? item.raw : item;
   async function copyItem() {
     try {
-      await navigator.clipboard.writeText(pretty(item));
+      await navigator.clipboard.writeText(pretty(original));
       setCopy("已复制");
     } catch {
       setCopy("复制失败");
@@ -148,15 +141,35 @@ export function ActivityCard({
         <button onClick={jump}>在树中查看</button>
       </header>
       <Body item={item} />
-      <ActivityFields item={timed} />
-      <footer>
-        <button aria-expanded={raw} onClick={() => setRaw(!raw)}>
-          协议 JSON
-        </button>
-        <button onClick={copyItem}>{copy}</button>
-        <code>{item.id}</code>
-      </footer>
-      {raw && <pre>{pretty(item)}</pre>}
+      {item.type !== "localHistory" && <ActivityFields item={timed} />}
+      <LocalRecords rows={matched} />
+      {!item.localEnd && (
+        <footer>
+          <button aria-expanded={raw} onClick={() => setRaw(!raw)}>
+            {item.type === "localHistory" ? "原始 JSON" : "协议 JSON"}
+          </button>
+          <button onClick={copyItem}>{copy}</button>
+          <code>{item.id}</code>
+        </footer>
+      )}
+      {raw && <pre>{pretty(original)}</pre>}
     </article>
+  );
+}
+
+function McpResult({ item }: { item: Activity }) {
+  const content = property(item.result, "content");
+  const structured = property(item.result, "structuredContent");
+  return (
+    <>
+      {item.error != null && <pre>工具错误 · {pretty(item.error)}</pre>}
+      {item.result != null && <Content value={content ?? item.result} />}
+      {structured != null && (
+        <>
+          <strong>结构化结果</strong>
+          <pre>{pretty(structured)}</pre>
+        </>
+      )}
+    </>
   );
 }

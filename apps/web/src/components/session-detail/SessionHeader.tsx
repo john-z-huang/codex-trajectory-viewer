@@ -6,6 +6,7 @@ import {
   returnDestination,
   turnSource,
 } from "../../lib/related-turns.ts";
+import { LocalStatus } from "./LocalHistory.tsx";
 import { SessionInfo } from "./SessionInfo.tsx";
 import { absent } from "./ProtocolFields.tsx";
 import type {
@@ -113,6 +114,7 @@ export function Relations(props: RelationsProps) {
         <p>关联会话 · {detail.nextCursor ? "尚未加载全部轮次" : noLinks}</p>
       )}
       <SessionInfo detail={detail} />
+      <LocalStatus history={detail.localHistory} />
     </>
   );
 }

@@ -52,3 +52,62 @@ React + Vite 展示本地只读轨迹。[HTTP 类型](src/types/api.ts) 独立�
 列表和附件、活动沿 nextCursor 读完。轮次可逐页或一次加载全部更早记录，支持取消。backwardsCursor 是反向翻页控制信息。附件所有者反查、运行中线程清单和全局分区目录不属于按当前线程读取的历史内容。
 
 明确为空的项目保留位置并显示“当前会话没有该内容”。未返回的信息显示未知，目标或附件查询失败单独提示，未读完的轮次显示加载范围。附件和活动元数据按纯文本展示，不访问其中的地址或文件。
+
+## 对话类型与历史可见性（Issue #86）
+
+“对话类型”按当前线程全部已读轮次统计。仅在分页读完后对可回放类型标注“当前会话没有该内容”。切换到会话树、查找文字和选择轮次均不改变统计。未知扩展条目保留原类型和 JSON。
+
+“重点内容”按明确的前置块、钩子及方法名计数，可能包含同一次查询的多条记录。没有匹配时不判断事件是否发生。
+
+### 可回放条目
+
+下表每一行的查询入口相同。旧历史从 `thread/turns/list` 的完整 items 读取，分页历史按 turnId 由 `thread/items/list` 补齐。条目在会话轨迹按顺序展示，会话树节点可跳回对应卡片。每张卡片保留协议 JSON。[合成渲染测试](test/content/dialogue-types.test.js) 的 samples 以表中每个协议类型为用例键，并与生成的协议定义逐项比较。
+
+| ThreadItem          | 轨迹卡片的可见内容                             |
+| ------------------- | ---------------------------------------------- |
+| userMessage         | 正文、按原顺序排列的上下文块及媒体、技能与提及 |
+| hookPrompt          | 每段钩子指令原文及 hookRunId                   |
+| agentMessage        | 助手正文，分组保留消息阶段                     |
+| functionCallOutput  | 命名空间、函数名和结果，命令结果保持纯文本     |
+| reasoning           | 可见推理摘要和内容                             |
+| plan                | 计划正文                                       |
+| commandExecution    | 命令、目录、退出码、输出                       |
+| fileChange          | 文件路径和改动                                 |
+| mcpToolCall         | 服务、工具、参数、内容、结构化结果或错误       |
+| dynamicToolCall     | 命名空间、工具名、参数与有序结果               |
+| collabAgentToolCall | 协作操作、发送与接收线程、指令和代理状态       |
+| subAgentActivity    | 代理活动类别、线程、路径和已知模型             |
+| webSearch           | 搜索词、操作与返回结果                         |
+| imageView           | 图片路径                                       |
+| imageGeneration     | 修订提示、文件 ID 或生成结果、失败原因与元数据 |
+| sleep               | 等待时长                                       |
+| enteredReviewMode   | 审查任务                                       |
+| exitedReviewMode    | 审查结论                                       |
+| contextCompaction   | 压缩发生位置，历史条目不提供压缩前的原文       |
+
+清单还核对 UserInput 的 text、image、localImage、audio、localAudio、skill、mention，函数输出的字符串及 input_text、input_image、input_audio、encrypted_content，动态工具输出的 inputText、inputImage、inputAudio。媒体和加密字段只显示文本，不下载或解密。MCP result.content 是开放的 JSON 数组，按实际返回顺序展示，不假设存在有限的缺失类型集合。见[工具结果测试](test/content/markdown.test.js)。
+
+### 原始通知与四类缺口
+
+官方条目与本地补充分别统计。同一线程和轮次内，能够按标识唯一配对的开始和结束记录在轨迹及树中共用开始位置。卡片可分别展开、复制两端的原始 JSON，搜索结果也能定位到开始卡片。缺少标识、顺序异常或存在歧义时保留独立记录。展开会话信息查看首轮前及未匹配的本地记录，轮次内可在轨迹和树中查看补充条目。已匹配原文附在官方卡片下。本地消息按角色展示，用户和助手正文沿用安全 Markdown，注入指令、代码和混合输出保持纯文本。工具请求与结果按字段呈现，世界状态区分快照和增量，用量按输入、缓存、输出和合计展示。嵌套列表、关联标识和加密内容按需展开，可核对来源、行号和原始 JSON。仅对已加载范围计数，分页未结束或来源不可读时不能断言整个会话缺少该内容。
+
+以下 ResponseItem 由 `rawResponseItem/completed` 通知携带，只读历史接口无法回放原始通知。可从本地 response_item 中读取已保存的内容，未保存的通知无法恢复。类型完整性由[协议对照测试](../../integration-tests/test/dialogue-types.test.js)核验。
+
+| 原始类型                                                                                                             | 历史中能核对的内容和限制                                                                                                                                               |
+| -------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| message、agent_message、additional_tools                                                                             | 原始角色、Codex 或 ChatGPT Desktop 注入来源、附加工具未必保留。展示 hookPrompt 和 userMessage 中实际返回的完整前置指令块，标记来自文本，不能证明发送者身份             |
+| tool_search_call、tool_search_output、function_call、function_call_output、custom_tool_call、custom_tool_call_output | Skills 查询和 MCP Server 发现可能仅有原始请求或通知。展示记录下来的调用、参数、结果及技能引用。单个输出不推断请求，不用当前 skills/list 或 mcpServerStatus/list 补历史 |
+| configuration_update                                                                                                 | 世界状态可能只存在于环境上下文或配置通知。按出现顺序展示已返回的 environment_context、world_state 等完整前置块。线程详情的工作目录和模型只代表查询到的快照             |
+| reasoning、local_shell_call、web_search_call、image_generation_call                                                  | 以历史条目的可见投影为准，不补造原始参数、隐藏内容或调用关系                                                                                                           |
+| compaction、compaction_trigger、context_compaction、other                                                            | 只展示实际回放的条目，不推断压缩触发原因或未知事件                                                                                                                     |
+
+[官方服务隔离测试](../../integration-tests/test/app-server-readonly.test.js) 在 0.179.0 的合成旧历史中加入开发者消息、环境上下文、工具搜索请求和结果标记。thread/read（含轮次）和 thread/turns/list 均未返回这些原始标记。此结论仅针对该样本。另用[浏览器合成数据](../../scripts/browser/harness/fixtures.js)验证历史确实返回上下文、钩子和查询内容时的页面行为。[分页生命周期测试](test/session-workspace/session-detail-lifecycle-ui.test.js)覆盖取消、继续和迟到响应。
+
+### 本地记录与页面位置
+
+| 本地来源                          | 映射与可恢复范围                                                                                                                       | 验证                                                                                                           |
+| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| session_meta、首轮前消息          | 会话级记录保留原角色、基础指令和可见配置。无法确定注入方时显示未知                                                                     | [合并测试](../server/test/app-server/history-compat.test.js)、[页面检查](../../scripts/browser/page-checks.js) |
+| response_item                     | 上表各类按原始类型呈现。合成测试中的开发者指令、环境、工具搜索请求和结果在开启补充后均可查看。查询名称有明确证据时才计入 Skills 或 MCP | [双模式对照](../../integration-tests/test/app-server-readonly.test.js)                                         |
+| event_msg                         | 已匹配的消息、命令事件附在相应卡片。其他事件按行号保留。item/started、item/completed 等实时通知只有被持久化的字段可核对                | [合并测试](../server/test/app-server/history-compat.test.js)                                                   |
+| turn_context、compacted、未知记录 | 运行环境、工作目录、压缩信息或未知字段按原文展示。无法对应官方轮次的记录在会话级单列                                                   | [合并测试](../server/test/app-server/history-compat.test.js)、[页面检查](../../scripts/browser/page-checks.js) |

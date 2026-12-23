@@ -1,3 +1,4 @@
+import { localTitle } from "./local-presentation.ts";
 import { overlap, union, sumMs } from "./trajectory/analysis/intervals.ts";
 import { detailRequestScheduler } from "./detail-request-scheduler.ts";
 import { agentActivityKindLabel } from "./agent-activity.ts";
@@ -27,6 +28,25 @@ async function fetchPage(id: string, signal: AbortSignal, cursor?: string) {
     throw new Error("无效的会话详情");
   return data as HistoryPage;
 }
+function mergeLocal(current: HistoryPage, older: HistoryPage) {
+  const a = current.localHistory,
+    b = older.localHistory;
+  if (!a || !b) return {};
+  if (a.revision && b.revision && a.revision !== b.revision)
+    throw new Error("本地历史已变化，请刷新");
+  if (!b.revision || !a.revision)
+    return {
+      localHistory: { ...a, status: "partial", reason: b.reason || a.reason },
+    };
+  return {
+    localHistory: {
+      ...a,
+      records: [...a.records, ...b.records].sort(
+        (x, y) => x.sequence - y.sequence,
+      ),
+    },
+  };
+}
 export function prepend(
   current: HistoryPage,
   older: HistoryPage,
@@ -41,6 +61,7 @@ export function prepend(
   const ids = new Set(current.turns.map((t) => t.id));
   return {
     ...current,
+    ...mergeLocal(current, older),
     relationsIncomplete:
       current.relationsIncomplete || older.relationsIncomplete,
     relatedSessions: [
@@ -76,8 +97,10 @@ export const labels: Record<string, string> = {
   enteredReviewMode: "进入审查",
   exitedReviewMode: "结束审查",
 };
-export const label = (item: Activity) =>
-  Object.hasOwn(labels, item.type) ? labels[item.type] : item.type;
+export function label(item: Activity) {
+  if (item.type === "localHistory") return localTitle(item);
+  return Object.hasOwn(labels, item.type) ? labels[item.type] : item.type;
+}
 export const text = (v: unknown) => (typeof v === "string" ? v : "");
 export const pretty = (v: unknown) => JSON.stringify(v, null, 2);
 function matchesQuery(item: Activity, query: string) {
@@ -95,7 +118,10 @@ export function filtered(turns: HistoryTurn[], query: string, kind: string) {
     if (matchesTurn && !kind) return [t];
     const items = t.items.filter(
       (item) =>
-        (!kind || item.type === kind) && (matchesTurn || matchesQuery(item, q)),
+        (!kind || item.type === kind) &&
+        (matchesTurn ||
+          matchesQuery(item, q) ||
+          t.matchedRecords?.[item.id]?.some((row) => matchesQuery(row, q))),
     );
     return items.length ? [{ ...t, items }] : [];
   });

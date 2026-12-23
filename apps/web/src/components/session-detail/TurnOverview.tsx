@@ -36,26 +36,18 @@ function Metadata({ summary }: { summary: TurnSummary }) {
         <dd>{timestamp(turn.startedAt)}</dd>
         <dt>结束时间</dt>
         <dd>{timestamp(turn.completedAt)}</dd>
-        {!paths.length && (
-          <>
-            <dt>改动文件</dt>
-            <dd>{absent}</dd>
-          </>
-        )}
-        {paths.length > 0 && (
-          <>
-            <dt>改动文件</dt>
-            <dd>
-              {paths.map((path) => (
-                <code key={path}>{path}</code>
-              ))}
-            </dd>
-          </>
-        )}
+        <dt>改动文件</dt>
+        <dd>
+          {paths.length
+            ? paths.map((path) => <code key={path}>{path}</code>)
+            : absent}
+        </dd>
       </dl>
       <details>
         <summary>轮次元数据 JSON</summary>
-        <pre>{pretty({ ...turn, items: undefined })}</pre>
+        <pre>
+          {pretty({ ...turn, items: undefined, matchedRecords: undefined })}
+        </pre>
       </details>
     </details>
   );
