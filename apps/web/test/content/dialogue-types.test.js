@@ -154,17 +154,28 @@ test("加载失败、部分历史、去重和跨线程保护", () => {
     ...["complete", "partial", "unavailable"].map((status) => ({
       status,
       records: [],
-      reason: status === "complete" ? "" : "读取失败",
+      reason: status === "complete" ? "" : "索引诊断详情",
     })),
   ]) {
     const html = show({ ...all, localHistory });
     assert.equal(typeValue(html, "sleep"), "当前会话没有该内容");
     assert.equal(typeValue(html, "plan"), "1 项");
-    assert.equal(typeValue(html, "skills"), "无法确认");
+    const state = localHistory?.status;
+    const unavailable = {
+      partial: "仅部分可读，待确认",
+      unavailable: "本地读取失败",
+    };
+    assert.equal(
+      typeValue(html, "skills"),
+      state ? (unavailable[state] ?? "未发现相关查询记录") : "本地补充已关闭",
+    );
     if (localHistory)
-      assert.equal(typeValue(html, "function_call"), "无法确认");
+      assert.equal(
+        typeValue(html, "function_call"),
+        unavailable[state] ?? "本地历史中未发现该类型记录",
+      );
     else assert.match(html, /本地补充已关闭/);
-    assert.doesNotMatch(html, /读取失败/);
+    assert.doesNotMatch(html, /索引诊断详情/);
   }
   for (const props of [
     {},
@@ -174,7 +185,10 @@ test("加载失败、部分历史、去重和跨线程保护", () => {
   ]) {
     const html = show(page, props);
     assert.equal(typeValue(html, "plan"), "1 项");
-    assert.equal(typeValue(html, "sleep"), "待确认");
+    assert.equal(
+      typeValue(html, "sleep"),
+      props.pageError ? "读取失败" : "待确认",
+    );
   }
   assert.throws(
     () => prepend(page, { ...older, thread: { id: "two" } }, new Set()),
@@ -407,7 +421,65 @@ test("关联原文补足查询证据，同一官方条目和原文只计一次",
   for (const key of ["skills", "mcp", "text", "plan"])
     assert.equal(typeValue(html, key), "1 项", key);
   assert.equal(typeValue(html, "function_call"), "2 项");
-  assert.equal(typeValue(html, "message"), "无法确认");
+  assert.equal(typeValue(html, "message"), "仅部分可读，待确认");
   assert.equal(typeValue(html, "sleep"), "当前会话没有该内容");
   assert.match(html, /本地补充部分可用/);
+});
+
+test("完成事件与原始类型分别计数，关联方法去重且查询能力可见", () => {
+  const completed = (type, tool) => ({
+    type: "localHistory",
+    event: "item_completed",
+    raw: { payload: { item: { type, tool } } },
+  });
+  const records = [
+    completed("AgentMessage"),
+    completed("CommandExecution"),
+    completed("ContextCompaction"),
+    { event: "compacted" },
+    completed("McpToolCall", "ordinary"),
+    completed("DynamicToolCall", "skills/list"),
+  ];
+  const turns = [
+    {
+      items: [{ id: "m", type: "mcpToolCall", tool: "resources/list" }],
+      matchedRecords: { m: [completed("McpToolCall", "resources/list")] },
+    },
+  ];
+  const detail = { turns, localHistory: { status: "complete", records } };
+  const html = renderToStaticMarkup(
+    React.createElement(DialogueTypes, { detail }),
+  );
+  for (const key of [
+    "agent_message",
+    "local_shell_call",
+    "context_compaction",
+    "compaction",
+  ])
+    assert.equal(typeValue(html, key), "本地历史中未发现该类型记录");
+  for (const key of [
+    "AgentMessage",
+    "CommandExecution",
+    "ContextCompaction",
+    "skills",
+    "mcp",
+  ])
+    assert.equal(typeValue(html, key), "1 项", key);
+  assert.equal(typeValue(html, "McpToolCall"), "2 项");
+  assert.equal(typeValue(html, "item_completed"), "6 项");
+  assert.match(html, /相关完成条目 · AgentMessage 1 项/);
+  assert.match(html, /相关记录 · compacted 1 项/);
+  assert.match(html, /暂未支持该类型查询/);
+  assert.match(html, /历史接口未提供该内容/);
+});
+
+test("消息名称与普通 MCP 执行不作为查询证据，明确方法可识别", () => {
+  const records = [
+    { event: "message", raw: { payload: { name: "skills/list" } } },
+    { event: "mcp_tool_call", raw: { payload: { tool: "ordinary" } } },
+    { event: "request", raw: { payload: { method: "resources/list" } } },
+  ];
+  const { focus } = dialogueTypes([], records);
+  assert.equal(focus.counts.get("skills"), 0);
+  assert.equal(focus.counts.get("mcp"), 1);
 });

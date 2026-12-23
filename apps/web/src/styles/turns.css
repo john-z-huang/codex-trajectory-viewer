@@ -366,3 +366,17 @@
 .local-record small {
   color: #586b85;
 }
+
+.dialogue-limits dd {
+  color: #586b85;
+  font-size: 12px;
+}
+.dialogue-limits dl {
+  grid-template-columns: 1fr;
+}
+
+.dialogue-types dl div > small {
+  flex-basis: 100%;
+  color: #486487;
+  font-size: 12px;
+}

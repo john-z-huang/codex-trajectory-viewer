@@ -244,6 +244,13 @@ export async function createSyntheticFixtures(tempRoot) {
   const rows = [
     ["session_meta", { id: "temporary" }],
     [
+      "event_msg",
+      {
+        type: "item_completed",
+        item: { type: "AgentMessage", id: "nested-example" },
+      },
+    ],
+    [
       "response_item",
       {
         type: "message",

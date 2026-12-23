@@ -43,7 +43,12 @@ export const notificationTypes = [
   "context_compaction",
   "other",
 ];
-function group(title: string, names: Record<string, string>) {
+type Source = "official" | "focus" | "local" | "nested";
+function group(
+  title: string,
+  names: Record<string, string>,
+  source: Source = "official",
+) {
   const counts = new Map(Object.keys(names).map((type) => [type, 0]));
   function add(type: unknown) {
     if (typeof type === "string") counts.set(type, (counts.get(type) ?? 0) + 1);
@@ -52,7 +57,15 @@ function group(title: string, names: Record<string, string>) {
     if (Array.isArray(value))
       for (const part of value) add(property(part, "type"));
   }
-  return { title, counts, names, add, parts };
+  return {
+    title,
+    counts,
+    names,
+    add,
+    parts,
+    source,
+    related: new Map<string, string>(),
+  };
 }
 export const contextTags = new Set([
   "environment_context",
@@ -85,6 +98,23 @@ function evidence(item: Activity, add: (kind: unknown) => void) {
   if (item.type === "dynamicToolCall" || item.type === "mcpToolCall")
     add(queries.get(String(item.tool)));
 }
+function completed(item: Activity) {
+  if (item.event !== "item_completed") return;
+  const value = property(property(item.raw, "payload"), "item");
+  return isRecord(value) ? value : undefined;
+}
+function nestedEvidence(item: Activity, add: (key: unknown) => void) {
+  const inner = completed(item);
+  if (!inner) return;
+  const kind = strValue(inner.type).replaceAll("_", "").toLowerCase();
+  if (kind === "mcptoolcall" || kind === "dynamictoolcall")
+    add(queries.get(strValue(inner.tool)));
+  if (kind === "functioncalloutput" || kind === "functioncall")
+    add(queries.get(strValue(inner.name)));
+  if (kind === "hookprompt") add("instructions");
+  if (kind === "usermessage" && Array.isArray(inner.content))
+    contextEvidence({ ...item, content: inner.content }, add);
+}
 function localEvidence(item: Activity, add: (key: unknown) => void) {
   const payload = property(item.raw, "payload");
   if (!isRecord(payload)) return;
@@ -112,7 +142,26 @@ function localEvidence(item: Activity, add: (key: unknown) => void) {
       },
       add,
     );
-  add(queries.get(strValue(payload.name)));
+  if (item.event === "item_completed") nestedEvidence(item, add);
+  else add(queryEvidence(item, payload));
+}
+const namedCalls = new Set([
+  "function_call",
+  "function_call_output",
+  "custom_tool_call",
+  "custom_tool_call_output",
+  "tool_search_call",
+  "tool_search_output",
+  "mcp_tool_call",
+  "mcp_tool_call_begin",
+  "mcp_tool_call_end",
+]);
+function queryEvidence(item: Activity, payload: Record<string, unknown>) {
+  const method = queries.get(strValue(payload.method));
+  if (method || !namedCalls.has(strValue(item.event))) return method;
+  return (
+    queries.get(strValue(payload.name)) ?? queries.get(strValue(payload.tool))
+  );
 }
 const strValue = (v: unknown) => (typeof v === "string" ? v : "");
 // 同一条目可能有多个原始投影。保留单份记录内的重复块，跨投影不重复计数。
@@ -134,21 +183,57 @@ function projectedEvidence(
   for (const row of rows) collect(row, localEvidence);
   for (const [key, n] of totals) for (let i = 0; i < n; i++) add(key);
 }
-export function dialogueTypes(turns: HistoryTurn[], session: Activity[] = []) {
+const relatedKinds = new Map([
+  ["agentmessage", "agent_message"],
+  ["commandexecution", "local_shell_call"],
+  ["contextcompaction", "context_compaction"],
+  ["usermessage", "message"],
+  ["reasoning", "reasoning"],
+]);
+function relatedRecords(
+  local: ReturnType<typeof group>,
+  nested: ReturnType<typeof group>,
+) {
+  for (const [kind, n] of nested.counts) {
+    const raw = relatedKinds.get(kind.replaceAll("_", "").toLowerCase());
+    if (raw) local.related.set(raw, "相关完成条目 · " + kind + " " + n + " 项");
+  }
+  const compacted = local.counts.get("compacted");
+  if (compacted)
+    local.related.set(
+      "compaction",
+      "相关记录 · compacted " + compacted + " 项",
+    );
+}
+function localIndex() {
   const local = group(
     "本地补充条目",
     Object.fromEntries(notificationTypes.map((name) => [name, name])),
+    "local",
   );
-  const record = (item: Activity) => {
+  const nested = group("完成事件中的条目", {}, "nested");
+  const indexRecord = (item: Activity) => {
     local.add(item.event);
-    localEvidence(item, focus.add);
+    nested.add(completed(item)?.type);
   };
-  const focus = group("重点内容", {
-    instructions: "指令与钩子",
-    skills: "Skills 查询",
-    mcp: "MCP 服务与资源发现",
-    world: "环境与世界状态",
-  });
+  return { local, nested, indexRecord };
+}
+export function dialogueTypes(turns: HistoryTurn[], session: Activity[] = []) {
+  const { local, nested, indexRecord } = localIndex();
+  const focus = group(
+    "重点内容",
+    {
+      instructions: "指令与钩子",
+      skills: "Skills 查询",
+      mcp: "MCP 服务与资源发现",
+      world: "环境与世界状态",
+    },
+    "focus",
+  );
+  function record(item: Activity) {
+    indexRecord(item);
+    localEvidence(item, focus.add);
+  }
   session.forEach(record);
   const items = group("历史条目", labels);
   const inputs = group("用户消息内容", inputKinds);
@@ -173,7 +258,8 @@ export function dialogueTypes(turns: HistoryTurn[], session: Activity[] = []) {
     for (const item of turn.items)
       count(item, turn.matchedRecords?.[item.id] ?? []);
     for (const rows of Object.values(turn.matchedRecords ?? {}))
-      for (const row of rows) local.add(row.event);
+      for (const row of rows) indexRecord(row);
   }
-  return { groups: [items, inputs, outputs, dynamic], focus, local };
+  relatedRecords(local, nested);
+  return { groups: [items, inputs, outputs, dynamic], focus, local, nested };
 }
