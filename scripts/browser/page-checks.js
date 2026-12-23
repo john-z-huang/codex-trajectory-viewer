@@ -198,13 +198,19 @@ const checkDialogue=()=>{
 };
 checkDialogue();
 const catalogLists=all(panel+'.history-card .injected-list');
-if(catalogLists.length!==3)throw Error('注入清单分类不完整');
+if(catalogLists.length!==4)throw Error('注入清单分类不完整');
 for(const [index,marker] of ['/demo/sample/SKILL.md','mcp__demo','plain_tool'].entries()){
  const list=catalogLists[index];
  list.querySelector('summary').click();
  await wait(()=>list.open&&list.innerText.includes(marker),'展开注入清单 '+index);
  list.querySelector('summary').click();
 }
+const probeSearch=inPanel('input[type=search]');
+inputText(probeSearch,'MCP__DEMO_PROBE');
+await wait(()=>inPanel('.injected-list[open]')?.innerText.includes('mcp__demo_probe')&&inPanel('.local-record[data-event=world_state]')?.innerText.includes('新增或更新 · mcp__demo_probe'),'搜索展开命中清单和状态');
+if(!inPanel('.local-record[data-event=world_state]').innerText.includes('移除 · mcp__obsolete'))throw Error('未标出工具移除');
+inputText(probeSearch,'');
+await wait(()=>inPanel('[data-kind=userMessage]')&&!inPanel('.injected-list[open]')&&!inPanel('.local-record[data-event=world_state]')?.innerText.includes('mcp__demo_probe'),'清除搜索恢复折叠');
 const state=inPanel('.local-record[data-event=world_state]');
 if(!state.textContent.includes('增量更新')||state.textContent.includes('synthetic-readonly'))throw Error('状态没有按需展开');
 state.querySelector('summary').click();

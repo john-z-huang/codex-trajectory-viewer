@@ -1,5 +1,5 @@
 import type { Catalog } from "../../lib/injected-catalog.ts";
-import { Disclosure } from "./LocalFields.tsx";
+import { Disclosure, useSearchMatch } from "./LocalFields.tsx";
 function EntryList({
   title,
   entries,
@@ -7,9 +7,10 @@ function EntryList({
   title: string;
   entries: Catalog["entries"];
 }) {
+  const match = useSearchMatch(entries);
   if (!entries.length) return null;
   return (
-    <details className="injected-list">
+    <details className="injected-list" open={match}>
       <summary>
         {title} · {entries.length} 项
       </summary>
@@ -42,6 +43,7 @@ export function InjectedCatalog({
         <EntryList title="可用 Skills" entries={entries} />
       ) : (
         <>
+          {catalog.change && <b>{catalog.change}工具命名空间</b>}
           <EntryList
             title="MCP 服务命名空间"
             entries={entries.filter((e) => e.name.startsWith("mcp__"))}

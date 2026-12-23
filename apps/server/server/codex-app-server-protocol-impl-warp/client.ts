@@ -111,7 +111,7 @@ class Connection {
     this.ready = this.call("initialize", {
       clientInfo: {
         name: "codex_trajectory_viewer",
-        version: "0.1.3",
+        version: "0.1.4",
         title: null,
       },
       // thread/list 的 ancestorThreadId 需要显式启用，查询白名单不变。

@@ -284,6 +284,10 @@ export async function createSyntheticFixtures(tempRoot) {
             type: "input_text",
             text: "<tools>\nDeferred tool namespaces:\n- mcp__demo: 合成命名空间\n- plain_tool: 其他工具\n</tools>",
           },
+          {
+            type: "input_text",
+            text: "<tools>\nAdded deferred tool namespaces:\n- mcp__demo_probe: 增量工具\n</tools>",
+          },
         ],
       },
     ],
@@ -294,6 +298,7 @@ export async function createSyntheticFixtures(tempRoot) {
         full: false,
         state: {
           permissions: { mode: "synthetic-readonly" },
+          tools: { mcp__demo_probe: "增量工具", mcp__obsolete: null },
           skills: [{ name: "example-skill" }],
         },
       },

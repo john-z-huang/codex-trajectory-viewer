@@ -7,7 +7,12 @@ import {
   stringValue,
   type Fields,
 } from "../../lib/local-presentation.ts";
-import { Disclosure, LocalFields, Value } from "./LocalFields.tsx";
+import {
+  Disclosure,
+  LocalFields,
+  Value,
+  useSearchMatch,
+} from "./LocalFields.tsx";
 import MarkdownContent from "../MarkdownContent.tsx";
 import { Content } from "./MessageParts.tsx";
 
@@ -173,12 +178,43 @@ function Tool({ data }: { data: Fields }) {
 function snapshotTitle(full: boolean) {
   return full ? "完整快照" : "增量更新";
 }
+function toolStatus(full: unknown, value: unknown) {
+  if (full === false) return value === null ? "移除" : "新增或更新";
+  return full === true ? "快照" : "工具";
+}
+function WorldTools({ tools, full }: { tools: Fields; full: unknown }) {
+  const match = useSearchMatch(tools);
+  const entries = Object.entries(tools);
+  return (
+    <Disclosure match={match} title={"工具 · " + entries.length + " 项"}>
+      {entries.map(([name, value]) => (
+        <div key={name}>
+          <b>
+            {toolStatus(full, value)} · {name}
+          </b>
+          {value !== null && <Value value={value} />}
+        </div>
+      ))}
+    </Disclosure>
+  );
+}
 function World({ data }: { data: Fields }) {
   const { full, state, ...rest } = data;
   return (
     <div className="local-section">
       <b>{typeof full === "boolean" ? snapshotTitle(full) : "状态记录"}</b>
-      <Value value={state} />
+      {isRecord(state) && isRecord(state.tools) ? (
+        <>
+          <LocalFields
+            data={Object.fromEntries(
+              Object.entries(state).filter(([key]) => key !== "tools"),
+            )}
+          />
+          <WorldTools tools={state.tools} full={full} />
+        </>
+      ) : (
+        <Value value={state} />
+      )}
       <LocalFields data={rest} />
     </div>
   );

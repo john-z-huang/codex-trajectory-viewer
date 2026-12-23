@@ -1,4 +1,9 @@
-import { useState, type ReactNode } from "react";
+import { createContext, useContext, useState, type ReactNode } from "react";
+export const LocalSearch = createContext("");
+export function useSearchMatch(value: unknown) {
+  const query = useContext(LocalSearch);
+  return !!query && !!JSON.stringify(value)?.toLowerCase().includes(query);
+}
 import { isRecord } from "../../lib/json-fields.ts";
 import {
   structured,
@@ -110,18 +115,21 @@ export function fieldTitle(k: string) {
 export function Disclosure({
   title,
   children,
+  match = false,
 }: {
   title: ReactNode;
   children: ReactNode;
+  match?: boolean;
 }) {
   const [opened, setOpened] = useState(false);
   return (
     <details
+      open={match}
       className="local-fold"
       onToggle={(e) => setOpened(e.currentTarget.open)}
     >
       <summary>{title}</summary>
-      {opened && children}
+      {(opened || match) && children}
     </details>
   );
 }
@@ -195,6 +203,7 @@ function Field({ name, value: raw }: { name: string; value: unknown }) {
   const value = displayField(name, raw);
   const title = fieldTitle(name);
   const size = fieldSize(value);
+  const match = useSearchMatch([name, value]);
   if (
     size ||
     name === "encrypted_content" ||
@@ -203,6 +212,7 @@ function Field({ name, value: raw }: { name: string; value: unknown }) {
     return (
       <div className="local-wide">
         <Disclosure
+          match={match}
           title={
             title +
             " · " +
