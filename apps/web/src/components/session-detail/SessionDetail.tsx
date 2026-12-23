@@ -1,3 +1,5 @@
+import { LoadTurns } from "./LoadTurns.tsx";
+import { absent } from "./ProtocolFields.tsx";
 import { useId, useState } from "react";
 import { SessionHeader, Relations } from "./SessionHeader.tsx";
 import { SessionTree } from "../session-tree/index.ts";
@@ -56,7 +58,7 @@ function useView(props: Props) {
     jump,
   };
 }
-interface ViewProps {
+export interface ViewProps {
   view: ReturnType<typeof useView>;
   props: Props;
 }
@@ -123,29 +125,12 @@ function Toolbar({ view, props: { cancel } }: ViewProps) {
     </div>
   );
 }
-function PageActions({
-  view,
-  props: { detail, loading, cancel, loadMore },
-}: ViewProps) {
-  const { query, kind, turnId, scopeLink: linkedTurn } = view;
-  const searching = turnId ? "" : query.trim();
-  const narrowed = linkedTurn || turnId || query.trim() || kind;
-  const action = searching ? "在更早的轮次中查找" : "加载更早的轮次";
+function PageActions({ view, props }: ViewProps) {
+  const { query, kind, turnId, scopeLink } = view;
+  const narrowed = scopeLink || turnId || query.trim() || kind;
   return (
     <div className="history-page-actions">
-      {loading ? (
-        <button onClick={cancel}>取消读取</button>
-      ) : (
-        detail.nextCursor && (
-          <button
-            onClick={() =>
-              void loadMore({ query: searching, kind, allPages: !!linkedTurn })
-            }
-          >
-            {linkedTurn ? "继续查找关联轮次" : action}
-          </button>
-        )
-      )}
+      <LoadTurns view={view} props={props} />
       {narrowed && (
         <button
           onClick={() => {
@@ -189,6 +174,7 @@ function Paging({ view, props }: ViewProps) {
   const { sections, turnId } = view;
   const { nextCursor } = props.detail;
   const total = view.choices.length;
+  const noTurns = nextCursor ? "尚未加载全部轮次" : absent;
   const empty = turnId ? "本轮没有匹配的活动" : "已加载范围内没有匹配记录";
   return (
     <>
@@ -202,7 +188,7 @@ function Paging({ view, props }: ViewProps) {
         <PageActions view={view} props={props} />
       </div>
       {!sections.length && !(view.scopeLink && !total) && (
-        <p role="status">{total ? empty : "暂无历史轮次"}</p>
+        <p role="status">{total ? empty : noTurns}</p>
       )}
     </>
   );
@@ -221,6 +207,7 @@ function TurnSection({
   return (
     <section className="history-turn" data-turn-id={turn.id}>
       <TurnOverview summary={summary} shown={turn.items.length} />
+      {!summary.turn.items.length && <p>轮次活动 · {absent}</p>}
       {turn.error != null && <pre role="alert">{pretty(turn.error)}</pre>}
       {tree ? (
         <details open>

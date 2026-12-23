@@ -1,7 +1,9 @@
 import * as Effect from "effect/Effect";
 import path from "node:path";
 import type {
+  Thread,
   ThreadItem,
+  ThreadAttachment,
   ThreadTurnsListTurn,
 } from "@codex-trajectory/codex-app-server-protocol/v2";
 import { HistoryError, type Queries } from "./client.js";
@@ -80,6 +82,38 @@ export class CodexAppServerProtocolImplWarp {
     signal.throwIfAborted();
     const thread = await this.readThread(threadId);
     signal.throwIfAborted();
+    const { page, turns } = await this.turnPage(thread, cursor, signal);
+    signal.throwIfAborted();
+    const [goal, attachments] = cursor
+      ? []
+      : await this.supplements(threadId, signal);
+    signal.throwIfAborted();
+    const nextCursor = nextPage(
+      page.nextCursor,
+      new Set(cursor ? [cursor] : []),
+    );
+    const related = await relatedSessions(this.client, this.index, {
+      parent: summary,
+      turns,
+      signal,
+    });
+    return {
+      summary,
+      ...related,
+      thread,
+      goal,
+      attachments,
+      turns: turns.reverse(),
+      nextCursor,
+      itemsRevision: page.itemsRevision ?? null,
+    };
+  }
+  private async turnPage(
+    thread: Thread,
+    cursor: string | null,
+    signal: AbortSignal,
+  ) {
+    const threadId = thread.id;
     const paginated = thread.historyMode === "paginated";
     const page = await this.client.request("thread/turns/list", {
       threadId,
@@ -93,31 +127,37 @@ export class CodexAppServerProtocolImplWarp {
       paginated,
       signal,
     });
-    signal.throwIfAborted();
-    const goal = cursor
-      ? undefined
-      : await this.client.request("thread/goal/get", { threadId }).then(
-          (r) => r.goal,
-          () => undefined,
-        );
-    const nextCursor = nextPage(
-      page.nextCursor,
-      new Set(cursor ? [cursor] : []),
-    );
-    const related = await relatedSessions(this.client, this.index, {
-      parent: summary,
-      turns,
-      signal,
-    });
-    return {
-      summary,
-      relatedSessions: related,
-      thread,
-      goal,
-      turns: turns.reverse(),
-      nextCursor,
-      itemsRevision: page.itemsRevision ?? null,
-    };
+    return { page, turns };
+  }
+  private supplements(threadId: string, signal: AbortSignal) {
+    return Promise.all([
+      this.client
+        .request("thread/goal/get", { threadId })
+        .then(({ goal }) =>
+          goal === null || goal?.threadId === threadId ? goal : undefined,
+        )
+        .catch(() => undefined),
+      this.attachments(threadId, signal).catch(() => undefined),
+    ]);
+  }
+  private async attachments(threadId: string, signal: AbortSignal) {
+    const rows = new Map<string, ThreadAttachment>();
+    const seen = new Set<string>();
+    let cursor: string | null = null;
+    do {
+      signal.throwIfAborted();
+      const page = await this.client.request("thread/attachment/list", {
+        threadId,
+        cursor,
+        limit: 100,
+      });
+      for (const attachment of page.data) {
+        if (!attachment.id) throw new HistoryError("附件缺少 ID");
+        rows.set(attachment.id, attachment);
+      }
+      cursor = nextPage(page.nextCursor, seen);
+    } while (cursor);
+    return [...rows.values()];
   }
   private hydrate(
     data: ThreadTurnsListTurn[],
@@ -172,6 +212,7 @@ export class CodexAppServerProtocolImplWarp {
       for (const row of page.data) {
         if (row.turnId !== turnId || !row.item?.id)
           throw new HistoryError("活动与请求的轮次不匹配。");
+        if (Object.hasOwn(itemTimes, row.item.id)) continue;
         items.push(row.item);
         itemTimes[row.item.id] = {
           startedAtMs: row.startedAtMs ?? null,

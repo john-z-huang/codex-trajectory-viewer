@@ -41,6 +41,8 @@ export function prepend(
   const ids = new Set(current.turns.map((t) => t.id));
   return {
     ...current,
+    relationsIncomplete:
+      current.relationsIncomplete || older.relationsIncomplete,
     relatedSessions: [
       ...new Map(
         [

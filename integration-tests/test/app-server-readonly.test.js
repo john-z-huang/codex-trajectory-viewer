@@ -333,6 +333,8 @@ test(
         "notLoaded",
         JSON.stringify(detail),
       );
+      assert.deepEqual(detail.attachments, []);
+      assert.equal(detail.goal, null);
       assert.deepEqual(
         detail.turns.flatMap((turn) => turn.items),
         expectedItems,

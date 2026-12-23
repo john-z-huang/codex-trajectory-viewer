@@ -92,7 +92,20 @@ export function history(
         case "thread/read":
           return { thread: target };
         case "thread/goal/get":
-          return { goal: { objective: "只读验证" } };
+          return {
+            goal: {
+              threadId: p.threadId,
+              objective: "只读验证",
+              tokensUsed: 0,
+              status: "active",
+              tokenBudget: null,
+              timeUsedSeconds: 0,
+              createdAt: 1,
+              updatedAt: 2,
+            },
+          };
+        case "thread/attachment/list":
+          return page([]);
         case "thread/turns/list": {
           const full = p.itemsView === "full";
           const turn = {

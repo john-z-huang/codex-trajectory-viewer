@@ -1,3 +1,5 @@
+import { ActivityFields } from "./ActivityFields.tsx";
+import { fieldValue } from "./ProtocolFields.tsx";
 import { useState } from "react";
 import type { Activity } from "../../types/api.ts";
 import { duration, label, pretty, text } from "../../lib/history.ts";
@@ -5,6 +7,8 @@ import { AgentActivity } from "../AgentActivity.tsx";
 import MarkdownContent from "../MarkdownContent.tsx";
 
 function Content({ value }: { value: unknown }) {
+  if (value == null || (Array.isArray(value) && !value.length))
+    return <pre>{fieldValue(value)}</pre>;
   if (!Array.isArray(value)) return <pre>{pretty(value)}</pre>;
   return (
     <>
@@ -88,12 +92,12 @@ function LocalChange({ item: i }: { item: Activity }) {
         <>
           <pre className="history-command">{text(i.command)}</pre>
           <small>
-            {text(i.cwd)} · 退出码{" "}
-            {typeof i.exitCode === "number" ? i.exitCode : "未知"}
+            {text(i.cwd)} · 退出码 {fieldValue(i.exitCode)}
           </small>
+          {i.aggregatedOutput === null && <small>未记录输出</small>}
           <pre>
             {i.aggregatedOutput == null
-              ? "未记录输出"
+              ? fieldValue(i.aggregatedOutput)
               : text(i.aggregatedOutput)}
           </pre>
         </>
@@ -144,6 +148,7 @@ export function ActivityCard({
         <button onClick={jump}>在树中查看</button>
       </header>
       <Body item={item} />
+      <ActivityFields item={timed} />
       <footer>
         <button aria-expanded={raw} onClick={() => setRaw(!raw)}>
           协议 JSON

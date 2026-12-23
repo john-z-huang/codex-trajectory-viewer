@@ -19,6 +19,7 @@
 | thread/read             | 只取元数据，includeTurns 为 false                                                                                       |
 | thread/turns/list       | legacy 请求 full，paginated 请求 notLoaded                                                                              |
 | thread/items/list       | 逐轮按升序补齐条目，Effect.forEach 限制每页同时读取两轮，返回顺序固定                                                   |
+| thread/attachment/list  | 首屏按线程读取全部附件页，按 ID 去重，失败时不返回不完整的附件列表                                                      |
 | thread/goal/get         | 首屏可选查询，失败不影响轨迹                                                                                            |
 
 Codex CLI 0.179.0 的普通活动列表会略过没有预览的子代理。Warp 在握手时声明 `experimentalApi`，对每个根线程使用 `thread/list` 的实验参数 `ancestorThreadId` 分页补查活动后代，仍按返回的直接父线程建立层级。Guardian 和其他缺少父线程的代理只补查 `thread/read` 元数据。两阶段各最多并发 4 个查询。

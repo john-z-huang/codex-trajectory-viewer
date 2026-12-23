@@ -13,6 +13,7 @@ const allowed = [
   "thread/turns/list",
   "thread/items/list",
   "thread/goal/get",
+  "thread/attachment/list",
 ] as const satisfies readonly (keyof ClientResponses)[];
 type Method = (typeof allowed)[number];
 export interface Queries {
@@ -110,7 +111,7 @@ class Connection {
     this.ready = this.call("initialize", {
       clientInfo: {
         name: "codex_trajectory_viewer",
-        version: "0.1.0",
+        version: "0.1.1",
         title: null,
       },
       // thread/list 的 ancestorThreadId 需要显式启用，查询白名单不变。
