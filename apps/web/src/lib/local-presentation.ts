@@ -1,3 +1,4 @@
+import { catalogSummary, catalogCounts } from "./injected-catalog.ts";
 import type { Activity } from "../types/api.ts";
 import { isRecord, property } from "./json-fields.ts";
 
@@ -39,8 +40,11 @@ const roles = new Map(
 export function localTitle(item: Activity) {
   const event = stringValue(item.event),
     p = payload(item);
-  if (event === "message" && roles.has(stringValue(p.role)))
-    return roles.get(stringValue(p.role))!;
+  if (event === "message" && roles.has(stringValue(p.role))) {
+    const role = roles.get(stringValue(p.role))!;
+    const summary = catalogSummary(p);
+    return summary ? role + " · " + summary : role;
+  }
   const title =
     events.get(event) || stringValue(item.title) || event || "本地记录";
   if (!item.localEnd) return title;
@@ -55,6 +59,7 @@ export function localSummary(item: Activity) {
   const p = payload(item);
   const first = Array.isArray(p.content) ? p.content[0] : null;
   const hint = [
+    item.event === "message" ? catalogCounts(p).preview.join("、") : "",
     p.name,
     p.query,
     p.model,

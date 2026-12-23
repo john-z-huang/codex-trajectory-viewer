@@ -31,6 +31,10 @@ function emptyValue(group: Group, key: string, props: Props) {
   if (local.status === "unavailable") return "本地读取失败";
   if (local.status !== "complete") return "仅部分可读，待确认";
   if (group.source === "local") return "本地历史中未发现该类型记录";
+  return emptyFocus(key);
+}
+function emptyFocus(key: string) {
+  if (key === "skillCatalog" || key === "mcpCatalog") return "未发现注入清单";
   return key === "skills" || key === "mcp"
     ? "未发现相关查询记录"
     : "未发现相关记录";
@@ -148,7 +152,7 @@ function DialogueLimits() {
       </p>
       <p>
         Skills 和 MCP
-        服务发现仅识别已记录的方法。技能引用和普通工具调用不代表查询，未发现记录也不能证明查询从未发生。
+        注入清单按包含清单的消息计数，反映会话当时收到的声明。查询与服务发现仅识别已记录的方法。技能引用和普通工具调用不代表查询，未发现记录也不能证明查询从未发生。
       </p>
     </details>
   );

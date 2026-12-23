@@ -1,3 +1,4 @@
+import { catalogCounts, injectedRole } from "./injected-catalog.ts";
 import { splitSetupBlocks } from "@codex-trajectory/session-preview/source";
 import type { Activity, HistoryTurn } from "../types/api.ts";
 import { labels } from "./history.ts";
@@ -115,21 +116,23 @@ function nestedEvidence(item: Activity, add: (key: unknown) => void) {
   if (kind === "usermessage" && Array.isArray(inner.content))
     contextEvidence({ ...item, content: inner.content }, add);
 }
-function localEvidence(item: Activity, add: (key: unknown) => void) {
-  const payload = property(item.raw, "payload");
-  if (!isRecord(payload)) return;
-  if (
-    ["developer", "system"].includes(strValue(payload.role)) ||
-    payload.base_instructions ||
-    payload.developer_instructions
-  )
+function catalogEvidence(
+  payload: Record<string, unknown>,
+  add: (key: unknown) => void,
+) {
+  const counts = catalogCounts(payload);
+  if (counts.skills) add("skillCatalog");
+  if (counts.mcp) add("mcpCatalog");
+}
+function localContext(
+  item: Activity,
+  payload: Record<string, unknown>,
+  add: (key: unknown) => void,
+) {
+  const injected = injectedRole(payload.role);
+  if (injected || payload.base_instructions || payload.developer_instructions)
     add("instructions");
-  if (
-    item.recordType === "turn_context" ||
-    item.event === "configuration_update" ||
-    item.event === "world_state"
-  )
-    add("world");
+  if (item.event === "message" && injected) catalogEvidence(payload, add);
   if (Array.isArray(payload.content))
     contextEvidence(
       {
@@ -140,8 +143,21 @@ function localEvidence(item: Activity, add: (key: unknown) => void) {
           text: property(part, "text"),
         })),
       },
-      add,
+      (key) => {
+        if (!injected || key !== "instructions") add(key);
+      },
     );
+}
+function localEvidence(item: Activity, add: (key: unknown) => void) {
+  const payload = property(item.raw, "payload");
+  if (!isRecord(payload)) return;
+  localContext(item, payload, add);
+  if (
+    item.recordType === "turn_context" ||
+    item.event === "configuration_update" ||
+    item.event === "world_state"
+  )
+    add("world");
   if (item.event === "item_completed") nestedEvidence(item, add);
   else add(queryEvidence(item, payload));
 }
@@ -224,6 +240,8 @@ export function dialogueTypes(turns: HistoryTurn[], session: Activity[] = []) {
     "重点内容",
     {
       instructions: "指令与钩子",
+      skillCatalog: "Skills 注入清单",
+      mcpCatalog: "MCP 服务注入清单",
       skills: "Skills 查询",
       mcp: "MCP 服务与资源发现",
       world: "环境与世界状态",

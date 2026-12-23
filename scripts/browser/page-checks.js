@@ -188,7 +188,7 @@ const checkDialogue=()=>{
  for(const marker of ['轮次内合成指令','注入方未知','system','/synthetic/world','skills/list','mcpServerStatus/list','本地 JSONL']){
    if(!rows.includes(marker))throw Error('本地记录缺失 '+marker);
  }
- for(const [key,count] of [['instructions',4],['world',3],['skills',2],['mcp',2]]){
+ for(const [key,count] of [['instructions',4],['world',3],['skills',2],['mcp',2],['skillCatalog',1],['mcpCatalog',1]]){
  if(Number(inPanel('[data-dialogue-type='+key+']').dataset.count)!==count)throw Error('重点内容计数错误 '+key);
  }
  const card=key=>inPanel('.history-card[data-kind='+key+']');
@@ -197,6 +197,14 @@ const checkDialogue=()=>{
  if(!card('hookPrompt').textContent.includes('只读钩子正文')||!card('dynamicToolCall').textContent.includes('技能列表结果')||!card('functionCallOutput').textContent.includes('服务查询结果'))throw Error('对话正文不完整');
 };
 checkDialogue();
+const catalogLists=all(panel+'.history-card .injected-list');
+if(catalogLists.length!==3)throw Error('注入清单分类不完整');
+for(const [index,marker] of ['/demo/sample/SKILL.md','mcp__demo','plain_tool'].entries()){
+ const list=catalogLists[index];
+ list.querySelector('summary').click();
+ await wait(()=>list.open&&list.innerText.includes(marker),'展开注入清单 '+index);
+ list.querySelector('summary').click();
+}
 const state=inPanel('.local-record[data-event=world_state]');
 if(!state.textContent.includes('增量更新')||state.textContent.includes('synthetic-readonly'))throw Error('状态没有按需展开');
 state.querySelector('summary').click();

@@ -274,7 +274,17 @@ export async function createSyntheticFixtures(tempRoot) {
       {
         type: "message",
         role: "system",
-        content: [{ type: "input_text", text: "轮次内合成指令" }],
+        content: [
+          { type: "input_text", text: "轮次内合成指令" },
+          {
+            type: "input_text",
+            text: "<skills_instructions>\n## Skills\n### Available skills\n- sample: (file: /demo/sample/SKILL.md)\n</skills_instructions>",
+          },
+          {
+            type: "input_text",
+            text: "<tools>\nDeferred tool namespaces:\n- mcp__demo: 合成命名空间\n- plain_tool: 其他工具\n</tools>",
+          },
+        ],
       },
     ],
     ["turn_context", { turn_id: "latest", cwd: "/synthetic/world" }],
