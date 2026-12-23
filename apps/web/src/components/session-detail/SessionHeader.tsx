@@ -6,7 +6,8 @@ import {
   returnDestination,
   turnSource,
 } from "../../lib/related-turns.ts";
-import { pretty } from "../../lib/history.ts";
+import { SessionInfo } from "./SessionInfo.tsx";
+import { absent } from "./ProtocolFields.tsx";
 import type {
   HistoryPage,
   HistoryTurn,
@@ -76,7 +77,9 @@ function openRelation(props: RelationsProps, session: SessionListItem) {
 
 export function Relations(props: RelationsProps) {
   const { detail, sessions } = props;
-  const { thread, goal } = detail;
+  const { thread } = detail;
+  const noLinks =
+    thread.parentThreadId || thread.forkedFromId ? "关联线程不可用" : absent;
   const { links, warning } = useMemo(
     () => sessionLinks(sessions, detail),
     [sessions, detail],
@@ -103,15 +106,13 @@ export function Relations(props: RelationsProps) {
           ))}
         </nav>
       )}
-      {goal && (
-        <p>
-          目标 · {goal.objective} {goal.status}
-        </p>
+      {detail.relationsIncomplete && (
+        <p role="status">部分关联会话查询失败或不可用</p>
       )}
-      <details>
-        <summary>线程信息{goal === undefined ? " · 目标不可用" : ""}</summary>
-        <pre>{pretty({ thread, goal })}</pre>
-      </details>
+      {!links.length && !warning && !detail.relationsIncomplete && (
+        <p>关联会话 · {detail.nextCursor ? "尚未加载全部轮次" : noLinks}</p>
+      )}
+      <SessionInfo detail={detail} />
     </>
   );
 }

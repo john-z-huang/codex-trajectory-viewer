@@ -56,6 +56,7 @@ export async function relatedSessions(
 ) {
   const ids = referencedAgents(turns, parent);
   const found = new Map<string, Summary>();
+  let incomplete = parent.relationsIncomplete ?? false;
   await queryEach(ids, async (threadId) => {
     signal.throwIfAborted();
     const row = await agentSummary(
@@ -63,11 +64,12 @@ export async function relatedSessions(
       threadId,
       index.get(sessionKey(threadId)),
     );
+    if (!row) incomplete = true;
     if (row?.parentThreadId === parent.threadId && !row.agent?.conflict)
       found.set(threadId, row);
   });
   signal.throwIfAborted();
   const rows = ids.flatMap((id) => found.get(id) ?? []);
   for (const row of rows) index.set(row.id, row);
-  return rows;
+  return { relatedSessions: rows, relationsIncomplete: incomplete };
 }

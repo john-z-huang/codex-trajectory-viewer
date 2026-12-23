@@ -37,3 +37,18 @@ React + Vite 展示本地只读轨迹。[HTTP 类型](src/types/api.ts) 独立�
 ## 测试
 
 [test](test/) 使用合成协议数据。真实 Vite 页面验收见[浏览器验证](../../README.md#通过-cli-验证真实页面)。
+
+## 会话查询与展示对照（协议 0.179.0）
+
+| 只读查询                 | 返回字段                                                                                                                                                                                                                                                                                                       | 页面位置                                                                                |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `thread/list`            | data 中的线程 ID、会话 ID、名称、预览、cwd、更新时间、来源与代理关系                                                                                                                                                                                                                                           | 项目与会话列表、关联会话导航。归档状态来自查询范围                                      |
+| `thread/read`            | thread 的 id、sessionId、name、preview、status、historyMode、ephemeral、createdAt、updatedAt、recencyAt、projectId、cwd、path、section、sectionEnteredAt、gitInfo、modelProvider、model、reasoningEffort、cliVersion、originator、source、threadSource、parentThreadId、forkedFromId、agentNickname、agentRole | 线程信息与原始线程 JSON。父子和分支链接在两种视图共用的关联会话区。turns 由轮次查询提供 |
+| `thread/goal/get`        | goal 的 threadId、objective、status、tokenBudget、tokensUsed、timeUsedSeconds、createdAt、updatedAt                                                                                                                                                                                                            | 会话目标及目标 JSON                                                                     |
+| `thread/attachment/list` | data 中的 id、attachmentType、identityKey、payload、createdAt                                                                                                                                                                                                                                                  | 会话附件及附件 JSON                                                                     |
+| `thread/turns/list`      | itemsRevision，data 中的 id、clientTurnId、rootTurnId、itemsView、status、error、startedAt、completedAt、durationMs、items                                                                                                                                                                                     | 线程信息中的历史修订、轮次概览和轮次详情、轨迹和会话树                                  |
+| `thread/items/list`      | turnId、startedAtMs、completedAtMs、item 的 id、type 及对应类型的所有字段                                                                                                                                                                                                                                      | 对应轮次的活动卡片、活动详情和协议 JSON。外层时间用于展示，保留条目原值                 |
+
+列表和附件、活动沿 nextCursor 读完。轮次可逐页或一次加载全部更早记录，支持取消。backwardsCursor 是反向翻页控制信息。附件所有者反查、运行中线程清单和全局分区目录不属于按当前线程读取的历史内容。
+
+明确为空的项目保留位置并显示“当前会话没有该内容”。未返回的信息显示未知，目标或附件查询失败单独提示，未读完的轮次显示加载范围。附件和活动元数据按纯文本展示，不访问其中的地址或文件。

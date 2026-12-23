@@ -1,8 +1,9 @@
+import { absent, fieldValue } from "./ProtocolFields.tsx";
 import { pretty } from "../../lib/history.ts";
 import type { TurnSummary } from "../../lib/turn-summary.ts";
 
 function timestamp(seconds: number | null) {
-  if (seconds == null) return "未知";
+  if (seconds == null) return fieldValue(seconds);
   const date = new Date(seconds * 1000);
   return Number.isNaN(date.getTime())
     ? "未知"
@@ -21,20 +22,26 @@ function Metadata({ summary }: { summary: TurnSummary }) {
         </dd>
         <dt>根轮次 ID</dt>
         <dd>
-          <code>{turn.rootTurnId || "未知"}</code>
+          <code>{fieldValue(turn.rootTurnId)}</code>
         </dd>
-        {turn.clientTurnId && (
-          <>
-            <dt>客户端轮次 ID</dt>
-            <dd>
-              <code>{turn.clientTurnId}</code>
-            </dd>
-          </>
-        )}
+        <dt>客户端轮次 ID</dt>
+        <dd>
+          <code>{fieldValue(turn.clientTurnId)}</code>
+        </dd>
+        <dt>活动加载状态</dt>
+        <dd>{fieldValue(turn.itemsView)}</dd>
+        <dt>轮次错误</dt>
+        <dd>{fieldValue(turn.error)}</dd>
         <dt>开始时间</dt>
         <dd>{timestamp(turn.startedAt)}</dd>
         <dt>结束时间</dt>
         <dd>{timestamp(turn.completedAt)}</dd>
+        {!paths.length && (
+          <>
+            <dt>改动文件</dt>
+            <dd>{absent}</dd>
+          </>
+        )}
         {paths.length > 0 && (
           <>
             <dt>改动文件</dt>
@@ -92,7 +99,9 @@ export function TurnOverview({
         </span>
         <span>{timestamp(turn.startedAt)}</span>
         <span>
-          {turn.durationMs == null ? "耗时未知" : turn.durationMs + " ms"}
+          {turn.durationMs == null
+            ? "耗时 · " + fieldValue(turn.durationMs)
+            : turn.durationMs + " ms"}
         </span>
       </div>
       <Messages summary={summary} />

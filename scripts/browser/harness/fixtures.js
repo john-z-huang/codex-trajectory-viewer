@@ -52,6 +52,21 @@ function linkedTurnHistory(sessions) {
   const request = client.request;
   client.request = async (method, params) => {
     const result = await request(method, params);
+    if (params.threadId === "temporary-older" && method === "thread/goal/get")
+      return { goal: null };
+    if (params.threadId === "temporary" && method === "thread/attachment/list")
+      return {
+        data: [
+          {
+            id: "attachment-84",
+            attachmentType: "test",
+            identityKey: "synthetic",
+            payload: false,
+            createdAt: 0,
+          },
+        ],
+        nextCursor: null,
+      };
     if (
       method === "thread/items/list" &&
       params.threadId === "child" &&

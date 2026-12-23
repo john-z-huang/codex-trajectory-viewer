@@ -106,3 +106,63 @@ test("可选目标降级，跨线程和跨轮次数据不得混入", async () =>
   fault = "thread/items/list";
   await assert.rejects(read(), /轮次/);
 });
+
+test("附件分页按线程去重，失败和错误目标不污染轨迹", async () => {
+  const mock = history();
+  const send = mock.request;
+  const cursors = [];
+  let failed = false;
+  mock.request = async (m, p) => {
+    if (m === "thread/goal/get")
+      return {
+        goal: failed ? { threadId: "wrong", objective: "其他线程" } : null,
+      };
+    if (m !== "thread/attachment/list") return send(m, p);
+    cursors.push([p.threadId, p.cursor]);
+    const data = [{ id: "a", payload: false }];
+    if (p.cursor) data.push({ id: "b", payload: 0 });
+    return { data, nextCursor: !p.cursor || failed ? "more" : null };
+  };
+  const api = new CodexAppServerProtocolImplWarp(mock);
+  const row = (await api.list()).find((r) => r.threadId === "parent");
+  const read = (suffix = "") =>
+    api.detail(
+      row.id,
+      new URL("http://localhost/" + suffix),
+      new AbortController().signal,
+    );
+  const first = await read();
+  assert.equal(first.goal, null);
+  assert.deepEqual(first.attachments, [
+    { id: "a", payload: false },
+    { id: "b", payload: 0 },
+  ]);
+  await read("?cursor=older");
+  assert.deepEqual(cursors, [
+    ["parent", null],
+    ["parent", "more"],
+  ]);
+  failed = true;
+  const partial = await read();
+  assert.equal(partial.goal, undefined);
+  assert.equal(partial.attachments, undefined);
+  assert.deepEqual(partial.turns[0].items, mock.items);
+});
+
+test("后代查询不可用时保留轨迹并标明关系不完整", async () => {
+  const mock = history([thread()]);
+  const request = mock.request;
+  mock.request = async (m, p) => {
+    if (p.ancestorThreadId) throw Error("unsupported");
+    return request(m, p);
+  };
+  const api = new CodexAppServerProtocolImplWarp(mock);
+  const [row] = await api.list();
+  const detail = await api.detail(
+    row.id,
+    new URL("http://localhost"),
+    new AbortController().signal,
+  );
+  assert.equal(detail.relationsIncomplete, true);
+  assert.deepEqual(detail.turns[0].items, mock.items);
+});

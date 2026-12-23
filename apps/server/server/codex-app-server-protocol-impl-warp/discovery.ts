@@ -74,7 +74,9 @@ export function summary(thread: Thread, archived: boolean | null) {
     ...identity(thread),
   };
 }
-export type Summary = ReturnType<typeof summary>;
+export type Summary = ReturnType<typeof summary> & {
+  relationsIncomplete?: boolean;
+};
 export function isRootSession({
   agent,
   guardian,
@@ -101,6 +103,7 @@ export interface DiscoveryOptions {
   useStateDbOnly?: boolean;
 }
 interface ListedThread {
+  relationsIncomplete?: boolean;
   thread: Thread;
   archived: boolean;
 }
@@ -150,11 +153,12 @@ async function walk(
     const page = await (scope.ancestorThreadId
       ? request.catch(unavailable)
       : request);
-    if (!page) return;
+    if (!page) return false;
     signal?.throwIfAborted();
     for (const thread of page.data) collect(thread);
     cursor = nextPage(page.nextCursor, seen);
   } while (cursor);
+  return true;
 }
 
 // 固定版本没有目录子串查询。仅在显式搜索时逐页匹配索引，不为未命中项目补查关系。
@@ -197,7 +201,10 @@ async function readParent(client: Queries, entry: ListedThread) {
     })
     .catch(unavailable);
   const thread = response?.thread;
-  if (thread?.id !== current.id) return;
+  if (thread?.id !== current.id) {
+    entry.relationsIncomplete = true;
+    return;
+  }
   entry.thread = {
     ...current,
     parentThreadId: classify(thread).parentThreadId,
@@ -225,7 +232,8 @@ async function completeLineage(
   const roots = [...threads.values()].filter(({ thread }) =>
     isRootSession(identity(thread)),
   );
-  await queryEach(roots, async ({ thread }) => {
+  await queryEach(roots, async (entry) => {
+    const { thread } = entry;
     // cwd 只限定根项目，子代理可在独立工作目录中运行。
     const scope = {
       archived: false,
@@ -233,9 +241,12 @@ async function completeLineage(
       useStateDbOnly: true,
     };
     const candidates: Thread[] = [];
-    await walk(client, { scope, signal: options.signal }, (child) =>
-      candidates.push(child),
+    const complete = await walk(
+      client,
+      { scope, signal: options.signal },
+      (child) => candidates.push(child),
     );
+    if (!complete) entry.relationsIncomplete = true;
     for (const child of descendants(thread.id, candidates))
       remember(threads, child, scope);
   });
@@ -280,7 +291,10 @@ export async function discoverSessions(
   }
   await completeLineage(source, threads, options);
   return [...threads.values()]
-    .map(({ thread, archived }) => summary(thread, archived))
+    .map(({ thread, archived, relationsIncomplete }) => ({
+      ...summary(thread, archived),
+      relationsIncomplete,
+    }))
     .sort(
       (a, b) =>
         b.updatedAt.localeCompare(a.updatedAt) ||

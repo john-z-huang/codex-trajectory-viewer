@@ -72,6 +72,8 @@ test("只读客户端复用连接，拒绝所有非查询，不向服务发送�
   const { client, home } = await fixture(t);
   await writeFile(join(home, "capture"), "");
   for (const m of [
+    "thread/attachment/add",
+    "thread/attachment/remove",
     "thread/start",
     "thread/resume",
     "thread/fork",
@@ -103,6 +105,7 @@ test("只读客户端复用连接，拒绝所有非查询，不向服务发送�
       "thread/read",
       "thread/turns/list",
       "thread/goal/get",
+      "thread/attachment/list",
     ],
   );
 });

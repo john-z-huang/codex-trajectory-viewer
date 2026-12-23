@@ -63,6 +63,7 @@ export interface HistoryTurn {
 }
 export interface HistoryPage {
   summary: SessionSummaryDto;
+  relationsIncomplete?: boolean;
   relatedSessions?: SessionSummaryDto[];
   thread: {
     id: string;
@@ -71,7 +72,23 @@ export interface HistoryPage {
     forkedFromId?: string | null;
     status: { type: string };
   };
-  goal?: { objective: string; status?: string } | null;
+  goal?: {
+    threadId: string;
+    objective: string;
+    status: string;
+    tokenBudget: number | null;
+    tokensUsed: number;
+    timeUsedSeconds: number;
+    createdAt: number;
+    updatedAt: number;
+  } | null;
+  attachments?: {
+    id: string;
+    attachmentType: string;
+    identityKey: string;
+    payload: unknown;
+    createdAt: number;
+  }[];
   turns: HistoryTurn[];
   nextCursor: string | null;
   itemsRevision: string | null;

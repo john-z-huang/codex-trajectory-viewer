@@ -249,3 +249,39 @@
   width: 20px;
   border-color: #d8e1f0;
 }
+
+.session-info {
+  display: grid;
+  gap: 6px;
+  margin-block: 8px 14px;
+  min-width: 0;
+}
+.session-info > details {
+  background: #f4f7fb;
+  border: 1px solid #dce4ef;
+  border-radius: 8px;
+  padding: 9px 12px;
+  min-width: 0;
+}
+.session-info summary,
+.activity-fields summary {
+  color: #345c9b;
+  cursor: pointer;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.protocol-fields {
+  display: grid;
+  grid-template-columns: minmax(0, min(38%, 10rem)) minmax(0, 1fr);
+  gap: 6px 12px;
+  font-size: 13px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.protocol-fields dt {
+  color: #53637c;
+}
+.protocol-fields dd {
+  margin: 0;
+  white-space: pre-wrap;
+}
