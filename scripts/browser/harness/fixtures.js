@@ -255,6 +255,15 @@ export async function createSyntheticFixtures(tempRoot) {
     [
       "response_item",
       {
+        type: "custom_tool_call",
+        call_id: "local-skills",
+        name: "synthetic_lookup",
+        input: "合成调用输入",
+      },
+    ],
+    [
+      "response_item",
+      {
         type: "message",
         role: "system",
         content: [{ type: "input_text", text: "轮次内合成指令" }],
@@ -303,6 +312,10 @@ export async function createSyntheticFixtures(tempRoot) {
         call_id: "local-mcp",
         arguments: "{}",
       },
+    ],
+    [
+      "event_msg",
+      { type: "task_complete", turn_id: "latest", duration_ms: 123 },
     ],
   ];
   await writeFile(

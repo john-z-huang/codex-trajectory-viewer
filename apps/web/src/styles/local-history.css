@@ -126,3 +126,32 @@
 .local-record[data-event="world_state"] .local-section > b {
   color: #276e68;
 }
+
+.local-pair-card > div {
+  border-left: 2px solid #bacced;
+  padding-left: 12px;
+}
+.local-pair-card > div + div {
+  margin-top: 14px;
+  border-color: #82b9ae;
+}
+.local-pair-card > div > b {
+  display: block;
+  color: #40567b;
+  margin-bottom: 4px;
+}
+.phase-json {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin-top: 8px;
+}
+.phase-json pre {
+  flex: 0 0 100%;
+  min-width: 0;
+}
+.history .phase-json button {
+  font-size: 12px;
+  padding: 3px 7px;
+}

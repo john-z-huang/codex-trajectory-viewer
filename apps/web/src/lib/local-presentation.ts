@@ -41,7 +41,15 @@ export function localTitle(item: Activity) {
     p = payload(item);
   if (event === "message" && roles.has(stringValue(p.role)))
     return roles.get(stringValue(p.role))!;
-  return events.get(event) || stringValue(item.title) || event || "本地记录";
+  const title =
+    events.get(event) || stringValue(item.title) || event || "本地记录";
+  if (!item.localEnd) return title;
+  const end = item.localEnd;
+  return (
+    title +
+    " → " +
+    (events.get(end.event) || stringValue(end.title) || end.event)
+  );
 }
 export function localSummary(item: Activity) {
   const p = payload(item);

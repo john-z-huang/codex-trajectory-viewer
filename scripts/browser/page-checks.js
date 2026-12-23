@@ -207,11 +207,30 @@ usage.querySelector('summary').click();
 await wait(()=>usage.textContent.includes('7,777'),'展开累计用量');
 const result=inPanel('.local-record[data-event=custom_tool_call_output]').closest('article');
 if(!result.textContent.includes('合成工具返回值')||!inPanel('.local-record[data-event=function_call]').textContent.includes('合成技能参数'))throw Error('工具内容不完整');
-const rawToggle=result.querySelector('footer button');
-rawToggle.click();
-await wait(()=>result.querySelector(':scope > pre')?.textContent.includes('local-skills'),'查看本地原始记录');
-rawToggle.click();
-await wait(()=>!result.querySelector(':scope > pre'),'收起原始记录');
+if(!result.textContent.includes('合成调用输入')||!result.querySelector('[data-event=custom_tool_call]'))throw Error('工具请求和结果未合并');
+const task=inPanel('.local-record[data-event=task_started]').closest('article');
+if(!task.querySelector('[data-event=task_complete]')||!(task.compareDocumentPosition(result)&Node.DOCUMENT_POSITION_FOLLOWING))throw Error('轮次未按开始位置合并');
+const phases=result.querySelectorAll('.phase-json');
+if(phases.length!==2)throw Error('缺少两端原始 JSON');
+const previousClipboard=Object.getOwnPropertyDescriptor(navigator,'clipboard');
+let copied='';
+Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async value=>{copied=value}}});
+try{
+ for(const [i,type] of ['custom_tool_call','custom_tool_call_output'].entries()){
+  const [toggle,copy]=phases[i].querySelectorAll('button');
+  toggle.click();
+  const original=(await wait(()=>phases[i].querySelector('pre'),'展开原始记录')).textContent;
+  const record=JSON.parse(original);
+  if(record.payload.type!==type||record.payload.call_id!=='local-skills')throw Error('原始记录归属错误');
+  copy.click();
+  await wait(()=>copied===original&&phases[i].textContent.includes('已复制'),'复制对应原文');
+  toggle.click();
+  await wait(()=>!phases[i].querySelector('pre'),'收起原始记录');
+ }
+}finally{
+ if(previousClipboard)Object.defineProperty(navigator,'clipboard',previousClipboard);
+ else delete navigator.clipboard;
+}
 await checkAgentActivity();
 const loadAll=all(panel+'.history-page button').find(button=>button.textContent==='加载全部更早轮次');
 if(!loadAll)throw Error('缺少完整加载入口');

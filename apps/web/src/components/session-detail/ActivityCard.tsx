@@ -1,4 +1,4 @@
-import { LocalBody, LocalRecords } from "./LocalHistory.tsx";
+import { LocalActivity, LocalRecords } from "./LocalHistory.tsx";
 import type { LocalRecord } from "../../types/api.ts";
 import { ActivityFields } from "./ActivityFields.tsx";
 import { fieldValue } from "./ProtocolFields.tsx";
@@ -20,7 +20,7 @@ function ToolName({ item }: { item: Activity }) {
 function Body({ item: i }: { item: Activity }) {
   switch (i.type) {
     case "localHistory":
-      return <LocalBody item={i} />;
+      return <LocalActivity item={i} />;
     case "userMessage":
       return <Content value={i.content} user />;
     case "agentMessage":
@@ -143,13 +143,15 @@ export function ActivityCard({
       <Body item={item} />
       {item.type !== "localHistory" && <ActivityFields item={timed} />}
       <LocalRecords rows={matched} />
-      <footer>
-        <button aria-expanded={raw} onClick={() => setRaw(!raw)}>
-          {item.type === "localHistory" ? "原始 JSON" : "协议 JSON"}
-        </button>
-        <button onClick={copyItem}>{copy}</button>
-        <code>{item.id}</code>
-      </footer>
+      {!item.localEnd && (
+        <footer>
+          <button aria-expanded={raw} onClick={() => setRaw(!raw)}>
+            {item.type === "localHistory" ? "原始 JSON" : "协议 JSON"}
+          </button>
+          <button onClick={copyItem}>{copy}</button>
+          <code>{item.id}</code>
+        </footer>
+      )}
       {raw && <pre>{pretty(original)}</pre>}
     </article>
   );

@@ -118,7 +118,10 @@ export function filtered(turns: HistoryTurn[], query: string, kind: string) {
     if (matchesTurn && !kind) return [t];
     const items = t.items.filter(
       (item) =>
-        (!kind || item.type === kind) && (matchesTurn || matchesQuery(item, q)),
+        (!kind || item.type === kind) &&
+        (matchesTurn ||
+          matchesQuery(item, q) ||
+          t.matchedRecords?.[item.id]?.some((row) => matchesQuery(row, q))),
     );
     return items.length ? [{ ...t, items }] : [];
   });

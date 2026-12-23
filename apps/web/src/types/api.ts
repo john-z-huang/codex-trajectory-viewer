@@ -39,6 +39,7 @@ export interface SessionSummaryDto extends SessionIdentity {
 export type SessionListItem = NormalizedSession<SessionSummaryDto>;
 
 export interface Activity {
+  localEnd?: LocalRecord;
   id: string;
   type: string;
   startedAtMs?: number | null;

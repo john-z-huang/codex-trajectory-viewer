@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { pairRecords } from "../../lib/local-pairs.ts";
 import { pretty, text } from "../../lib/history.ts";
 import { isRecord } from "../../lib/json-fields.ts";
 import type { Activity, LocalRecord, LocalHistory } from "../../types/api.ts";
@@ -49,8 +51,45 @@ export function LocalBody({ item }: { item: Activity }) {
     </div>
   );
 }
-function RawRecord({ row }: { row: LocalRecord }) {
-  return <pre>{pretty(row.raw)}</pre>;
+function PhaseJson({ item, phase }: { item: Activity; phase: string }) {
+  const [open, setOpen] = useState(false);
+  const [feedback, setFeedback] = useState("");
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(pretty(item.raw));
+      setFeedback("已复制");
+    } catch {
+      setFeedback("复制失败");
+    }
+  }
+  return (
+    <div className="phase-json">
+      <button aria-expanded={open} onClick={() => setOpen(!open)}>
+        {phase} JSON
+      </button>
+      <button onClick={copy}>复制{phase} JSON</button>
+      <small role="status">{feedback}</small>
+      {open && <pre>{pretty(item.raw)}</pre>}
+    </div>
+  );
+}
+export function LocalActivity({ item }: { item: Activity }) {
+  const end = item.localEnd;
+  if (!end) return <LocalBody item={item} />;
+  return (
+    <div className="local-pair-card">
+      <div>
+        <b>开始</b>
+        <LocalBody item={item} />
+        <PhaseJson key={item.id} phase="开始" item={item} />
+      </div>
+      <div>
+        <b>结束 · {localTitle(end)}</b>
+        <LocalBody item={end} />
+        <PhaseJson key={end.id} phase="结束" item={end} />
+      </div>
+    </div>
+  );
 }
 export function LocalRecords({ rows }: { rows?: LocalRecord[] }) {
   if (!rows?.length) return null;
@@ -60,10 +99,8 @@ export function LocalRecords({ rows }: { rows?: LocalRecord[] }) {
       {rows.map((row) => (
         <section key={row.id}>
           <strong>{localTitle(row)}</strong> · {row.turnId || "未归属轮次"}
-          <LocalBody item={row} />
-          <Disclosure title="原始 JSON">
-            <RawRecord row={row} />
-          </Disclosure>
+          <LocalActivity item={row} />
+          {!row.localEnd && <PhaseJson phase="原始" item={row} />}
         </section>
       ))}
     </details>
@@ -79,7 +116,7 @@ export function LocalStatus({ history }: { history?: LocalHistory }) {
       {!!history.records.length && (
         <div>
           会话级记录（首轮前或未匹配轮次）
-          <LocalRecords rows={history.records} />
+          <LocalRecords rows={pairRecords(history.records)(history.records)} />
         </div>
       )}
     </section>
