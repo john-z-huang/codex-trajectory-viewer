@@ -37,7 +37,19 @@ const roles = new Map(
     tool: "工具消息",
   }),
 );
-export function localTitle(item: Activity) {
+// 仅匹配 exec 输入开头的直接目录检索，不执行或推断任意脚本。
+export function isCatalogSearch(item: Activity) {
+  const p = payload(item);
+  return (
+    item.event === "custom_tool_call" &&
+    p.name === "exec" &&
+    /^\s*(?:(?:const|let|var)\s+[\w$]+\s*=\s*|text\s*\(\s*)?ALL_TOOLS\s*\.\s*(?:filter|find|some)\s*\(/.test(
+      stringValue(p.input),
+    )
+  );
+}
+function recordTitle(item: Activity) {
+  if (isCatalogSearch(item)) return "原生工具目录检索";
   const event = stringValue(item.event),
     p = payload(item);
   if (event === "message" && roles.has(stringValue(p.role))) {
@@ -45,8 +57,10 @@ export function localTitle(item: Activity) {
     const summary = catalogSummary(p);
     return summary ? role + " · " + summary : role;
   }
-  const title =
-    events.get(event) || stringValue(item.title) || event || "本地记录";
+  return events.get(event) || stringValue(item.title) || event || "本地记录";
+}
+export function localTitle(item: Activity) {
+  const title = recordTitle(item);
   if (!item.localEnd) return title;
   const end = item.localEnd;
   return (

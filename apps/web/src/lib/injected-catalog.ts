@@ -6,7 +6,11 @@ type Entry = {
   path?: string;
   source: string;
 };
-export type Catalog = { kind: "skills" | "tools"; entries: Entry[] };
+export type Catalog = {
+  kind: "skills" | "tools";
+  entries: Entry[];
+  change?: "新增" | "移除";
+};
 
 function skillSource(path: string) {
   if (path.includes("/.codex/skills/.system/")) return "Codex 系统";
@@ -53,7 +57,12 @@ function skillList(body: string) {
 function toolList(body: string) {
   const entries: Entry[] = [];
   const lines = body.trim().split(/\r?\n/);
-  if (lines[0].trim() !== "Deferred tool namespaces:") return entries;
+  if (
+    !/^(?:Deferred|(?:Added|Removed) deferred) tool namespaces:$/.test(
+      lines[0].trim(),
+    )
+  )
+    return entries;
   for (const line of lines.slice(1)) {
     const tool = line.match(/^- ([\w.-]+)(?::\s*(.*))?\s*$/);
     if (!tool) continue;
@@ -74,7 +83,13 @@ export function catalogPart(value: string): Catalog | undefined {
   if (!match) return;
   const kind = match[1] === "tools" ? "tools" : "skills";
   const entries = kind === "skills" ? skillList(match[2]) : toolList(match[2]);
-  if (entries.length) return { kind, entries };
+  if (!entries.length) return;
+  const header = match[2].trimStart();
+  if (kind === "tools") {
+    if (header.startsWith("Added ")) return { kind, entries, change: "新增" };
+    if (header.startsWith("Removed ")) return { kind, entries, change: "移除" };
+  }
+  return { kind, entries };
 }
 export function injectedRole(role: unknown) {
   return role === "developer" || role === "system";

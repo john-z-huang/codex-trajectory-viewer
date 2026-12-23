@@ -1,4 +1,5 @@
 import { catalogCounts, injectedRole } from "./injected-catalog.ts";
+import { isCatalogSearch } from "./local-presentation.ts";
 import { splitSetupBlocks } from "@codex-trajectory/session-preview/source";
 import type { Activity, HistoryTurn } from "../types/api.ts";
 import { labels } from "./history.ts";
@@ -152,6 +153,7 @@ function localEvidence(item: Activity, add: (key: unknown) => void) {
   const payload = property(item.raw, "payload");
   if (!isRecord(payload)) return;
   localContext(item, payload, add);
+  if (isCatalogSearch(item)) add("catalogSearch");
   if (
     item.recordType === "turn_context" ||
     item.event === "configuration_update" ||
@@ -243,6 +245,7 @@ export function dialogueTypes(turns: HistoryTurn[], session: Activity[] = []) {
       skillCatalog: "Skills 注入清单",
       mcpCatalog: "MCP 服务注入清单",
       skills: "Skills 查询",
+      catalogSearch: "原生工具目录检索",
       mcp: "MCP 服务与资源发现",
       world: "环境与世界状态",
     },

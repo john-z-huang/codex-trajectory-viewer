@@ -214,6 +214,7 @@ test("重点记录不从普通文本或技能引用推断查询", () => {
     skillCatalog: 0,
     mcpCatalog: 0,
     skills: 0,
+    catalogSearch: 0,
     mcp: 1,
     world: 1,
   });
@@ -506,6 +507,40 @@ const injectedTools = [
   "- other: 其他命名空间",
   "</tools>",
 ].join("\r\n");
+test("增量工具声明和目录检索独立于 MCP 协议调用", () => {
+  for (const [prefix, label] of [
+    ["Added", "新增"],
+    ["Removed", "移除"],
+  ]) {
+    const item = injectedMessage(
+      "developer",
+      injectedTools.replace("Deferred", prefix + " deferred"),
+    );
+    assert.ok(card(item).includes(label + "工具命名空间"));
+    assert.equal(
+      dialogueTypes([{ items: [item] }]).focus.counts.get("mcpCatalog"),
+      1,
+    );
+  }
+  const request = (input, name = "exec") => ({
+    type: "localHistory",
+    event: "custom_tool_call",
+    raw: { payload: { name, input } },
+  });
+  const search = request(
+    "const matches = ALL_TOOLS.filter(t => t.name); text(matches)",
+  );
+  assert.match(card(search), /原生工具目录检索/);
+  const items = [
+    search,
+    request('text("ALL_TOOLS.filter()")'),
+    request("ALL_TOOLS.find(fn)", "other"),
+    injectedMessage("user", "ALL_TOOLS.filter()"),
+  ];
+  const counts = dialogueTypes([{ items }]).focus.counts;
+  assert.equal(counts.get("catalogSearch"), 1);
+  assert.equal(counts.get("mcp"), 0);
+});
 function injectedMessage(role, ...texts) {
   return {
     type: "localHistory",

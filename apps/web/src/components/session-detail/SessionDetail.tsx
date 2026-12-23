@@ -1,4 +1,5 @@
 import { LoadTurns } from "./LoadTurns.tsx";
+import { LocalSearch } from "./LocalFields.tsx";
 import { absent } from "./ProtocolFields.tsx";
 import { DialogueTypes } from "./DialogueTypes.tsx";
 import { useId, useState } from "react";
@@ -266,14 +267,16 @@ export function SessionDetail(props: Props) {
         aria-labelledby={id + Number(tree)}
       >
         <Paging view={view} props={props} />
-        {sections.map((section) => (
-          <TurnSection
-            key={section.turn.id}
-            {...section}
-            props={props}
-            view={view}
-          />
-        ))}
+        <LocalSearch.Provider value={view.query.trim().toLowerCase()}>
+          {sections.map((section) => (
+            <TurnSection
+              key={section.turn.id}
+              {...section}
+              props={props}
+              view={view}
+            />
+          ))}
+        </LocalSearch.Provider>
       </div>
     </div>
   );
